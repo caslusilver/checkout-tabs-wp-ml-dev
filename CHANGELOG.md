@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.30] - 2026-11-28
+
+- Administrador pode retirar um pedido de qualquer etapa da rota, com confirmação, revisão concorrente e histórico preservado. Pedido ainda não entregue concluído por esse despacho volta a processing/Sem rota; entrega já finalizada não é reaberta automaticamente. Não cancela pagamento nem envia mensagens.
+- Retirada atualiza o estado do motoboy e invalida eventos offline antigos pela versão; rotas vazias são encerradas. Mapa anterior é ocultado após alteração, preservando pedidos restantes. Workers conferem pertencimento/attempt sob bloqueio antes de alterar pedido e ao gravar retorno; HTTP externo permanece fora da transação.
+- PackPanel/PWA ganha Sair, via logout nativo WordPress com nonce e retorno à página do painel, com confirmação para proteger edições não salvas e contraste protegido contra Elementor.
+- Contrato operacional registra autorização permanente para abrir PR e mesclar em develop após validação; atualizar o site/produção permanece distinto.
+
 ## [v3.4.29] - 2026-11-28
 
 - Checkout tenta reparar automaticamente a aplicação do frete até duas vezes antes do timeout, com limite de tempo na requisição, proteção contra sobreposição e descarte de resposta de seleção antiga. Preserva formulário/cupom, callbacks e bloqueio até método/valores confirmados.

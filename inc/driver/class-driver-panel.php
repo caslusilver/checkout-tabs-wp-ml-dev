@@ -198,7 +198,7 @@ final class CTWPML_Driver_Panel {
     }
 
     private static function update_estimates(array $route, array $stops, array $state): void {
-        if (empty($state['started_at'])) return;
+        if (empty($state['started_at']) || empty($state['stops'])) return;
         $times = array_column($route['details']['dispatched_calculation']['stops'] ?? [], 'eta_seconds', 'order_id');
         $index = $state['current']; $current = $state['stops'][$index];
         $base = strtotime($current['started_at'] ?? $state['started_at']);

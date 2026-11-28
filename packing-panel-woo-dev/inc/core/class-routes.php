@@ -106,6 +106,7 @@ final class PPWOO_Routes {
                 'can_undo_handoff' => self::can_undo_handoff($route, $stops),
                 'trip' => $route['state'] !== 'draft' ? self::trip_summary($details['sheet'] ?? []) : null,
                 'departed_at' => $details['departed_at'] ?? '',
+                'route_changed' => !empty($details['route_changed']),
                 'calculation' => $route['state'] === 'draft' ? self::current_calculation($route, $stops) : ($details['dispatched_calculation'] ?? PPWOO_Route_Calculation::public_result(PPWOO_Route_Calculation::get($details['calc'] ?? ''))),
                 'stops' => $stops,
             ];
@@ -203,6 +204,63 @@ final class PPWOO_Routes {
                 }
             }
             PPWOO_Debug::info('Rotas: agrupamento atualizado', ['order_id' => $order_id, 'from' => $source['id'] ?? 0, 'to' => $target['id'] ?? 0]);
+        });
+    }
+
+    /** Administrative correction at any route stage; never cancels a payment or sends a message. */
+    private static function detach(array $input): void {
+        if (!current_user_can('manage_options')) throw new DomainException('Retirada restrita ao administrador.', 403);
+        if (($input['confirmed'] ?? false) !== true) throw new DomainException('Confirme a retirada do pedido.', 422);
+        $order_id = self::id($input['order_id'] ?? null);
+        PPWOO_Routes_Store::transaction(static function () use ($input, $order_id) {
+            $route = self::route($input, true);
+            $stop = PPWOO_Routes_Store::stop($order_id, true);
+            if (!$stop || $stop['route_id'] !== $route['id']) self::conflict();
+            $route['details']['removed_stops'][] = ['at' => gmdate('c'), 'by' => get_current_user_id(), 'stop' => $stop];
+            $order = wc_get_order($order_id);
+            if ($order instanceof WC_Order && (int)$order->get_meta('_ppwoo_dispatch_route_id') === $route['id']) {
+                foreach (['_ppwoo_dispatch_route_id','_packing_panel_tracking_link','_packing_panel_delivery_deadline',
+                    '_packing_panel_shipping_paid_cost','_packing_panel_finalization_code','_packing_panel_motoboy_whatsapp'] as $key) $order->delete_meta_data($key);
+                $order->save();
+                if ($stop['delivery_state'] !== 'closed' && $order->get_status() === 'completed' &&
+                    !$order->update_status('processing', 'Retirado da rota pelo administrador para reorganizar a entrega.')) throw new DomainException('Não foi possível devolver o pedido à preparação.', 503);
+            }
+            PPWOO_Routes_Store::remove_stop($order_id);
+            $remaining = PPWOO_Routes_Store::route_stops($route['id']);
+            if ($route['state'] !== 'draft') {
+                $last_order = $remaining ? end($remaining)['order_id'] : 0;
+                foreach ($remaining as $member) { $member['details']['last_stop'] = $member['order_id'] === $last_order; PPWOO_Routes_Store::save_stop($member); }
+                $route['details']['route_changed'] = true;
+                if (isset($route['details']['dispatched_calculation'])) {
+                    $calc = &$route['details']['dispatched_calculation'];
+                    $calc['stops'] = array_values(array_filter($calc['stops'] ?? [], static fn($item) => $item['order_id'] !== $order_id));
+                    $calc['destination_order_id'] = $calc['stops'] ? end($calc['stops'])['order_id'] : 0;
+                    unset($calc);
+                }
+            }
+            if (isset($route['details']['driver'])) {
+                $driver = $route['details']['driver'];
+                $current_id = $driver['stops'][$driver['current']]['id'] ?? 0;
+                $driver['stops'] = array_values(array_filter($driver['stops'], static fn($item) => $item['id'] !== $order_id));
+                $current = array_search($current_id, array_column($driver['stops'], 'id'), true);
+                if ($current === false) {
+                    $pending = array_keys(array_filter($driver['stops'], static fn($item) => $item['state'] !== 'delivered'));
+                    $current = $pending ? reset($pending) : max(0, count($driver['stops']) - 1);
+                    if ($pending && $driver['stops'][$current]['state'] === 'ready') {
+                        $driver['stops'][$current]['state'] = 'started';$driver['stops'][$current]['started_at'] = gmdate('c');
+                        $driver['status'] = 'started';
+                    } elseif (!$pending) $driver['status'] = 'completed';
+                }
+                $driver['current'] = $current;$driver['version']++;
+                unset($driver['operator_start']);$route['details']['driver'] = $driver;
+            }
+            if ($route['state'] === 'draft') unset($route['details']['calc'], $route['details']['calculation_plan']);
+            if (!$remaining) {
+                $route['state'] = 'closed';$route['details']['sheet_pending'] = false;
+                if (!isset($route['details']['driver'])) $route['details']['driver'] = ['version'=>1,'current'=>0,'status'=>'completed','stops'=>[],'receipts'=>[],'devices'=>[]];
+            }
+            PPWOO_Routes_Store::save_route($route);
+            PPWOO_Debug::info('Rotas: pedido retirado pelo administrador', ['route_id'=>$route['id'],'order_id'=>$order_id]);
         });
     }
 
@@ -499,7 +557,7 @@ final class PPWOO_Routes {
             $next = PPWOO_Routes_Store::transaction(static function () use ($id, $stop, $result) {
                 PPWOO_Routes_Store::route($id, true);
                 $current = PPWOO_Routes_Store::stop($stop['order_id'], true);
-                if ($current && $current['attempt'] === $stop['attempt'] && $current['event_state'] === 'sending') {
+                if ($current && $current['route_id'] === $id && $current['attempt'] === $stop['attempt'] && $current['event_state'] === 'sending') {
                     $current['event_state'] = $result['state'];
                     $current['details']['result_code'] = $result['code'];
                     PPWOO_Routes_Store::save_stop($current);
@@ -518,25 +576,33 @@ final class PPWOO_Routes {
 
     private static function send_order(array $route, array $stop): array {
         try {
-            $order = wc_get_order($stop['order_id']);
-            if (!$order instanceof WC_Order || !PPWOO_Utils::is_motoboy_shipping($order) ||
-                ($order->get_status() !== 'processing' &&
-                    !($order->get_status() === 'completed' && (int) $order->get_meta('_ppwoo_dispatch_route_id') === $route['id']))) {
-                return ['state' => 'failed', 'code' => 'order_unavailable'];
-            }
-            $sheet = $route['details']['sheet'];
-            PPWOO_Utils::save_tracking_data([
-                'link' => $sheet['link'], 'deadline' => $stop['details']['deadline'], 'cost' => $stop['details']['cost'],
-                'motoboy_whatsapp' => $sheet['phone'],
-                // O formulário atual grava zero quando o campo numérico está vazio.
-                'finalization_code' => $stop['details']['last_stop'] ? $sheet['code'] : '',
-            ], $order);
-            $order->update_meta_data('_ppwoo_dispatch_route_id', $route['id']);
-            $order->delete_meta_data('_packing_panel_workflow_step');
-            $order->save();
-            if ($order->get_status() === 'processing' && !$order->update_status('completed', 'Pedido despachado pelo Pack Panel.')) {
-                return ['state' => 'failed', 'code' => 'order_save'];
-            }
+            $order = PPWOO_Routes_Store::transaction(static function () use (&$route, $stop) {
+                $live = PPWOO_Routes_Store::route($route['id'], true);
+                $current = PPWOO_Routes_Store::stop($stop['order_id'], true);
+                if (!$live || !$current || $current['route_id'] !== $route['id'] || $current['attempt'] !== $stop['attempt'] || $current['event_state'] !== 'sending') return null;
+                $route = $live;
+                $order = wc_get_order($stop['order_id']);
+                if (!$order instanceof WC_Order || !PPWOO_Utils::is_motoboy_shipping($order) ||
+                    ($order->get_status() !== 'processing' &&
+                        !($order->get_status() === 'completed' && (int) $order->get_meta('_ppwoo_dispatch_route_id') === $route['id']))) {
+                    return null;
+                }
+                $sheet = $route['details']['sheet'];
+                PPWOO_Utils::save_tracking_data([
+                    'link' => $sheet['link'], 'deadline' => $stop['details']['deadline'], 'cost' => $stop['details']['cost'],
+                    'motoboy_whatsapp' => $sheet['phone'],
+                    // O formulário atual grava zero quando o campo numérico está vazio.
+                    'finalization_code' => $stop['details']['last_stop'] ? $sheet['code'] : '',
+                ], $order);
+                $order->update_meta_data('_ppwoo_dispatch_route_id', $route['id']);
+                $order->delete_meta_data('_packing_panel_workflow_step');
+                $order->save();
+                if ($order->get_status() === 'processing' && !$order->update_status('completed', 'Pedido despachado pelo Pack Panel.')) {
+                    throw new DomainException('Falha ao salvar despacho.', 503);
+                }
+                return $order;
+            });
+            if (!$order instanceof WC_Order) return ['state'=>'failed','code'=>'order_unavailable'];
         } catch (Throwable $error) {
             return ['state' => 'failed', 'code' => 'order_save'];
         }
@@ -569,6 +635,7 @@ final class PPWOO_Routes {
                     return;
                 case 'plan': $extra = self::plan($input); break;
                 case 'group': self::change_group($input); break;
+                case 'detach': self::detach($input); break;
                 case 'recalculate': self::recalculate($input); break;
                 case 'save': self::save_sheet($input, false); break;
                 case 'dispatch': self::save_sheet($input, true); break;

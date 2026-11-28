@@ -48,7 +48,7 @@ O fluxo padrão para cada alteração do plugin é uma branch de trabalho com Pu
    - título curto descrevendo o resultado.
    - corpo com resumo, arquivos/áreas afetadas, validações executadas, versão do plugin e limitações conhecidas.
 
-6. Não fazer merge, publicar em produção ou fechar o PR sem comando explícito do usuário.
+6. Regra permanente autorizada pelo usuário em 28/11/2026: após implementar e validar o escopo solicitado, abrir o PR e já mesclar em `develop`, sem pedir nova confirmação. Conferir a Action, tag e release do Git Updater. Publicar/alterar a instalação de produção continua exigindo autorização específica; merge em develop não equivale a atualizar o site.
 
 O usuário pode solicitar excepcionalmente um push direto para `develop`. Nesse caso, a instrução explícita prevalece, mas continuam obrigatórios o versionamento, a validação e o relato do commit publicado.
 

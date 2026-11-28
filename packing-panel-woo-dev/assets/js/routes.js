@@ -611,7 +611,7 @@
                         estimate ? el('small', { class: 'ppwoo-route-estimate' }, 'Estimativa após a saída: ' + duration(estimate.eta_seconds) + distance) : null,
                         issueById.has(order.id) ? el('p', { class: 'ppwoo-routes-warning' }, issueMessage(issueById.get(order.id))) : null,
                         el('div', { class: 'ppwoo-routes-toolbar' }, groupSelect(order, route),
-                            button('Desmarcar', { 'data-remove-from-route': order.id, 'data-source-route': route.id,
+                            button('Retirar da rota', { 'data-remove-from-route': order.id, 'data-source-route': route.id,
                                 title: 'Tirar desta rota e voltar para Sem rota' }))));
                 });
                 body.append(...(route.stops.length === 1 ? Array.from(stops.children).slice(1) : [stops]), formFor(route));
@@ -654,7 +654,8 @@
             box.append(el('summary', {}, 'Rota ' + route.slot + ' · Saída #' + route.id +
                 (isHistory ? ' · Encerrada' : ' · ' + pendingLabel(open.length)), destinationInfo(route)));
             const body = el('div', { class: 'ppwoo-group-body' },
-                mapPanel(route.calculation, $panel.find('[data-routes-active] [data-route-id="' + route.id + '"] .ppwoo-route-map-wrap')[0]), tripInfo(route));
+                mapPanel(route.route_changed ? null : route.calculation, $panel.find('[data-routes-active] [data-route-id="' + route.id + '"] .ppwoo-route-map-wrap')[0]), tripInfo(route));
+            if (route.route_changed) body.append(el('p', {class:'ppwoo-routes-warning'}, 'Rota alterada pelo administrador. Mapa anterior ocultado; confira o trajeto restante com o motoboy.'));
             if (route.sheet_pending && !isHistory) body.append(formFor(route));
             else if (route.sheet_pending) body.append(el('p', {}, 'Ficha pendente: complete os dados na aba Em rota.'));
             else if (route.quick_handoff && !isHistory) body.append(quickContactFor(route));
@@ -677,6 +678,7 @@
                     order.code && order.event_state !== 'accepted' ? el('small', {}, resultLabels[order.code] || '') : null,
                     order.event_state === 'uncertain' && !canRetry
                         ? el('small', {}, 'Confira se o n8n recebeu o evento para evitar enviar o pedido duas vezes.') : null,
+                    button('Retirar da rota', { 'data-remove-from-route': order.id, 'data-source-route': route.id }),
                     canRetry ? button('Reenviar este pedido', { 'data-retry-order': order.id, 'data-route-id': route.id }) : null));
             });
             if (route.stops.some(order => order.event_state === 'queued')) {
@@ -984,7 +986,7 @@
         }
 
         function currentRoute(id) {
-            return dashboard.routes.find(route => route.id === Number(id));
+            return dashboard.routes.find(route => route.id === Number(id)) || historyRoutes.get(Number(id));
         }
 
         function sheetInput(id, card) {
@@ -1108,13 +1110,14 @@
             const source = currentRoute(this.dataset.sourceRoute);
             const id = Number(this.dataset.removeFromRoute);
             if (!source || busy) return;
-            act('group', {
-                order_id: id, slot: 0, source_id: source.id, source_revision: source.revision,
-                target_id: 0, preview: preview?.calculation.token || ''
-            }, {
-                refreshMotoboy: true, message: 'Pedido voltou para Sem rota. Recalcule o grupo alterado.',
+            if (!window.confirm('Retirar o pedido #' + id + ' desta rota? Pedidos ainda não entregues despachados por ela voltam à preparação. Entregas finalizadas mantêm o status. Mensagens já enviadas não serão canceladas.')) return;
+            act('detach', {order_id: id, route_id: source.id, revision: source.revision, confirmed: true}, {
+                quick: true,
+                refreshMotoboy: true, message: 'Pedido retirado da rota. Confira Sem rota para reorganizar os pedidos ainda não entregues.',
                 after: () => {
                     preview?.removed.delete(id);
+                    $panel.find('[data-remove-from-route="' + id + '"]').closest('.ppwoo-route-row').remove();
+                    if (historyRoutes.has(source.id)) { source.stops = source.stops.filter(stop => stop.id !== id); source.revision++; }
                     openGroups.delete('draft-' + source.id + '-order-' + id);
                 }
             });

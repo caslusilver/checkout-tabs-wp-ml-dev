@@ -36,3 +36,7 @@
  body .elementor-widget-woocommerce-menu-cart:has(.elementor-menu-cart--shown){position:relative}
  body .elementor-menu-cart--shown.elementor-menu-cart__container{z-index:2147483647!important}
 }
+
+.painel-empacotamento .ppwoo-logout-button,.painel-empacotamento .ppwoo-logout-button:is(:hover,:focus,:active){display:inline-flex!important;align-items:center;gap:5px;min-height:44px;padding:6px 10px!important;border:1px solid #1d2327!important;border-radius:8px;background:#fff!important;color:#1d2327!important;-webkit-text-fill-color:#1d2327!important;text-decoration:none!important;opacity:1!important;font-size:13px!important}
+.painel-empacotamento .ppwoo-logout-button .dashicons,.painel-empacotamento .ppwoo-logout-button .dashicons::before{color:#1d2327!important;-webkit-text-fill-color:currentColor!important;opacity:1!important}
+.painel-empacotamento .ppwoo-logout-button:focus-visible{outline:3px solid #0075ff!important;outline-offset:2px}
