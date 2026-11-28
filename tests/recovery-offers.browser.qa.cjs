@@ -1,0 +1,41 @@
+// Real plugin assets, isolated Edge and fixture transport. No store or WhatsApp is contacted.
+const{chromium}=require('playwright'),{readFileSync}=require('node:fs'),{spawnSync}=require('node:child_process'),assert=require('node:assert/strict');
+const markup=spawnSync(process.env.VAULT_PHP,['tests/recovery.test.php','--markup'],{encoding:'utf8'});assert.equal(markup.status,0,markup.stderr);
+const read=p=>readFileSync(p,'utf8');const admin=read('assets/js/recovery-admin.js'),addon=read('assets/js/recovery-offers-admin.js'),client=read('assets/js/recovery-offer.js'),css=read('assets/css/recovery.css'),publicCSS=read('assets/css/recovery-offer.css');
+function form(text){const out={};for(const m of (text||'').matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)(?=\r\n--)/g))out[m[1]]=m[2];return out;}
+(async()=>{
+ const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
+ try{
+  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));let current='active';
+  const record={id:1,contact:{name:'Marina',phone:'+5511999990000',city:'São Paulo',region:'SP'},context:{items:[],total:95,shipping:'Motoboy',freight:15},state:'attention',revision:1,attempts:3,has_error:0,order_id:0,updated_at:'2026-11-28 12:00:00'};
+  await page.route('**/*',async route=>{
+   const url=new URL(route.request().url());assert.equal(url.hostname,'fixture.example.test');
+   if(url.pathname==='/ajax'){
+    const f=form(route.request().postData());let data;
+    if(f.action==='ctwpml_recovery_offers'){
+     if(f.operation==='config')data={settings:{enabled:true,minutes:3,message:'Oi {nome}: {link}'},coupons:[{id:7,code:'PURASORTE',controlled:true}]};
+     else if(f.operation==='draft')data={message:'Oi {nome}: {link}',revision:1,offer:{code:'PURASORTE',minutes:3,url:'https://fixture.example.test/?offer=fixture',state:'ready'}};
+     else if(f.operation==='metrics')data={cohort:{people:100,created:42,paid:30,provisional:12},money:[{currency:'BRL',recovered:720,manual:450,offer:270,orders:8}],potential:1900,potential_currency:'BRL',orders:[{order_id:1042,total:180,freight:15,refunded:0,currency:'BRL',manual:1,offer_id:42}],since:'2026-11-28',timezone:'America/Sao_Paulo'};
+     else data={revision:2};
+    }else if(f.action==='ctwpml_recovery_offer')data={state:current,code:'PURASORTE',before:'95.00',after:'87.00',saved:'8.00',currency:'BRL',deadline:Math.floor(Date.now()/1000)+120,duration:180,now:Math.floor(Date.now()/1000),shipping_pending:false};
+    else data=f.operation==='detail'?{attempts:[]}:{rows:[record],count:1,stats:{people:1,devices:[]},settings:{enabled:true,idle:15},board_counts:{attention:1}};
+    await route.fulfill({contentType:'application/json',body:JSON.stringify({success:true,data})});return;
+   }
+   const shared='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}*{box-sizing:border-box}</style>';
+   const adminHTML=shared+'<style>'+css+'</style><style>body.elementor-kit-test :is(label,span,strong,button,textarea,input,select){color:white!important;-webkit-text-fill-color:white!important}body.elementor-kit-test :is(button,input,textarea,select){background:white!important}</style><body class="elementor-kit-test">'+markup.stdout+'<script>ctwpmlRecoveryAdmin={url:"/ajax",nonce:"fixture"}</script><script>'+addon+'</script><script>'+admin+'</script>';
+   const publicHTML=shared+'<style>'+publicCSS+'</style><div id="ctwpml-root"><input value="preservado"></div><script>ctwpmlRecoveryOffer={url:"/ajax",nonce:"fixture",proof:"fixture",checkout:"/checkout/",shop:"/shop/"}</script><script>'+client+'</script>';
+   await route.fulfill({contentType:'text/html',body:url.pathname==='/admin'?adminHTML:publicHTML});
+  });
+  await page.goto('https://fixture.example.test/admin');await page.locator('.cr-name').waitFor();await page.locator('.cr-name').click();
+  const editor=page.locator('.cr-offer-editor textarea');await editor.waitFor();await editor.fill('Rascunho preservado {nome}');await page.locator('.cr-expand').click();await page.locator('.cr-expand').press('Enter');await assert.equal(await editor.inputValue(),'Rascunho preservado {nome}');
+  for(const width of [320,390,768,1280]){
+   await page.setViewportSize({width,height:1000});for(const view of ['money','conversion','queue']){await page.locator('[data-report="'+view+'"]').click();if(view!=='queue')await page.locator('.cr-finance-metrics').waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'admin overflow '+width);}
+  }
+  const contrast=await page.locator('.cr-offer-editor textarea').evaluate(n=>({color:getComputedStyle(n).color,bg:getComputedStyle(n).backgroundColor}));assert.equal(contrast.color,'rgb(27, 41, 58)');assert.equal(contrast.bg,'rgb(255, 255, 255)');
+  await page.goto('https://fixture.example.test/checkout/');await page.locator('.cro-clock').waitFor();
+  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:950});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'public overflow '+width);const h=await page.locator('.ctwpml-offer-widget').evaluate(n=>n.getBoundingClientRect().height);assert.ok(h<80,'offer card too tall '+h);}
+  assert.match(await page.locator('.cro-saving').textContent(),/8,00/);const progress=await page.locator('.cro-track span').evaluate(n=>parseFloat(n.style.width));assert.ok(progress>60&&progress<70,'bar reset on status');
+  current='expired';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await page.waitForFunction(()=>document.querySelector('.cro-line').hidden);assert.equal(await page.locator('#ctwpml-root input').inputValue(),'preservado');assert.deepEqual(errors,[]);
+  console.log('Recovery offers Edge: admin draft expansion, money/conversion, Elementor contrast, 320/390/768/1280px, compact card, real remaining progress and expiry without losing checkout input passed; backend simulated.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

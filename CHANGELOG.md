@@ -2,6 +2,15 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.26] - 2026-11-28
+
+- Recuperação: mensagem padrão e rascunho protegido por atendimento, variáveis, copiar link/texto e abrir WhatsApp com texto preenchido, sem envio automático.
+- Ofertas por cupom WooCommerce, seleção/busca de cupons, aplicação adiada e links opacos com confirmação de retomada. Preservam carrinho/quantidade, exigem confirmação para trocar desconto e reaproveitam as restrições e limites nativos. Cupons de campanha ficam restritos a ofertas válidas mediante confirmação administrativa.
+- Prazo individual real, configurável, sem reinício por reload/login, com revalidação e bloqueio de submissão após mudança de total. Card pequeno com barra, cupom, valores e economia ao lado do timer. Expiração limita a criação do pedido; não cancela Pix emitido.
+- Novos relatórios de conversão por perfil em janela de 24h, receita recuperada manual/oferta sem duplicação, reembolsos e potencial em aberto. Armazenamento aditivo com retenção de recuperação; não reconstrói métricas antigas sem vínculo.
+- Cabeçalho dos cartões clicável, seta à direita e preservação dos rascunhos em lista/Kanban. Cores e contraste protegidos contra Elementor.
+- Validação isolada de autorização/nonce/prova de sessão, prazo/replay, conflitos/rollback, carrinho idempotente, dados financeiros, reembolsos e interface responsiva. A instalação real Woo/MySQL, cache/PWA e compra com gateway continuam exigindo aceite no site.
+
 ## [v3.4.25] - 2026-11-27
 
 - Camada preventiva no login do shortcode: “Primeira compra? Não precisa entrar”, explicação da conta automática e botão Comprar sem fazer login. No checkout apenas fecha o diálogo preservando os dados; fora dele leva ao catálogo.

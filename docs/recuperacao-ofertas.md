@@ -1,0 +1,52 @@
+# Recuperação: ofertas, conversão e valores — 3.4.26
+
+O mesmo shortcode `[checkout_ml_recuperacao]` e acesso exclusivo de administradores. Nenhum novo shortcode, Supabase ou plugin de cupons é necessário. Ofertas começam desativadas; a coleta geral continua seguindo sua configuração atual.
+
+## Preparar e compartilhar
+
+1. Atualize o plugin e abra a Central como administrador. O primeiro acesso prepara as cinco tabelas adicionais `ctwpml_rec_offers`, `ctwpml_rec_drafts`, `ctwpml_rec_journeys`, `ctwpml_rec_members` e `ctwpml_rec_sales`. Não altera pedidos antigos.
+2. Em **Ofertas e mensagem padrão**, habilite novas ofertas, escolha os minutos (1–60, padrão 3) e a mensagem. Variáveis: `{nome}`, `{cupom}`, `{prazo}`, `{link}`. Salve.
+3. Expanda um atendimento tocando a faixa do nome ou a seta à direita. Lista e Kanban existentes mantêm os mesmos estados. Controles internos não alternam a expansão.
+4. Edite a mensagem e use **Salvar rascunho**. O texto continua na memória ao recolher, filtrar ou trocar visualização; o salvamento protegido preserva-o também entre acessos. Conflito de revisão não apaga sua edição. Nunca saia da página com rascunho não salvo se precisar mantê-lo após fechar o navegador.
+5. Selecione um cupom já existente em Marketing → Cupons. Os 100 mais recentes são listados; use Buscar cupom para localizar códigos mais antigos. Validade/restrições são conferidas pelo WooCommerce. Nesta versão cupons com frete grátis não são aceitos em campanhas, para não prometer uma economia sem base comparável.
+6. Confirme **Restringir este cupom a ofertas válidas**. Isso muda o uso desse código: ele não poderá ser digitado fora de uma oferta válida. Use um cupom dedicado à recuperação; não selecione o código de outra campanha ativa. Nenhum cupom é clonado, portanto seus limites globais/por cliente continuam compartilhados e controlados pelo WooCommerce.
+7. Escolha Retomar produtos ou Escolher produtos depois. O primeiro exige um snapshot novo com itens simples/variações restauráveis. Snapshots antigos, adicionais e tipos não suportados geram uma recusa explicada; não são restaurados parcialmente sem suas opções. Neste caso use o segundo modo.
+8. Crie a oferta e copie o link/mensagem, ou **Abrir no WhatsApp**. O telefone precisa ter DDI. O botão apenas abre o texto preenchido; confirme o envio no WhatsApp. Abertura é registrada como intervenção, não prova de entrega/leitura/pagamento.
+
+## Como o cliente usa
+
+O link opaco abre uma confirmação de retomada. Prévias do WhatsApp não adicionam produtos nem iniciam prazo. Ao clicar **Retomar compra**, somente itens ausentes são adicionados; linhas equivalentes existentes preservam sua quantidade e outros produtos são mantidos. O cliente segue o email-first/login rápido atual.
+
+No modo Escolher depois, a oferta fica na sessão até um carrinho elegível existir. Se houver outro desconto, o cliente mantém o atual ou confirma sua substituição. Se a aplicação falhar, o módulo tenta restaurar os cupons anteriores e recalcula; restrições Woo de estoque, produto, gasto/email e limites não são ignoradas.
+
+Primeira aplicação válida inicia o prazo no servidor. O mesmo link/abas/login não renova o prazo. O card aparece só quando aplicado, com barra fina, código, total anterior riscado, total com desconto, economia e relógio. A comparação usa totais/parcelas efetivas; frete desconhecido é indicado como a calcular. Ao trocar um desconto melhor por um pior, não anuncia economia positiva.
+
+Ao vencer, o cupom deixa de valer para novos pedidos, o carrinho/dados são mantidos e o total recalculado. A primeira tentativa de concluir com o total alterado é recusada para o comprador revisar e confirmar novamente. O relógio do aparelho não decide a validade. Um pedido já emitido consome a oferta; seu Pix mantém valor/validade bancária. Nenhuma cobrança é cancelada por esse timer.
+
+Links ainda não aplicados valem por até sete dias. **Liberar nova oferta** cria outro link, mediante confirmação; links anteriores ainda não aplicados são revogados. Ofertas já aplicadas não têm seu prazo alterado. Desativar novas ofertas impede novas ativações, preservando as já aplicadas até o prazo. Não desative a validação enquanto houver ofertas vigentes.
+
+## Indicadores
+
+- A aba Conversão usa jornadas novas, com primeira entrada identificada, tentativas agrupadas e pedido ligado à execução. Perfis distintos por email/telefone normalizados, não todos os visitantes do site. O numerador principal é pagamento aprovado em até 24h; pedidos apenas criados são separados. Pedidos anteriores não convertem uma jornada nova. Janelas ainda dentro das 24h são provisórias.
+- Valores recuperados soma pedidos pagos vinculados a uma oferta ou a uma intervenção manual anterior à criação do pedido. Associar pedido de antes da intervenção não cria receita recuperada. Encerrar como Recuperado sem pedido continua permitido e soma zero na receita.
+- Um pedido com atendimento e oferta soma uma vez; aparece no subtotal manual, com os dois marcadores no detalhe. Subtotal de oferta contém os demais pedidos. Pagamentos/refundos atualizam a mesma linha por `order_id`, sem duplicação.
+- Receita é total pago após descontos/reembolsos, com frete incluído; não é lucro. O detalhe separa frete e reembolsos. Moedas são agrupadas, nunca somadas silenciosamente.
+- Potencial em aberto usa o último carrinho por perfil sem pagamento, não a soma das tentativas. É estimativa, não perda definitiva. Até 1.000 carrinhos recentes; acima disso sinaliza parcial. Registros com moeda diferente, valores/frete desconhecidos são sinalizados; não há conversão de moeda.
+- O período seleciona entradas da coorte na conversão e datas de pagamento no financeiro. Banco em UTC, referência de fuso da loja indicada. As métricas gerais antigas continuam por última atividade e não devem ser confundidas com esta coorte.
+- Não há reconstrução retroativa confiável dos novos vínculos. Contas compartilhadas, bloqueadores e compra sem vínculo de execução podem deixar lacunas; nenhuma telemetria bloqueia uma compra normal.
+
+## Diagnóstico, dados e reversão
+
+Rascunhos e tokens de oferta são criptografados pelo cofre existente; IDs públicos não retornam contatos. Administração exige capacidade/nonce, controle de revisão e limites. O cliente usa nonce ou prova aleatória limitada à própria sessão para sobreviver ao login. Não são credenciais para ler a Central. Logs só contêm eventos/códigos técnicos, não mensagem, link completo, telefone, token ou Pix. Preserve as chaves/salts do cofre no backup protegido.
+
+Eventos de oferta/cupom/expiração/contato/pedido/pagamento entram no histórico técnico do atendimento. Cupons rejeitados/adiados não precisam indicar erro de checkout; a compra pode seguir sem a promoção. Retenção segue os 90 dias do caso. Limpeza de órfãos ocorre no cron de recuperação; manter cron ativo.
+
+Exclua URLs `?ctwpml_offer=`, a Central e estado do carrinho do cache/CDN/PWA. Cabeçalhos locais de não armazenamento não substituem a configuração do cache externo. A oferta não retorna dados pessoais nem autentica por um email informado.
+
+Para pausar, desative novas ofertas. Não reverta para código sem validador enquanto houver ofertas vigentes: a versão antiga não conhece a restrição por prazo do cupom. Aguarde consumo/expiração, ou retire os cupons dedicados de circulação pela operação administrativa. Não apagar tabelas ou pedidos no rollback.
+
+## Validação no site após atualizar
+
+Use um cupom dedicado e um atendimento próprio. Teste computador e celular: mensagem/rascunho; link em guia anônima; carrinho com/sem o produto; recarga e login; BLACK25 já aplicado; oferta ainda sem produtos; expiração de um minuto e revisão do total; novo link pelo admin. Gere um pedido próprio e confirme pagamento; confira um único registro financeiro e os marcadores. Teste frete/variação/estoque/restrições do cupom e que o timer some após criar o pedido.
+
+Testes locais usam PHP/JavaScript reais e transporte/banco simulados, incluindo Edge. Não substituem MySQL real, configuração de cache, Safari/iOS/PWA, APIs de frete e gateway na loja. Nenhuma transação real é executada pelo teste automatizado.

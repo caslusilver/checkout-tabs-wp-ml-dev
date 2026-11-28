@@ -166,6 +166,7 @@ final class CTWPML_Recovery {
         if(isset($out['route'])&&!in_array($out['route'],['woo_ajax','admin_ajax'],true))unset($out['route']);
         foreach (['status','duration','line','column','width','height','sequence','elapsed'] as $key)
             if (isset($data[$key])&&is_numeric($data[$key])) $out[$key]=max(0,min(86400000,(int)$data[$key]));
+        foreach(['offer_id','order_id','journey_id']as $key)if(isset($data[$key])&&is_numeric($data[$key])&&(int)$data[$key]>0)$out[$key]=(int)$data[$key];
         foreach (['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn'] as $key)
             if (isset($data[$key])&&is_bool($data[$key])) $out[$key]=$data[$key];
         return $out;
@@ -306,6 +307,7 @@ final class CTWPML_Recovery {
             $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,%d,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",$key,$name,$ok?1:0,wp_json_encode(self::detail((array)($event['detail']??[]))),$now,(int)$attempt['id']));
             if(!$ok)$wpdb->query($wpdb->prepare("UPDATE $c SET has_error=1,state=IF(state='active','attention',state) WHERE id=%d",$case));
         }
+        if(class_exists('CTWPML_Recovery_Offers'))CTWPML_Recovery_Offers::observe((int)$attempt['id'],$case);
     }
     public static function merge_context(array $old,array $fresh): array {
         $changed=false;
@@ -328,9 +330,11 @@ final class CTWPML_Recovery {
         if(!function_exists('WC')||!WC()->cart)return $out;
         foreach (array_slice(WC()->cart->get_cart(),0,50) as $item) {
             $product=$item['data']??null;if(!$product)continue;
-            $out['items'][]=['product_id'=>(int)$product->get_id(),'name'=>sanitize_text_field($product->get_name()),'quantity'=>(int)$item['quantity'],'subtotal'=>(float)($item['line_subtotal']??0),'total'=>(float)($item['line_total']??0)];
+            $restorable=array_diff(array_keys($item),['key','product_id','variation_id','variation','quantity','data','data_hash','line_tax_data','line_subtotal','line_subtotal_tax','line_total','line_tax']);
+            $out['items'][]=['product_id'=>(int)$product->get_id(),'variation_id'=>(int)($item['variation_id']??0),'variation'=>(array)($item['variation']??[]),'restorable'=>!$restorable,'name'=>sanitize_text_field($product->get_name()),'quantity'=>(int)$item['quantity'],'subtotal'=>(float)($item['line_subtotal']??0),'total'=>(float)($item['line_total']??0)];
         }
         $out['total']=(float)WC()->cart->get_total('edit');
+        if(function_exists('get_woocommerce_currency'))$out['currency']=get_woocommerce_currency();
         $chosen=WC()->session?(array)WC()->session->get('chosen_shipping_methods',[]):[];
         $chosen=array_filter($chosen,static fn($id)=>is_string($id)&&$id!=='');
         $method=implode(' / ',$chosen);if($out['method_id']==='')$out['method_id']=$method;
@@ -384,6 +388,14 @@ final class CTWPML_Recovery {
         $row['contact']=self::reveal($row['contact']);$row['context']=(array)json_decode($row['context'],true);
         foreach(['id','revision','order_id','manual_order_id','attempts','has_error']as $k)$row[$k]=(int)($row[$k]??0);
         return $row;
+    }
+    public static function case_data(int $id): array {
+        global $wpdb;$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::table('cases').' WHERE id=%d',$id),ARRAY_A);
+        return $row?self::hydrate($row):[];
+    }
+    public static function server_event(int $case,string $name,array $detail=[]): void {
+        global $wpdb;$a=self::table('attempts');$e=self::table('events');
+        $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT id,%s,%s,1,%s,%s FROM $a WHERE case_id=%d ORDER BY id DESC LIMIT 1",wp_generate_uuid4(),$name,wp_json_encode(self::detail($detail)),self::now(),$case));
     }
     /** Classic storage adapter; HPOS receives the equivalent meta_query. */
     public static function order_query($query,$vars) {
@@ -496,6 +508,7 @@ final class CTWPML_Recovery {
                 }
                 if($n){
                     $updated[]=$id;
+                    if(class_exists('CTWPML_Recovery_Offers'))CTWPML_Recovery_Offers::admin_changed($id,$state);
                     $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,1,%s,%s FROM $a a WHERE a.case_id=%d ORDER BY a.id DESC LIMIT 1",wp_generate_uuid4(),'ADMIN_'.strtoupper($state),wp_json_encode(['source'=>'server','action'=>'admin_update']),self::now(),$id));
                 }else $conflicts[]=$id;
             }
@@ -547,9 +560,11 @@ final class CTWPML_Recovery {
             return '<section class="ctwpml-recovery ctwpml-recovery-login"><h2>Recuperação</h2><p>Entre com sua conta de administrador.</p>'.$login.'<a href="'.esc_url(wp_login_url(get_permalink())).'">Entrar com e-mail e senha</a></section>';
         }
         if(!self::install())return '<section class="ctwpml-recovery">Armazenamento indisponível.</section>';
+        if(class_exists('CTWPML_Recovery_Offers')&&!CTWPML_Recovery_Offers::install())return '<section class="ctwpml-recovery">Armazenamento de ofertas indisponível.</section>';
         wp_enqueue_style('dashicons');
-        wp_enqueue_script('ctwpml-recovery-admin',CHECKOUT_TABS_WP_ML_URL.'assets/js/recovery-admin.js',[],checkout_tabs_wp_ml_get_version(),true);
-        wp_localize_script('ctwpml-recovery-admin','ctwpmlRecoveryAdmin',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_recovery_admin')]);
+        wp_enqueue_script('ctwpml-recovery-offers-admin',CHECKOUT_TABS_WP_ML_URL.'assets/js/recovery-offers-admin.js',[],checkout_tabs_wp_ml_get_version(),true);
+        wp_enqueue_script('ctwpml-recovery-admin',CHECKOUT_TABS_WP_ML_URL.'assets/js/recovery-admin.js',['ctwpml-recovery-offers-admin'],checkout_tabs_wp_ml_get_version(),true);
+        wp_localize_script('ctwpml-recovery-offers-admin','ctwpmlRecoveryAdmin',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_recovery_admin')]);
         ob_start();require __DIR__.'/view.php';return ob_get_clean();
     }
 }
