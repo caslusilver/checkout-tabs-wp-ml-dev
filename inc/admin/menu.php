@@ -22,6 +22,15 @@ add_action('admin_menu', function () {
 		'dashicons-admin-generic',
 		30
 	);
+	// Keep the top-level link on Settings, even when extensions register submenus.
+	add_submenu_page(
+		CHECKOUT_TABS_WP_ML_SETTINGS_PAGE,
+		'Configurações do Checkout Tabs ML',
+		'Configurações',
+		'manage_woocommerce',
+		CHECKOUT_TABS_WP_ML_SETTINGS_PAGE,
+		'checkout_tabs_wp_ml_render_admin_page'
+	);
 });
 
 add_action('admin_enqueue_scripts', function ($hook_suffix) {

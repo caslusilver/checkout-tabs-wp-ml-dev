@@ -4,6 +4,16 @@ Data: 28/11/2026. Estado: proposta para validação visual, sem implementação 
 
 ## Evolução autorizada — 28/11/2026
 
+### Correção após o teste real — 3.4.27
+
+O usuário relatou que o menu principal levava a `/wp-admin/ctwpml-recovery` (não erro crítico) e que a tela intermediária Retome sua compra carregava o tema/carrinho lateral, exibindo carrinho vazio e tarja acima da sobreposição. Solicitou preservar a experiência já existente, recuperar o produto real e integrar por parâmetros, sem reinventar a navegação; autorizou correção e merge para develop.
+
+Diagnóstico confirmado no código: Recuperação era registrada antes do menu pai; a primeira página filha também tomava a posição de entrada do menu. Correção: menu pai/Configurações registrados antes da Recuperação (prioridade 30), mantendo a rota administrativa `admin.php?page=...`. Removida a renderização intermediária de header/footer da oferta: controlador recupera carrinho/sessão no servidor e redireciona ao checkout nativo. Itens antigos simples ou variações com atributos completos podem ser recuperados pelo ID; não há associação por título aproximado. Modo Escolher depois permanece distinto e leva ao catálogo se vazio. Cartão administrativo reflete o modo salvo do link. Prévias conhecidas não consomem prazo e não criam carrinho.
+
+CSS somente durante abertura do carrinho Elementor dá precedência à camada nativa e oculta avisos de envio/status/oferta que a cobriam. Ao fechar, os avisos voltam. Não há outro carrinho, tela ou alteração de dados de endereço/login.
+
+Regressões específicas: ordem antiga do menu reproduzida em fixture; caminho do controlador real exercitado em processos PHP com redirecionamento terminado como no WordPress, cobrindo carrinho antes do redirect, simples legado, variação fixa, reabertura sem somar quantidade, preview e produto indisponível. Edge simula DOM/marcador nativos para confirmar fechar em 320/390/1280 e restaurar avisos, além da regressão existente. WordPress/Elementor reais da instalação continuam exigindo aceite do usuário após Git Updater.
+
 O usuário aprovou o visual, autorizou a implementação e depois autorizou expressamente o merge para develop. Implementação v3.4.26 em `codex/recovery-offers`, documentada em `docs/recuperacao-ofertas.md`; este blueprint preserva as decisões de planejamento abaixo como origem. Escopo entregue inclui mensagem/rascunho por caso, oferta/cupom nativo, prazo para emitir o pedido, card compacto, relatórios de conversão/receita e seta de expansão nos cartões. Não reconstrói o Kanban já encontrado pelo usuário.
 
 Decisões técnicas explícitas: cupons dedicados são marcados como restritos à recuperação somente com confirmação do operador; não há clonagem de limites. Link tem confirmação de retomada para não iniciar prazo por previews. Restauração limitada a simples/variações com snapshot compatível, recusando adicionais desconhecidos e snapshots antigos. Cupons com frete grátis ficam fora desta versão para não calcular economia indevida. Coortes novas e pagamentos sem histórico suficiente não são reconstruídos retroativamente. Servidor mantém o prazo, e expiração exige revisão do total antes de concluir. Pix já emitido não é cancelado.

@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.27] - 2026-11-28
+
+- Links de recuperação deixam de renderizar a tela intermediária com header/footer do tema: recuperam o carrinho no servidor e redirecionam ao checkout nativo existente. Sessão/carrinho persistidos antes do redirecionamento; previews/prefetch conhecidos não iniciam a oferta.
+- Restauração usa o ID exato do produto/variação, inclusive snapshots antigos de produtos simples e variações com opções completas; nunca procura produto por título aproximado e mantém recusa para adicionais/opções ambíguas.
+- Carrinho Elementor aberto assume a camada visual; avisos de envio/status/oferta não o cobrem. Não cria outro carrinho nem altera o funcionamento de fechar/navegar do componente existente.
+- Submenu Recuperação registrado depois do menu principal, com Configurações como primeira página. Corrige o link relativo `/wp-admin/ctwpml-recovery`, preservando o painel original e o acesso aos logs.
+
 ## [v3.4.26] - 2026-11-28
 
 - Recuperação: mensagem padrão e rascunho protegido por atendimento, variáveis, copiar link/texto e abrir WhatsApp com texto preenchido, sem envio automático.
