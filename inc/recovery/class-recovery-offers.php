@@ -134,7 +134,8 @@ final class CTWPML_Recovery_Offers {
         if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);nocache_headers();header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');
         $token=is_string($_GET['ctwpml_offer'])?wp_unslash($_GET['ctwpml_offer']):'';
         if(!preg_match('/^[a-f0-9]{64}$/D',$token)||!self::ready()||!function_exists('WC'))wp_die('Oferta indisponível. Fale com a loja.','Oferta indisponível',['response'=>404]);
-        if(!WC()->session&&function_exists('wc_load_cart'))wc_load_cart();
+        if((!WC()->session||!WC()->cart)&&function_exists('wc_load_cart'))wc_load_cart();
+        if(!WC()->session)wp_die('Sessão indisponível. Recarregue a página.','Oferta indisponível',['response'=>503]);
         global $wpdb;$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('offers').' WHERE token_hash=%s',hash('sha256',$token)),ARRAY_A);
         if(!$row||!self::live($row))wp_die('Esta oportunidade encerrou. Você pode continuar comprando ou pedir uma nova oferta à loja.','Oferta encerrada',['response'=>410]);
         // Landing is read-only. Preview crawlers cannot add items, claim a deadline or access a profile.
@@ -230,6 +231,7 @@ final class CTWPML_Recovery_Offers {
     }
     public static function client(): void {
         nocache_headers();
+        if(($_SERVER['REQUEST_METHOD']??'')==='POST'&&function_exists('WC')&&(!WC()->session||!WC()->cart)&&function_exists('wc_load_cart'))wc_load_cart();
         $session_proof=function_exists('WC')&&WC()->session?(string)WC()->session->get('ctwpml_offer_proof',''):'';
         $proof=is_string($_POST['proof']??null)?wp_unslash($_POST['proof']):'';
         $signed=$session_proof!==''&&$proof!==''&&hash_equals($session_proof,$proof);
