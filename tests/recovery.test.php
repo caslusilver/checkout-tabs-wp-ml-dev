@@ -45,6 +45,7 @@ $woo=new Recovery_Woo();function WC(){return $GLOBALS['woo'];}
 class Recovery_Order {
     public array $meta=[];public string $status='pending';public string $email='fixture@example.test';
     function __construct(public int $id){}
+    function get_date_created(){return new DateTimeImmutable('@'.time());}
     function get_id(){return $this->id;}function get_status(){return $this->status;}function get_meta($k){return $this->meta[$k]??0;}
     function update_meta_data($k,$v){$this->meta[$k]=$v;}function get_billing_email(){return $this->email;}
 }
@@ -218,4 +219,4 @@ $queueQueries=array_filter($queries,static fn($sql)=>str_contains($sql,'SELECT c
 checkRecovery((bool)$queueQueries,'Queue query missing');
 foreach($queueQueries as $sql)checkRecovery(str_contains($sql,'c.identified=1'),'Anonymous session shown as person');
 $_POST['anonymous']=1;$queries=[];callRecovery('admin');
-foreach(array_filter($queries,static fn($sql)=>str_contains($sql,'SELECT c.*'))as $sql)checkRecovery(!str_contains($sql,'c.identified=1'),'Diagnostic opt-in omitted anonymous sessions');
+foreach(array_filter($queries,static fn($sql)=>str_contains($sql,'SELECT c.*'))as $sql)checkRecovery(!str_contains(substr($sql,strpos($sql,' WHERE c.updated_at')),' AND c.identified=1'),'Diagnostic opt-in omitted anonymous sessions');

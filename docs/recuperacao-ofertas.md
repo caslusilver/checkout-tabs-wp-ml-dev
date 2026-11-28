@@ -56,3 +56,14 @@ Para pausar, desative novas ofertas. Não reverta para código sem validador enq
 Use um cupom dedicado e um atendimento próprio. Teste computador e celular: mensagem/rascunho; link em guia anônima; carrinho com/sem o produto; recarga e login; BLACK25 já aplicado; oferta ainda sem produtos; expiração de um minuto e revisão do total; reabertura após expiração até três chances e bloqueio da quarta; novo link pelo admin. Remova/recoloque um produto e confirme que a janela em curso não é consumida duas vezes. Gere um pedido próprio e confirme pagamento; confira um único registro financeiro e os marcadores. Teste frete/variação/estoque/restrições do cupom e que o timer some após criar o pedido.
 
 Testes locais usam PHP/JavaScript reais e transporte/banco simulados, incluindo Edge. Não substituem MySQL real, configuração de cache, Safari/iOS/PWA, APIs de frete e gateway na loja. Nenhuma transação real é executada pelo teste automatizado.
+
+
+## Reconciliação e frete — v3.4.29
+
+O checkout tenta reaplicar automaticamente o frete selecionado em até duas oportunidades durante a espera, sem sobrepor alterações HTTP. Não libera compra com frete não confirmado, não muda a escolha do cliente nem recria pedido. Erro persistente do servidor/rede pode continuar impedindo a conclusão: a camada é recuperação limitada, não promessa de ausência de falhas externas.
+
+Na Recuperação, pagamentos/pedidos em processing ou completed podem fechar fichas pelo e-mail exato normalizado mesmo sem vínculo da navegação. Apenas pedidos criados depois do início da ficha (até 90 dias) são elegíveis. Ao atualizar o painel, a busca retroativa processa lotes de 25 fichas, com cursor e intervalo de 30 segundos. Fichas já associadas preservam seu pedido. Não autentica pelo e-mail, não coleta CPF e não transforma esse match em receita recuperada ou conversão de uma jornada sem vínculo assinado.
+
+A fila exibe a ficha mais recente por identidade no período, mantendo detalhes/exportação das fichas relacionadas. Não apaga registros, ofertas ou rascunhos das fichas anteriores; associação administrativa existente continua preservada. E-mails diferentes ou sem correspondência exata não são mesclados por aproximação. Os dados permanecem sujeitos à retenção de 90 dias.
+
+Teste em instalação controlada: retornar à conferência com seleção restaurada, resposta lenta/ausente, troca de frete com requisição em voo; conferir até duas tentativas e método/valor finais. CRM: pedido pago com identificador ausente, mesmo e-mail com caixa diferente, telefone alterado, compra anterior à tentativa, compra pendente, múltiplas fichas e histórico agregado. Conferir que o checkout normal sem falha não aciona reparo.
