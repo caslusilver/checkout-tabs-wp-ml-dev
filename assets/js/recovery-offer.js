@@ -9,8 +9,29 @@
     coupon.append(code,applied);prices.append(before,after);saving.append(label,saved);row.append(coupon,prices,saving,clock);shell.append(track,row);
     const actions=make('div',undefined,'cro-actions'),notice=make('p');notice.setAttribute('role','status');
     const apply=make('button','Aplicar cupom'),keep=make('button','Manter desconto atual'),replace=make('button','Trocar cupom');for(const b of [apply,keep,replace])b.type='button';actions.append(notice,apply,keep,replace);shell.append(actions);
-    function mount(){const host=document.getElementById('ctwpml-root')||document.querySelector('main')||document.body;if(!shell.isConnected)host.prepend(shell);}
-    mount();const host=document.getElementById('ctwpml-root');if(host)new MutationObserver(mount).observe(host,{childList:true});
+    let mountFrame=0;
+    const visible=n=>n&&!n.hidden&&n.getClientRects().length&&getComputedStyle(n).visibility!=='hidden';
+    function mount(){
+        mountFrame=0;
+        const root=document.getElementById('ctwpml-root');
+        const summary=root?.querySelector('.ctwpml-desktop-summary');
+        const sticky=root?.querySelector('.ctwpml-review-sticky-footer.is-visible');
+        const confirm=root?.querySelector('#ctwpml-review-confirm');
+        const footers=root?[...root.querySelectorAll('.ctwpml-payment-footer,.ctwpml-footer')]:[];
+        const desktop=innerWidth>=1024&&visible(summary);
+        const target=desktop?summary:visible(sticky)?sticky:visible(confirm)?confirm.parentElement:footers.find(visible)||root||document.querySelector('main')||document.body;
+        shell.classList.toggle('cro-at-actions',!desktop&&target!==root&&target!==document.body&&target!==document.querySelector('main'));
+        document.querySelectorAll('.cro-summary-host').forEach(n=>{if(n!==target)n.classList.remove('cro-summary-host');});
+        if(desktop&&!target.classList.contains('cro-summary-host'))target.classList.add('cro-summary-host');
+        if(shell.parentElement!==target||target.firstElementChild!==shell)target.prepend(shell);
+    }
+    function scheduleMount(){if(!mountFrame)mountFrame=requestAnimationFrame(mount);}
+    mount();
+    new MutationObserver(records=>{
+        if(records.some(r=>!shell.contains(r.target)&&r.target!==shell&&!(r.type==='childList'&&[...r.addedNodes,...r.removedNodes].every(n=>n===shell))))scheduleMount();
+    }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden']});
+    window.addEventListener('resize',scheduleMount,{passive:true});
+    window.addEventListener('scroll',scheduleMount,{passive:true});
     function money(amount,currency){try{return new Intl.NumberFormat('pt-BR',{style:'currency',currency}).format(Number(amount));}catch(_){return String(amount);}}
     function paint(data){
         state=data;received=performance.now();remaining=Math.max(0,Number(data.deadline||0)-Number(data.now||0));expiredRequested=false;
@@ -19,13 +40,13 @@
         if(data.state==='conflict')notice.textContent='Você já usa '+data.existing.join(', ')+'. Deseja trocar por '+data.code+'? O desconto atual será removido somente com sua confirmação.';
         else if(data.state==='available')notice.textContent='Seu cupom de recuperação está disponível. Aplique para iniciar o prazo.';
         else if(data.state==='ineligible')showNotice('O carrinho ainda não atende às regras do cupom. Você pode continuar comprando.');
-        else if(data.state==='expired')showNotice('Esta oportunidade encerrou. Seu carrinho foi preservado.');
+        else if(data.state==='expired')showNotice(Number(data.chances_left)>0?'Este prazo terminou. Reabra o link para usar outra chance ('+data.chances_left+' restante'+(data.chances_left===1?'':'s')+'). Seu carrinho foi preservado.':'As três chances terminaram. Seu carrinho foi preservado; fale com a loja se precisar.');
         else if(data.state==='busy')showNotice('A oferta está sendo atualizada. Tente novamente.');
         if(data.state==='active'){
             code.textContent=String(data.code).toUpperCase();before.textContent=money(data.before,data.currency);after.textContent=money(data.after,data.currency);saved.textContent=money(data.saved,data.currency);
             before.hidden=Number(data.saved)<=0;label.textContent=Number(data.saved)>0?'Economizou':'Sem redução';saved.hidden=Number(data.saved)<=0;
             before.setAttribute('aria-label','Antes do cupom: '+before.textContent);after.setAttribute('aria-label',(data.shipping_pending?'Total parcial, frete a calcular: ':'Total com desconto: ')+after.textContent);
-            applied.textContent=data.shipping_pending?'Frete a calcular':'Aplicado';tick();
+            applied.textContent=(data.shipping_pending?'Frete a calcular':'Aplicado')+' · '+(data.chance||1)+'/3';tick();scheduleMount();
         }
     }
     function showNotice(text){const n=document.querySelector('[data-ro-notice]')||notice;n.textContent=text;if(n===notice){shell.hidden=false;row.hidden=track.hidden=true;actions.hidden=false;apply.hidden=keep.hidden=replace.hidden=true;}}

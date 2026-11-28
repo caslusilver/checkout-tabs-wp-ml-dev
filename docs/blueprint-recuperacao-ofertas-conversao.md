@@ -166,3 +166,12 @@ Adicionar ao atendimento uma caixa editável para a mensagem e as ações Copiar
 Proposta: modelo padrão nas configurações e rascunho por atendimento, salvos com nonce/capacidade, contato protegido e revisão para edição simultânea. Preservar rascunho ao mudar visualização, expandir/recolher cartão ou atualizar; nunca reescrever texto editado ao gerar ou renovar oferta sem confirmação. Só produzir URL do WhatsApp ao clicar, sem guardar URL completa ou mensagem com dados pessoais nos logs. Reutilizar o helper de contato/WhatsApp existente e validar DDI. Abrir conversa não cria automaticamente uma recuperação financeira. A prévia usa telefone demonstrativo e não abre conversa real.
 
 Arquivo de simulação: C:/Users/Dell/.codex/visualizations/2026/11/16/01a1e5cd-82e8-7220-8261-12709f4d4886/recuperacao-ofertas-conversao-previa.html. Todos os contatos, pedidos, links, valores e conversões são exemplos. Nenhum cupom real, pedido, configuração ou token foi alterado. Ainda faltam aceite visual, confirmação do limite do prazo (pedido emitido versus pagamento) e testes reais da instalação WooCommerce antes de implementar.
+
+
+## Ajuste aprovado em 28/11/2026 — v3.4.28
+
+Substitui a decisão inicial de encerramento definitivo da primeira janela: cada link terá três janelas efetivamente aplicadas. Retirar produto, conexão interrompida e reload preservam a chance atual; após vencer, reabrir inicia outra, até três. Pedido emitido consome definitivamente. As regras e a validade nativas do cupom continuam soberanas. Migração reconhece ofertas antigas já iniciadas como primeira janela.
+
+Timer único no checkout até Revise e confirme: à esquerda no resumo desktop; dentro da área de ações visível no celular. Fila operacional mostra contatos identificados, com sessões anônimas opcionais para diagnóstico. Adição expressa do usuário: gesto de puxar para atualizar no shortcode da Central, seguindo o Pack Panel e preservando edições/visualização em vez de recarregar todo o documento.
+
+Implementação e testes isolados não equivalem a aceite real na loja; verificar mobile, desktop, PWA e limite das chances após atualização.

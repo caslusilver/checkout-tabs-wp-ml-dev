@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /** Recovery offers use the original Woo coupon: no cloned limits or financial writebacks. */
 final class CTWPML_Recovery_Offers {
-    const SCHEMA='1';
+    const SCHEMA='2';
     const SESSION='ctwpml_recovery_offer';
     private static $coupon_check=false;
     private static $activating=false;
@@ -28,21 +28,23 @@ final class CTWPML_Recovery_Offers {
         add_action('ctwpml_recovery_cleanup',[__CLASS__,'cleanup'],30);
     }
     private static function t(string $name): string {global $wpdb;return $wpdb->prefix.'ctwpml_rec_'.$name;}
-    private static function ready(): bool {return get_option('ctwpml_rec_offers_schema')===self::SCHEMA;}
+    private static function ready(): bool {return get_option('ctwpml_rec_offers_schema')===self::SCHEMA || (get_option('ctwpml_rec_offers_schema')==='1' && self::install());}
     private static function utc(): string {return gmdate('Y-m-d H:i:s');}
     private static function encrypt(array $data): string {return wp_json_encode(CTWPML_Key_Vault::encrypt('recovery-offer',wp_json_encode($data)));}
     private static function decrypt(string $data): array {$plain=CTWPML_Key_Vault::decrypt('recovery-offer',(array)json_decode($data,true));return is_string($plain)?(array)json_decode($plain,true):[];}
     public static function install(): bool {
-        if(self::ready())return true;
+        if(get_option('ctwpml_rec_offers_schema')===self::SCHEMA)return true;
         global $wpdb;require_once ABSPATH.'wp-admin/includes/upgrade.php';$charset=$wpdb->get_charset_collate();
         $definitions=[
-            'offers'=>"id bigint unsigned NOT NULL AUTO_INCREMENT, case_id bigint unsigned NOT NULL, coupon_id bigint unsigned NOT NULL, token_hash varchar(64) NOT NULL, secret longtext NOT NULL, mode varchar(12) NOT NULL, items longtext NOT NULL, minutes int NOT NULL, state varchar(12) NOT NULL DEFAULT 'ready', deadline bigint NOT NULL DEFAULT 0, issued bigint NOT NULL, order_id bigint unsigned NOT NULL DEFAULT 0, PRIMARY KEY  (id), UNIQUE KEY token_hash (token_hash), KEY case_id (case_id)",
+            'offers'=>"id bigint unsigned NOT NULL AUTO_INCREMENT, case_id bigint unsigned NOT NULL, coupon_id bigint unsigned NOT NULL, token_hash varchar(64) NOT NULL, secret longtext NOT NULL, mode varchar(12) NOT NULL, items longtext NOT NULL, minutes int NOT NULL, window_no int NOT NULL DEFAULT 0, state varchar(12) NOT NULL DEFAULT 'ready', deadline bigint NOT NULL DEFAULT 0, issued bigint NOT NULL, order_id bigint unsigned NOT NULL DEFAULT 0, PRIMARY KEY  (id), UNIQUE KEY token_hash (token_hash), KEY case_id (case_id)",
             'drafts'=>"case_id bigint unsigned NOT NULL, content longtext NOT NULL, revision bigint unsigned NOT NULL DEFAULT 1, intervention_at datetime DEFAULT NULL, PRIMARY KEY  (case_id)",
             'journeys'=>"id bigint unsigned NOT NULL AUTO_INCREMENT, case_id bigint unsigned NOT NULL, identity_hash varchar(64) NOT NULL, started_at datetime NOT NULL, updated_at datetime NOT NULL, context longtext NOT NULL, PRIMARY KEY  (id), KEY cohort (started_at), KEY identity_time (identity_hash,started_at), KEY case_id (case_id)",
             'members'=>"attempt_id bigint unsigned NOT NULL, journey_id bigint unsigned NOT NULL, PRIMARY KEY  (attempt_id), KEY journey_id (journey_id)",
             'sales'=>"order_id bigint unsigned NOT NULL, journey_id bigint unsigned NOT NULL DEFAULT 0, case_id bigint unsigned NOT NULL, offer_id bigint unsigned NOT NULL DEFAULT 0, manual tinyint NOT NULL DEFAULT 0, created_at datetime NOT NULL, paid_at datetime DEFAULT NULL, paid tinyint NOT NULL DEFAULT 0, total decimal(20,6) NOT NULL DEFAULT 0, freight decimal(20,6) NOT NULL DEFAULT 0, refunded decimal(20,6) NOT NULL DEFAULT 0, currency varchar(8) NOT NULL, PRIMARY KEY  (order_id), KEY journey_id (journey_id), KEY payment (paid_at), KEY case_id (case_id)"
         ];
         foreach($definitions as $name=>$columns){$table=self::t($name);dbDelta('CREATE TABLE '.$table." (\n".str_replace(', ',",\n",$columns)."\n) ENGINE=InnoDB $charset;");if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($table)))!==$table)return false;}
+        if(!$wpdb->get_var("SHOW COLUMNS FROM ".self::t('offers')." LIKE 'window_no'"))return false;
+        $wpdb->query('UPDATE '.self::t('offers').' SET window_no=1 WHERE deadline>0 AND window_no=0');
         update_option('ctwpml_rec_offers_schema',self::SCHEMA,false);return true;
     }
     private static function fail(string $message,int $status=400): void {wp_send_json_error(['message'=>$message],$status);}
@@ -111,7 +113,7 @@ final class CTWPML_Recovery_Offers {
     }
     private static function admin_offer(array $row): array {
         $secret=self::decrypt($row['secret']);$coupon=new WC_Coupon((int)$row['coupon_id']);
-        return ['id'=>(int)$row['id'],'code'=>$coupon->get_code(),'minutes'=>(int)$row['minutes'],'deadline'=>(int)$row['deadline'],'state'=>$row['state'],'mode'=>$row['mode'],'url'=>!empty($secret['token'])?add_query_arg('ctwpml_offer',$secret['token'],home_url('/')):''];
+        return ['id'=>(int)$row['id'],'code'=>$coupon->get_code(),'minutes'=>(int)$row['minutes'],'deadline'=>(int)$row['deadline'],'chances_left'=>max(0,3-(int)($row['window_no']??0)),'state'=>$row['state'],'mode'=>$row['mode'],'url'=>!empty($secret['token'])?add_query_arg('ctwpml_offer',$secret['token'],home_url('/')):''];
     }
     private static function intervene(int $id): void {
         global $wpdb;$t=self::t('drafts');$wpdb->query($wpdb->prepare("INSERT INTO $t (case_id,content,intervention_at) VALUES (%d,%s,%s) ON DUPLICATE KEY UPDATE intervention_at=COALESCE(intervention_at,VALUES(intervention_at))",$id,self::encrypt([]),self::utc()));
@@ -127,7 +129,17 @@ final class CTWPML_Recovery_Offers {
         if(!$id)return null;global $wpdb;return $wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('offers').' WHERE id=%d',$id),ARRAY_A)?:null;
     }
     public static function live(array $row,int $now=0): bool {
-        $now=$now?:time();return $row['state']==='ready'&&((int)$row['deadline']>0||(int)$row['issued']+7*DAY_IN_SECONDS>$now)&&(!(int)$row['deadline']||(int)$row['deadline']>$now)&&!(int)$row['order_id'];
+        $now=$now?:time();return $row['state']==='ready'&&(!(int)$row['deadline']||(int)$row['deadline']>$now)&&!(int)$row['order_id'];
+    }
+    public static function can_retry(array $row): bool {return $row['state']==='ready'&&!(int)$row['order_id']&&(int)$row['deadline']>0&&(int)$row['deadline']<=time()&&(int)($row['window_no']??1)<3;}
+    private static function reopen(array $row): array {
+        if(self::live($row))return $row;if(!self::can_retry($row))throw new DomainException('offer_exhausted');
+        global $wpdb;$lock='ctwpml_offer_'.(int)$row['id'];if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,2)',$lock))!==1)throw new DomainException('offer_busy');
+        try{$fresh=self::offer((int)$row['id']);if(self::live($fresh))return $fresh;if(!self::can_retry($fresh))throw new DomainException('offer_exhausted');
+            $changed=$wpdb->query($wpdb->prepare('UPDATE '.self::t('offers')." SET deadline=0 WHERE id=%d AND window_no<3 AND order_id=0 AND state='ready'",(int)$row['id']));
+            if(!$changed)throw new DomainException('offer_reopen_failed');
+            CTWPML_Recovery::server_event((int)$row['case_id'],'OFFER_REOPENED',['source'=>'server','offer_id'=>(int)$row['id']]);return self::offer((int)$row['id']);
+        }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
     }
     public static function landing(): void {
         if(!isset($_GET['ctwpml_offer']))return;
@@ -137,7 +149,7 @@ final class CTWPML_Recovery_Offers {
         if((!WC()->session||!WC()->cart)&&function_exists('wc_load_cart'))wc_load_cart();
         if(!WC()->session)wp_die('Sessão indisponível. Recarregue a página.','Oferta indisponível',['response'=>503]);
         global $wpdb;$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('offers').' WHERE token_hash=%s',hash('sha256',$token)),ARRAY_A);
-        if(!$row||!self::live($row))wp_die('Esta oportunidade encerrou. Você pode continuar comprando ou pedir uma nova oferta à loja.','Oferta encerrada',['response'=>410]);
+        if(!$row||(!self::live($row)&&!self::can_retry($row)))wp_die('As chances desta oferta terminaram. Você pode continuar comprando ou falar com a loja.','Oferta encerrada',['response'=>410]);
         // Use the existing commerce route. Do not render a second theme page/header/cart drawer.
         if(self::preview_request()){wp_safe_redirect(wc_get_page_permalink('shop'));exit;}
         WC()->session->set_customer_session_cookie(true);
@@ -161,7 +173,8 @@ final class CTWPML_Recovery_Offers {
         return !empty(preg_match('/facebookexternalhit|Facebot|Twitterbot|Slackbot-LinkExpanding|TelegramBot|Discordbot|LinkedInBot/i',$agent))||(stripos($agent,'WhatsApp')!==false&&($_SERVER['HTTP_SEC_FETCH_MODE']??'')!=='navigate'&&stripos((string)($_SERVER['HTTP_ACCEPT']??''),'text/html')===false);
     }
     private static function activate(array $row): array {
-        if(!self::config()['enabled']||!self::live($row))throw new DomainException('offer_unavailable');
+        if(!self::config()['enabled'])throw new DomainException('offer_unavailable');
+        $row=self::reopen($row);
         $current=self::offer();
         if($current&&(int)$current['id']!==(int)$row['id']&&self::live($current))throw new DomainException('another_offer_active');
         if($row['mode']==='restore'&&!self::restore($row))throw new DomainException('products_unavailable');
@@ -202,7 +215,7 @@ final class CTWPML_Recovery_Offers {
     }
     public static function defer(): void {try{if(self::offer()&&!WC()->cart->get_applied_coupons())self::apply(false);}catch(Throwable $e){/* A rejected optional coupon cannot interrupt adding a product. */}}
     private static function apply(bool $replace): array {
-        global $wpdb;$row=self::offer();if(!$row||!self::live($row))return ['state'=>'expired'];
+        global $wpdb;$row=self::offer();if(!$row||!self::live($row))return self::status();
         $cart=WC()->cart;$coupon=new WC_Coupon((int)$row['coupon_id']);$code=$coupon->get_code();
         if($cart->is_empty()){CTWPML_Recovery::server_event((int)$row['case_id'],'COUPON_DEFERRED',['source'=>'server']);return ['state'=>'deferred'];}
         if($cart->has_discount($code)&&(int)$row['deadline']>0)return self::status();
@@ -210,7 +223,7 @@ final class CTWPML_Recovery_Offers {
         $old=$cart->get_applied_coupons();if($old&&!$replace){CTWPML_Recovery::server_event((int)$row['case_id'],'COUPON_CONFLICT',['source'=>'server']);return ['state'=>'conflict','existing'=>array_values($old),'code'=>$code];}
         $lock='ctwpml_offer_'.(int)$row['id'];if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,2)',$lock))!==1)return ['state'=>'busy'];
         try{
-            $row=self::offer((int)$row['id']);if(!self::live($row))return ['state'=>'expired'];
+            $row=self::offer((int)$row['id']);if(!self::live($row))return self::status();
             self::$activating=true;
             // Native validation includes product/category/email/spend and shared usage limits.
             $discounts=new WC_Discounts($cart);$valid=$discounts->is_coupon_valid($coupon);if(is_wp_error($valid)){CTWPML_Recovery::server_event((int)$row['case_id'],'COUPON_REJECTED',['source'=>'server','reason'=>'native_rules']);return ['state'=>'ineligible'];}
@@ -219,7 +232,7 @@ final class CTWPML_Recovery_Offers {
             $ok=false;try{$ok=$cart->apply_coupon($code);}finally{if(!$ok){foreach($old as $c)$cart->apply_coupon($c);$cart->calculate_totals();}}
             if(!$ok)return ['state'=>'ineligible'];
             $deadline=(int)$row['deadline']?:time()+(int)$row['minutes']*60;
-            $n=$wpdb->query($wpdb->prepare('UPDATE '.self::t('offers')." SET deadline=%d WHERE id=%d AND state='ready' AND order_id=0",$deadline,(int)$row['id']));
+            $n=$wpdb->query($wpdb->prepare('UPDATE '.self::t('offers')." SET window_no=window_no+IF(deadline=0,1,0),deadline=%d WHERE id=%d AND state='ready' AND order_id=0",$deadline,(int)$row['id']));
             if($n===false){$cart->remove_coupon($code);foreach($old as $c)$cart->apply_coupon($c);$cart->calculate_totals();return ['state'=>'unavailable'];}
             $cart->calculate_totals();WC()->session->set('ctwpml_offer_before',['id'=>(int)$row['id'],'amount'=>$before,'hash'=>$cart->get_cart_hash()]);WC()->session->__unset('ctwpml_offer_price_changed');
             CTWPML_Recovery::server_event((int)$row['case_id'],'COUPON_APPLIED',['source'=>'server','offer_id'=>(int)$row['id']]);return self::status();
@@ -251,7 +264,7 @@ final class CTWPML_Recovery_Offers {
         return true;
     }
     private static function status(): array {
-        self::expire();$row=self::offer();if(!$row)return ['state'=>'none','now'=>time()];if($row['state']==='used')return ['state'=>'ordered','now'=>time()];if(!self::live($row))return ['state'=>'expired','now'=>time()];
+        self::expire();$row=self::offer();if(!$row)return ['state'=>'none','now'=>time()];if($row['state']==='used')return ['state'=>'ordered','now'=>time()];if(!self::live($row))return ['state'=>'expired','now'=>time(),'chances_left'=>self::can_retry($row)?max(0,3-(int)($row['window_no']??1)):0];
         $coupon=new WC_Coupon((int)$row['coupon_id']);$active=WC()->cart->has_discount($coupon->get_code());
         if(!$active)return ['state'=>WC()->cart->is_empty()?'deferred':'available','code'=>$coupon->get_code(),'now'=>time()];
         // Read the real allocated discount. Cloning/recalculating a cart would invoke session/shipping hooks.
@@ -259,7 +272,7 @@ final class CTWPML_Recovery_Offers {
         $before=$after+$discount;$precision=wc_get_price_decimals();$factor=10**$precision;
         $baseline=WC()->session->get('ctwpml_offer_before',[]);
         if(is_array($baseline)&&(int)($baseline['id']??0)===(int)$row['id']&&($baseline['hash']??'')===WC()->cart->get_cart_hash())$before=(float)$baseline['amount'];
-        return ['state'=>'active','code'=>$coupon->get_code(),'deadline'=>(int)$row['deadline'],'duration'=>(int)$row['minutes']*60,'now'=>time(),'before'=>wc_format_decimal($before,$precision),'after'=>wc_format_decimal($after,$precision),'saved'=>wc_format_decimal(max(0,round($before*$factor)-round($after*$factor))/$factor,$precision),'currency'=>get_woocommerce_currency(),'shipping_pending'=>!WC()->customer->has_calculated_shipping()&&WC()->cart->needs_shipping()];
+        return ['state'=>'active','code'=>$coupon->get_code(),'chance'=>max(1,(int)($row['window_no']??1)),'chances_left'=>max(0,3-(int)($row['window_no']??1)),'deadline'=>(int)$row['deadline'],'duration'=>(int)$row['minutes']*60,'now'=>time(),'before'=>wc_format_decimal($before,$precision),'after'=>wc_format_decimal($after,$precision),'saved'=>wc_format_decimal(max(0,round($before*$factor)-round($after*$factor))/$factor,$precision),'currency'=>get_woocommerce_currency(),'shipping_pending'=>!WC()->customer->has_calculated_shipping()&&WC()->cart->needs_shipping()];
     }
     public static function client(): void {
         nocache_headers();
@@ -273,7 +286,7 @@ final class CTWPML_Recovery_Offers {
         $op=sanitize_key($_POST['operation']??'status');
         if($op==='activate'){
             if(!self::config()['enabled'])self::fail('As novas ofertas estão desativadas.');
-            $row=self::offer((int)WC()->session->get('ctwpml_offer_pending',0));if(!$row||!self::live($row))self::fail('Oferta encerrada.',410);
+            $row=self::offer((int)WC()->session->get('ctwpml_offer_pending',0));if(!$row||(!self::live($row)&&!self::can_retry($row)))self::fail('Oferta encerrada.',410);
             try{$result=self::activate($row);}catch(DomainException $e){self::fail('Não foi possível retomar os produtos. Confira o carrinho ou fale com a loja.');}
             wp_send_json_success($result);
         }

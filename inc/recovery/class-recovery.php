@@ -442,6 +442,7 @@ final class CTWPML_Recovery {
             $wpdb->query($wpdb->prepare("UPDATE $c SET state='attention',revision=revision+1 WHERE state='active' AND updated_at<%s",$cutoff));
             $page=max(1,(int)($_POST['page']??1));$state=sanitize_key($_POST['state']??'attention');
             $where=$wpdb->prepare('c.updated_at>=%s',$since);
+            if(empty($_POST['anonymous']))$where.=' AND c.identified=1';
             if(in_array($state,['active','attention','contact','bought','recovered','lost'],true))$where.=$wpdb->prepare(' AND c.state=%s',$state);
             elseif($state==='closed')$where.=" AND c.state IN ('bought','recovered','lost')";
             $search=substr(sanitize_text_field(wp_unslash($_POST['search']??'')),0,254);
