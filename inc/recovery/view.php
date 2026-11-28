@@ -8,6 +8,9 @@
         <div><span>Compras detectadas</span><strong data-metric="bought">—</strong></div>
     </div>
     <p class="cr-muted" data-device-summary></p>
+    <nav class="cr-report-tabs" aria-label="Áreas da recuperação"><button type="button" data-report="queue" aria-pressed="true">Recuperação</button><button type="button" data-report="money" aria-pressed="false">Valores recuperados</button><button type="button" data-report="conversion" aria-pressed="false">Conversão em 24h</button></nav>
+    <section data-recovery-report hidden aria-live="polite"></section>
+    <details class="cr-campaign"><summary>Ofertas e mensagem padrão</summary><form data-campaign-form><label><input name="enabled" type="checkbox"> Ativar novas ofertas</label><label>Prazo em minutos <input name="minutes" type="number" min="1" max="60" value="3"></label><label>Mensagem padrão <textarea name="message" rows="4" maxlength="3000"></textarea></label><p class="cr-muted">Variáveis: {nome}, {cupom}, {prazo}, {link}. O prazo limita a criação do pedido, não cancela um Pix já emitido. Links aguardando aplicação valem por até 7 dias.</p><button type="submit">Salvar configuração das ofertas</button></form></details>
     <div class="cr-toolbar">
         <label>Período <select data-period><option value="1">Últimas 24 horas</option><option value="7" selected>Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select></label>
         <label>Visualização <select data-view><option value="list">Lista</option><option value="kanban">Kanban</option></select></label>

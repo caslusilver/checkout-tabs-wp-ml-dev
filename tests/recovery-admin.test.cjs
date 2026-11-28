@@ -43,7 +43,7 @@ test('cancelled drag/bulk does not mutate; server error preserves a usable inter
 });
 test('copy exports technical data only and offers manual copy when clipboard is unavailable',async t=>{
  const c=setup(t);await until(()=>c.d.querySelector('article'));c.d.querySelector('article input').click();c.d.querySelector('[data-copy]').click();
- await until(()=>c.d.querySelector('dialog').open);const text=c.d.querySelector('textarea').value;
+ await until(()=>c.d.querySelector('dialog').open);const text=c.d.querySelector('dialog textarea').value;
  assert.equal(text.includes('fixture@example.test'),false);assert.equal(text.includes('RUNTIME_ERROR'),true);assert.equal(c.calls.find(x=>x.operation==='logs').body.get('ids[]'),'1');
  c.d.querySelector('dialog').close('cancel');
 });

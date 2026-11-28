@@ -27,3 +27,25 @@
 #ctwpml-recovery.ctwpml-recovery [data-notice]{color:#0054b8!important}
 #ctwpml-recovery.ctwpml-recovery :where(button,select):disabled:is(:disabled,:hover,:focus,:active){background-color:#f0f3f7!important;color:#536476!important;border-color:#dbe3ed!important;opacity:1!important;cursor:not-allowed}
 #ctwpml-recovery.ctwpml-recovery :where(button,select):disabled:is(:disabled,:hover,:focus,:active) :where(span,.dashicons,.dashicons::before){color:#536476!important}
+
+/* Recovery reports and offer editor: local palette always wins over Elementor. */
+#ctwpml-recovery .cr-report-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+#ctwpml-recovery .cr-report-tabs [aria-pressed=true]{background:#eaf3ff!important;color:#0054b8!important;border-color:#0066df!important}
+#ctwpml-recovery .cr-campaign{margin:16px 0;padding:14px;background:#fff!important;border:1px solid var(--cr-line);border-radius:10px}
+#ctwpml-recovery .cr-campaign summary,#ctwpml-recovery .cr-money-order summary{min-height:44px;align-content:center;color:var(--cr-ink)!important;-webkit-text-fill-color:currentColor!important;cursor:pointer}
+#ctwpml-recovery .cr-campaign label,#ctwpml-recovery .cr-offer-editor label{display:flex;width:100%;margin:12px 0;align-items:flex-start;flex-direction:column}
+#ctwpml-recovery .cr-campaign label:has([type=checkbox]),#ctwpml-recovery .cr-offer-editor label:has([type=checkbox]){flex-direction:row;align-items:center}
+#ctwpml-recovery .cr-offer-editor{grid-column:1/-1;padding-top:16px;border-top:1px solid var(--cr-line)}
+#ctwpml-recovery .cr-offer-editor :is(input:not([type=checkbox]),select,textarea),#ctwpml-recovery .cr-campaign textarea{width:100%;font-size:16px!important}
+#ctwpml-recovery .cr-finance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:16px 0}
+#ctwpml-recovery .cr-finance-metrics article{padding:18px;border:1px solid var(--cr-line);border-radius:12px;background:#fff!important}
+#ctwpml-recovery .cr-finance-metrics :is(span,strong,small){display:block}
+#ctwpml-recovery .cr-finance-metrics strong{font-size:26px!important;margin:5px 0;font-variant-numeric:tabular-nums}
+#ctwpml-recovery .cr-money-order{padding:12px;background:#fff!important;border-bottom:1px solid var(--cr-line)}
+#ctwpml-recovery.cr-report-open :is([data-records],.cr-tabs,.cr-bulk,.cr-pagination,[data-search-form]){display:none!important}
+#ctwpml-recovery .cr-row{cursor:pointer}
+#ctwpml-recovery .cr-expand{padding:6px!important;min-width:44px;min-height:44px;border-color:transparent!important;background:transparent!important;align-self:start;justify-self:end}
+#ctwpml-recovery .cr-expand[aria-expanded=true] .dashicons{transform:rotate(180deg)}
+#ctwpml-recovery .cr-board .cr-row>.cr-expand{grid-row:1;grid-column:2;justify-self:end}
+#ctwpml-recovery .cr-board .cr-row>div:first-of-type{padding-right:36px}
+@media(max-width:800px){#ctwpml-recovery .cr-row>.cr-expand{grid-row:1;grid-column:3}#ctwpml-recovery .cr-row>div:nth-of-type(3){grid-column:2;grid-row:auto}#ctwpml-recovery .cr-finance-metrics{grid-template-columns:1fr}#ctwpml-recovery .cr-finance-metrics article{padding:14px}}
