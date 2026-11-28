@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.29] - 2026-11-28
+
+- Checkout tenta reparar automaticamente a aplicação do frete até duas vezes antes do timeout, com limite de tempo na requisição, proteção contra sobreposição e descarte de resposta de seleção antiga. Preserva formulário/cupom, callbacks e bloqueio até método/valores confirmados.
+- Diagnóstico passa a preservar IDs técnicos de frete solicitado/aplicado, tentativa de reparo e motivos de bloqueio. Verificações idênticas de prontidão são amostradas a cada cinco segundos; mudanças continuam imediatas.
+- Recuperação reconcilia pedidos em processamento/concluídos por e-mail exato e cronologia mesmo sem o identificador do navegador. Atualização administrativa revisa até 25 fichas por lote, com cursor e intervalo mínimo. Não altera autenticação, pedido ou atribuição financeira.
+- Fila agrupa fichas de identidade igual sem apagar dados; detalhes/exportação incluem o histórico relacionado. Captura reaproveita identidade por até 90 dias e não duplica o mesmo e-mail apenas por mudança de telefone.
+- CPF não passa a ser coletado; não faz associação aproximada. Pedidos anteriores à tentativa e fichas já vinculadas não são sobrescritos. Validação real em Woo/MySQL e navegadores da loja continua necessária.
+
 ## [v3.4.28] - 2026-11-28
 
 - Timer de recuperação acompanha o checkout real até a conferência: resumo fixável à esquerda no desktop, acima das ações no celular, inclusive confirmação fixa durante a rolagem. Um único relógio mantém o prazo do servidor.

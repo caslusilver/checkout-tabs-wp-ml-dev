@@ -726,7 +726,7 @@
       }
       var applied = '';
       var last = state.__ctwpmlLastShippingSet || null;
-      if (last && String(last.requested || '') === requested && last.applied) {
+      if (last && last.ok === true && String(last.addressId || '') === String(selectedAddressId || '') && String(last.requested || '') === requested && last.applied) {
         applied = String(last.applied || '');
       } else {
         var snap = ctwpmlReadWooShippingDomSnapshot();
@@ -738,6 +738,17 @@
       return gate.appliedMatch;
     }
 
+    // State changes are immediate; identical readiness polls are sampled every five seconds.
+    function ctwpmlReviewDiagnostic(name, ok, detail) {
+      if (typeof state.checkpoint !== 'function') return;
+      var cache = state.__ctwpmlReviewDiagnostics || (state.__ctwpmlReviewDiagnostics = {});
+      var signature = JSON.stringify([ok, detail]);
+      var previous = cache[name];
+      if (previous && previous.signature === signature && Date.now() - previous.at < 5000) return;
+      cache[name] = { signature: signature, at: Date.now() };
+      state.checkpoint(name, ok, detail);
+    }
+
     function ctwpmlReviewGateMarkTotalsReady(source) {
       var gate = state.__ctwpmlReviewGate;
       var totals = (state.__ctwpmlTotalsState && state.__ctwpmlTotalsState.totals) ? state.__ctwpmlTotalsState.totals : {};
@@ -745,7 +756,7 @@
       var shippingText = totals && totals.shippingText ? String(totals.shippingText || '').trim() : '';
       gate.totalsReady = !!(totalText && shippingText);
       if (typeof state.checkpoint === 'function') {
-        state.checkpoint('CHK_REVIEW_GATE_BLOCK_REASON', true, {
+        ctwpmlReviewDiagnostic('CHK_REVIEW_GATE_BLOCK_REASON', true, {
           source: String(source || ''),
           totalsReady: gate.totalsReady,
           totalText: totalText,
@@ -767,7 +778,7 @@
       }
       gate.billingReady = !!ready;
       if (typeof state.checkpoint === 'function') {
-        state.checkpoint('CHK_REVIEW_GATE_BILLING_READY', gate.billingReady, ctwpmlBillingReadinessSummary(snap, source));
+        ctwpmlReviewDiagnostic('CHK_REVIEW_GATE_BILLING_READY', gate.billingReady, ctwpmlBillingReadinessSummary(snap, source));
       }
       return gate.billingReady;
     }
@@ -785,7 +796,7 @@
       }
       gate.paymentReady = !!gatewayId;
       if (typeof state.checkpoint === 'function') {
-        state.checkpoint('CHK_REVIEW_GATE_PAYMENT_READY', gate.paymentReady, {
+        ctwpmlReviewDiagnostic('CHK_REVIEW_GATE_PAYMENT_READY', gate.paymentReady, {
           source: String(source || ''),
           hasGateway: !!gatewayId,
           selectedPaymentMethod: String(state.selectedPaymentMethod || ''),
@@ -863,6 +874,10 @@
     function ctwpmlReviewGateTimeout(reason) {
       var gate = state.__ctwpmlReviewGate;
       if (!gate.active) return;
+      if ((reason === 'set_failed' || reason === 'session_mismatch') && (gate.repairs || 0) < 2) {
+        ctwpmlReviewGateSchedule('shipping_retry');
+        return;
+      }
       gate.active = false;
       gate.timedOut = true;
       if (gate.timer) clearTimeout(gate.timer);
@@ -891,6 +906,21 @@
       }
     }
 
+    function ctwpmlReviewGateRepairShipping() {
+      var gate = state.__ctwpmlReviewGate;
+      if (document.hidden || !gate.active || gate.appliedMatch || !gate.requestedMethod || state.__ctwpmlShippingPending) return;
+      if (typeof state.isUpdateCheckoutInProgress === 'function' && state.isUpdateCheckoutInProgress()) return;
+      var now = Date.now();
+      if (now - gate.startedAt < 2500 || now - (gate.repairAt || 0) < 4000 || (gate.repairs || 0) >= 2) return;
+      gate.repairs = (gate.repairs || 0) + 1;
+      gate.repairAt = now;
+      if (typeof state.checkpoint === 'function') state.checkpoint('CHK_SHIPPING_AUTO_REPAIR', true, {
+        requested: gate.requestedMethod, applied: gate.appliedMethod, attempt: gate.repairs,
+        pendingShipping: gate.pendingShipping, pendingWooUpdate: gate.pendingWooUpdate,
+      });
+      setShippingMethodInWC(gate.requestedMethod);
+    }
+
     function ctwpmlReviewGateSchedule(source) {
       var gate = state.__ctwpmlReviewGate;
       if (!gate.active) return;
@@ -906,7 +936,8 @@
           ctwpmlReviewGateFinish();
           return;
         }
-        if (Date.now() - gate.startedAt > gate.timeoutMs) {
+        ctwpmlReviewGateRepairShipping();
+        if (Date.now() - gate.startedAt > gate.timeoutMs && (!state.__ctwpmlShippingPending || Date.now() - gate.startedAt > gate.timeoutMs + 10000)) {
           ctwpmlReviewGateTimeout('timeout');
           return;
         }
@@ -956,9 +987,10 @@
       if (!gate.active) {
         gate.active = true;
         gate.startedAt = Date.now();
+        gate.repairs = 0; gate.repairAt = 0;
         gate.timedOut = false;
       }
-      if (String(source || '') === 'review_entry') {
+      if (String(source || '') === 'review_entry' && gate.lastStartKey !== startKey) {
         gate.startedAt = Date.now();
         gate.timedOut = false;
         gate.billingReady = false;
@@ -1479,7 +1511,9 @@
         return;
       }
 
+      if (state.__ctwpmlShippingPending) return;
       var requested = String(methodId || '');
+      var requestedAddress = String(selectedAddressId || '');
       var activeGate = state.__ctwpmlReviewGate || {};
       var gateMode = activeGate.active
         ? (activeGate.mode === 'shipping' ? 'shipping' : 'review')
@@ -1489,6 +1523,7 @@
       state.__ctwpmlLastShippingSet = {
         ok: null,
         requested: requested,
+        addressId: requestedAddress,
         applied: '',
         match: null,
         validationSkipped: null,
@@ -1515,7 +1550,10 @@
         }
       } catch (e0) {}
 
+      state.__ctwpmlShippingPending = true;
       $.ajax({
+        timeout: 10000,
+        complete: function () { state.__ctwpmlShippingPending = false; },
         url: state.params.ajax_url,
         type: 'POST',
         dataType: 'json',
@@ -1526,6 +1564,7 @@
           address_id: String(selectedAddressId || ''),
         },
         success: function (resp) {
+          if (String(selectedAddressId || '') !== requestedAddress || (state.selectedShipping && String(state.selectedShipping.methodId || '') !== requested)) return;
           log('setShippingMethodInWC() - Resposta:', resp);
 
           var ok = !!(resp && resp.success);

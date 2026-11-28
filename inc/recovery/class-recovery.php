@@ -17,6 +17,8 @@ final class CTWPML_Recovery {
         },30);
         add_action('woocommerce_checkout_create_order',[__CLASS__,'attach_order'],20,2);
         add_action('woocommerce_order_status_processing',[__CLASS__,'order_processing']);
+        add_action('woocommerce_order_status_completed',[__CLASS__,'order_processing']);
+        add_action('woocommerce_payment_complete',[__CLASS__,'order_processing']);
         add_action('ctwpml_recovery_cleanup',[__CLASS__,'cleanup']);
         add_filter('secure_passkeys_login_redirect_url',[__CLASS__,'login_redirect'],30);
         add_filter('woocommerce_order_data_store_cpt_get_orders_query',[__CLASS__,'order_query'],10,2);
@@ -166,9 +168,11 @@ final class CTWPML_Recovery {
         if(isset($out['route'])&&!in_array($out['route'],['woo_ajax','admin_ajax'],true))unset($out['route']);
         foreach (['status','duration','line','column','width','height','sequence','elapsed'] as $key)
             if (isset($data[$key])&&is_numeric($data[$key])) $out[$key]=max(0,min(86400000,(int)$data[$key]));
-        foreach(['offer_id','order_id','journey_id']as $key)if(isset($data[$key])&&is_numeric($data[$key])&&(int)$data[$key]>0)$out[$key]=(int)$data[$key];
+        foreach(['offer_id','order_id','journey_id','attempt']as $key)if(isset($data[$key])&&is_numeric($data[$key])&&(int)$data[$key]>0)$out[$key]=(int)$data[$key];
         foreach (['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn'] as $key)
             if (isset($data[$key])&&is_bool($data[$key])) $out[$key]=$data[$key];
+        foreach(['requested','applied']as $key)if(isset($data[$key])&&is_string($data[$key])&&preg_match('/^[a-zA-Z0-9_:-]{1,100}$/D',$data[$key]))$out[$key]=$data[$key];
+        if(isset($data['blockingReasons'])&&is_array($data['blockingReasons']))$out['blockingReasons']=array_values(array_intersect($data['blockingReasons'],['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected']));
         return $out;
     }
     public static function device(array $data): array {
@@ -264,14 +268,17 @@ final class CTWPML_Recovery {
                 $lock='ctwpml_rec_'.substr($identity,0,40);
                 if ((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 1)',$lock))===1) {
                     try {
-                        $target=$wpdb->get_row($wpdb->prepare("SELECT * FROM $c WHERE identity_hash=%s AND state IN ('active','attention','contact') AND updated_at>%s ORDER BY id DESC LIMIT 1",$identity,gmdate('Y-m-d H:i:s',time()-7*DAY_IN_SECONDS)),ARRAY_A);
+                        $target=$wpdb->get_row($wpdb->prepare("SELECT * FROM $c WHERE identity_hash=%s AND state IN ('active','attention','contact') AND updated_at>%s ORDER BY id DESC LIMIT 1",$identity,gmdate('Y-m-d H:i:s',time()-90*DAY_IN_SECONDS)),ARRAY_A);
                         $old=self::reveal($current['contact']);
                         // Identidade informada mudou dentro da tentativa: não migrar o histórico de outra pessoa.
-                        $known=self::identity($old);$same=$known===''||hash_equals($known,$identity);
+                        $known=self::identity($old);
+                        $promote_email=empty($old['email'])&&!empty($contact['email'])&&!empty($old['phone'])&&preg_replace('/\D/','',$old['phone'])===preg_replace('/\D/','',$contact['phone']??'');
+                        $same=$known===''||hash_equals($known,$identity)||$promote_email;
                         if(!$same)throw new DomainException('identity_changed');
                         if ($same&&$target&&(int)$target['id']!==$case) {
                             $other=self::reveal($target['contact']);
-                            $conflict=!empty($other['phone'])&&!empty($contact['phone'])&&preg_replace('/\D/','',$other['phone'])!==preg_replace('/\D/','',$contact['phone']);
+                            $same_email=!empty($other['email'])&&!empty($contact['email'])&&strtolower(trim($other['email']))===strtolower(trim($contact['email']));
+                            $conflict=!$same_email&&!empty($other['phone'])&&!empty($contact['phone'])&&preg_replace('/\D/','',$other['phone'])!==preg_replace('/\D/','',$contact['phone']);
                             if (!$conflict) {
                                 $wpdb->update($a,['case_id'=>(int)$target['id']],['case_id'=>$case]);
                                 $wpdb->query($wpdb->prepare("UPDATE $c SET has_error=GREATEST(has_error,%d),revision=revision+1 WHERE id=%d",(int)$current['has_error'],(int)$target['id']));
@@ -370,14 +377,50 @@ final class CTWPML_Recovery {
     }
     public static function order_processing($id): void {
         if(get_option('ctwpml_recovery_schema')!==self::SCHEMA)return;
-        $order=wc_get_order($id);if(!$order||$order->get_status()!=='processing')return;
+        $order=wc_get_order($id);if(!$order||!in_array($order->get_status(),['processing','completed'],true))return;
         global $wpdb;$c=self::table('cases');$a=self::table('attempts');$e=self::table('events');
         $attempt=(int)$order->get_meta('_ctwpml_recovery_attempt');
         // Resolve a vinculação corrente, inclusive quando duas tentativas foram consolidadas.
         $case=$attempt?(int)$wpdb->get_var($wpdb->prepare("SELECT case_id FROM $a WHERE id=%d",$attempt)):0;
-        if(!$case)return;
+        if(!$case){self::reconcile_order($order);return;}
         $wpdb->query($wpdb->prepare("UPDATE $c SET state='bought',order_id=%d,updated_at=%s,revision=revision+1 WHERE id=%d AND order_id=0",$id,self::now(),$case));
         $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,'ORDER_PROCESSING',1,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",'order-'.(int)$id,wp_json_encode(['source'=>'server']),self::now(),$attempt));
+        self::reconcile_order($order);
+    }
+    /** Exact email is operational correlation only, never authorization or revenue attribution. */
+    public static function reconcile_order($order): void {
+        if(get_option('ctwpml_recovery_schema')!==self::SCHEMA || !$order || !in_array($order->get_status(),['processing','completed'],true))return;
+        $email=strtolower(trim((string)$order->get_billing_email()));$born=$order->get_date_created();
+        if(!is_email($email)||!$born)return;
+        global $wpdb;$c=self::table('cases');$identity=self::identity(['email'=>$email]);
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM $c WHERE identity_hash=%s AND identified=1 AND order_id=0 AND created_at<=%s AND created_at>=%s AND state IN ('active','attention','contact','recovered','lost') ORDER BY id DESC LIMIT 100",$identity,gmdate('Y-m-d H:i:s',$born->getTimestamp()),gmdate('Y-m-d H:i:s',$born->getTimestamp()-90*DAY_IN_SECONDS)),ARRAY_A);
+        foreach($rows as $row){
+            $contact=self::reveal($row['contact']);
+            if(strtolower(trim((string)($contact['email']??'')))!==$email || strtotime($row['created_at'].' UTC')>$born->getTimestamp())continue;
+            $changed=$wpdb->query($wpdb->prepare("UPDATE $c SET state='bought',order_id=%d,revision=revision+1 WHERE id=%d AND order_id=0",(int)$order->get_id(),(int)$row['id']));
+            if($changed)self::server_event((int)$row['id'],'ORDER_EMAIL_RECONCILED',['source'=>'server','order_id'=>(int)$order->get_id(),'reason'=>'exact_email_after_attempt']);
+        }
+    }
+    private static function reconcile_recent(): void {
+        // Bounded repair on administrative refresh; no public contact lookup, no full order scan.
+        if(get_transient('ctwpml_rec_reconcile'))return;
+        set_transient('ctwpml_rec_reconcile',1,30);
+        global $wpdb;$c=self::table('cases');
+        $cursor=(int)get_transient('ctwpml_rec_reconcile_cursor');
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT * FROM $c WHERE identified=1 AND order_id=0 AND id>%d AND state IN ('active','attention','contact','recovered','lost') ORDER BY id ASC LIMIT 25",$cursor),ARRAY_A);
+        set_transient('ctwpml_rec_reconcile_cursor',$rows?(int)end($rows)['id']:0,3600);
+        foreach($rows as $row){
+            $contact=self::reveal($row['contact']);$email=strtolower(trim((string)($contact['email']??'')));
+            if(!is_email($email))continue;
+            $orders=wc_get_orders(['billing_email'=>$email,'status'=>['processing','completed'],'date_created'=>'>='.strtotime($row['created_at'].' UTC'),'orderby'=>'date','order'=>'ASC','limit'=>1]);
+            foreach($orders as $order)self::reconcile_order($order);
+        }
+    }
+    private static function related_cases(array $ids): array {
+        global $wpdb;$c=self::table('cases');$in=implode(',',array_map('absint',$ids));
+        if(!$in)return [0];
+        $related=$wpdb->get_col("SELECT sibling.id FROM $c sibling JOIN $c chosen ON chosen.identity_hash=sibling.identity_hash AND chosen.identified=1 AND sibling.identified=1 WHERE chosen.id IN ($in) ORDER BY sibling.id DESC LIMIT 500");
+        return array_values(array_unique(array_merge($ids,array_map('absint',$related))));
     }
     private static function admin_guard(): void {
         nocache_headers();
@@ -385,6 +428,7 @@ final class CTWPML_Recovery {
     }
     private static function ids($value): array { return array_slice(array_values(array_unique(array_filter(array_map('absint',(array)$value)))),0,50); }
     private static function hydrate(array $row): array {
+        $row['has_error']=max((int)($row['has_error']??0),(int)($row['group_has_error']??0));
         $row['contact']=self::reveal($row['contact']);$row['context']=(array)json_decode($row['context'],true);
         foreach(['id','revision','order_id','manual_order_id','attempts','has_error']as $k)$row[$k]=(int)($row[$k]??0);
         return $row;
@@ -437,12 +481,14 @@ final class CTWPML_Recovery {
             update_option(self::OPTION,$settings,false);wp_send_json_success(['settings'=>$settings]);
         }
         if($op==='list'||$op==='board'){
+            self::reconcile_recent();
             $days=max(1,min(90,(int)($_POST['days']??7)));$since=gmdate('Y-m-d H:i:s',time()-$days*DAY_IN_SECONDS);
             $cutoff=gmdate('Y-m-d H:i:s',time()-self::settings()['idle']*60);
             $wpdb->query($wpdb->prepare("UPDATE $c SET state='attention',revision=revision+1 WHERE state='active' AND updated_at<%s",$cutoff));
             $page=max(1,(int)($_POST['page']??1));$state=sanitize_key($_POST['state']??'attention');
             $where=$wpdb->prepare('c.updated_at>=%s',$since);
             if(empty($_POST['anonymous']))$where.=' AND c.identified=1';
+            $where.=" AND (c.identified=0 OR NOT EXISTS (SELECT 1 FROM $c newer WHERE newer.identified=1 AND newer.identity_hash=c.identity_hash AND newer.id>c.id AND newer.updated_at>=".$wpdb->prepare('%s',$since)."))";
             if(in_array($state,['active','attention','contact','bought','recovered','lost'],true))$where.=$wpdb->prepare(' AND c.state=%s',$state);
             elseif($state==='closed')$where.=" AND c.state IN ('bought','recovered','lost')";
             $search=substr(sanitize_text_field(wp_unslash($_POST['search']??'')),0,254);
@@ -458,14 +504,14 @@ final class CTWPML_Recovery {
             $device=sanitize_key($_POST['device']??'');
             if(in_array($device,['mobile','desktop'],true))$where.=$wpdb->prepare(" AND EXISTS (SELECT 1 FROM $a d WHERE d.case_id=c.id AND d.device_type=%s)",$device);
             $count=(int)$wpdb->get_var("SELECT COUNT(*) FROM $c c WHERE $where");
-            $rows=$wpdb->get_results($wpdb->prepare("SELECT c.*, (SELECT COUNT(*) FROM $a a WHERE a.case_id=c.id) AS attempts FROM $c c WHERE $where ORDER BY c.has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25 OFFSET %d",($page-1)*25),ARRAY_A);
+            $rows=$wpdb->get_results($wpdb->prepare("SELECT c.*, (SELECT MAX(history.has_error) FROM $c history WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS group_has_error, (SELECT COUNT(*) FROM $a a JOIN $c history ON history.id=a.case_id WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS attempts FROM $c c WHERE $where ORDER BY group_has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25 OFFSET %d",($page-1)*25),ARRAY_A);
             $board_counts=[];
             if($op==='board'){
                 $rows=[];
                 foreach(['active','attention','contact','closed']as $lane){
                     $lane_where=$where.($lane==='closed'?" AND c.state IN ('bought','recovered','lost')":$wpdb->prepare(' AND c.state=%s',$lane));
                     $board_counts[$lane]=(int)$wpdb->get_var("SELECT COUNT(*) FROM $c c WHERE $lane_where");
-                    $rows=array_merge($rows,$wpdb->get_results("SELECT c.*, (SELECT COUNT(*) FROM $a a WHERE a.case_id=c.id) AS attempts FROM $c c WHERE $lane_where ORDER BY c.has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25",ARRAY_A)?:[]);
+                    $rows=array_merge($rows,$wpdb->get_results("SELECT c.*, (SELECT MAX(history.has_error) FROM $c history WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS group_has_error, (SELECT COUNT(*) FROM $a a JOIN $c history ON history.id=a.case_id WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS attempts FROM $c c WHERE $lane_where ORDER BY group_has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25",ARRAY_A)?:[]);
                 }
             }
             $stats=$wpdb->get_row($wpdb->prepare("SELECT COUNT(DISTINCT identity_hash) AS people,COUNT(DISTINCT CASE WHEN has_error=1 THEN identity_hash END) AS errors,COUNT(DISTINCT CASE WHEN state='recovered' THEN identity_hash END) AS recovered,COUNT(DISTINCT CASE WHEN state='recovered' AND manual_order_id>0 THEN identity_hash END) AS linked,COUNT(DISTINCT CASE WHEN order_id>0 THEN identity_hash END) AS bought FROM $c WHERE updated_at>=%s AND identified=1",$since),ARRAY_A);
@@ -475,8 +521,8 @@ final class CTWPML_Recovery {
             wp_send_json_success(['rows'=>array_map([__CLASS__,'hydrate'],$rows?:[]),'count'=>$count,'page'=>$page,'stats'=>$stats,'settings'=>self::settings(),'board_counts'=>$board_counts]);
         }
         if($op==='detail'){
-            $id=absint($_POST['id']??0);
-            $attempts=$wpdb->get_results($wpdb->prepare("SELECT id,trace_id,device,created_at,updated_at FROM $a WHERE case_id=%d ORDER BY id DESC LIMIT 100",$id),ARRAY_A);
+            $id=absint($_POST['id']??0);$related=implode(',',self::related_cases([$id]));
+            $attempts=$wpdb->get_results("SELECT id,trace_id,device,created_at,updated_at FROM $a WHERE case_id IN ($related) ORDER BY id DESC LIMIT 100",ARRAY_A);
             foreach($attempts as &$attempt){$attempt['device']=(array)json_decode($attempt['device'],true);}
             wp_send_json_success(['attempts'=>$attempts]);
         }
@@ -517,7 +563,7 @@ final class CTWPML_Recovery {
         }
         if($op==='logs'){
             $ids=self::ids($_POST['ids']??[]);if(!$ids)wp_send_json_error(['message'=>'Selecione atendimentos.'],400);
-            $in=implode(',',$ids);$cursor=absint($_POST['cursor']??0);$upper=absint($_POST['upper']??0);
+            $in=implode(',',self::related_cases($ids));$cursor=absint($_POST['cursor']??0);$upper=absint($_POST['upper']??0);
             if(!$upper)$upper=(int)$wpdb->get_var("SELECT MAX(e.id) FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE a.case_id IN ($in)");
             $rows=$wpdb->get_results($wpdb->prepare("SELECT e.id,e.name,e.ok,e.detail,e.created_at,a.trace_id,a.case_id,a.device FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE a.case_id IN ($in) AND e.id>%d AND e.id<=%d ORDER BY e.id LIMIT 501",$cursor,$upper),ARRAY_A);
             $more=count($rows)>500;$rows=array_slice($rows,0,500);
