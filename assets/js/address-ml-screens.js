@@ -570,10 +570,10 @@
           '  </div>' +
           '  <div class="ctwpml-review-product-meta">' +
           '    <div class="ctwpml-review-product-name">' + (cartUrl ? ('<a class="ctwpml-review-product-link" href="' + escapeHtml(cartUrl) + '">' + escapeHtml(name) + '</a>') : escapeHtml(name)) + '</div>' +
-          '    <div class="ctwpml-review-product-qty">Qtd: ' + escapeHtml(String(qty)) + '</div>' +
-          '  </div>' +
-          '  <div class="ctwpml-review-product-price">' + escapeHtml(price) +
+          '    <div class="ctwpml-review-product-qty"><span>Qtd: ' + escapeHtml(String(qty)) + '</span>' +
           (/^[a-f0-9]{32}$/.test(String(item.key || '')) ? '<button type="button" class="ctwpml-review-remove-item" data-cart-key="' + escapeHtml(item.key) + '" aria-label="' + escapeHtml('Remover ' + name) + '"><span aria-hidden="true">×</span> Remover</button>' : '') + '</div>' +
+          '  </div>' +
+          '  <div class="ctwpml-review-product-price">' + escapeHtml(price) + '</div>' +
           '</div>';
       });
       itemsHtml += '</div>';
