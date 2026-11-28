@@ -2,6 +2,11 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.34] - 2026-11-28
+
+- Entrada antecipada pergunta se o cliente já comprou. Sim abre a recuperação existente por e-mail; primeira compra segue direto para preencher os dados, sem consulta/login/cadastro de chave na entrada. Voltar permite corrigir a escolha; respostas antigas de consulta são ignoradas. Opção experimental, login final, criação de conta e convite final de acesso rápido preservados.
+- Remover fica na mesma linha da quantidade, com X vermelho e texto preto; valor do produto permanece em sua coluna. Reutiliza a remoção protegida e as validações anteriores, com alvo de toque e contraste preservados.
+
 ## [v3.4.33] - 2026-11-28
 
 - Links preparam o carrinho sem iniciar o prazo. Oferta e contador aparecem a partir da etapa de pagamento Pix; o mesmo timer acompanha a conferência e a confirmação fixa, mantendo o prazo ao voltar etapas.

@@ -2132,9 +2132,11 @@ body.ctwpml-ml-only .blockUI.blockOverlay {
   margin-left: auto;
 }
 
+#ctwpml-root .ctwpml-review-product-qty{display:flex!important;align-items:center!important;gap:6px!important;white-space:nowrap!important}
+#ctwpml-root .ctwpml-review-product-qty>span{color:#536879!important;-webkit-text-fill-color:#536879!important}
 #ctwpml-root .ctwpml-review-remove-item,
 #ctwpml-root .ctwpml-review-remove-item:is(:hover,:focus,:active){
-  display:block!important;margin:4px 0 0 auto!important;padding:6px 0 6px 10px!important;
+  display:inline-flex!important;align-items:center!important;gap:3px!important;margin:0!important;padding:4px 6px!important;
   min-height:44px!important;background:transparent!important;border:0!important;box-shadow:none!important;
   color:#17253a!important;-webkit-text-fill-color:#17253a!important;font-size:12px!important;font-family:inherit!important;font-weight:500!important;line-height:1.4!important;cursor:pointer;
 }

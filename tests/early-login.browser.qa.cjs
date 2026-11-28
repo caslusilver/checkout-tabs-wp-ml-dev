@@ -62,7 +62,7 @@ function verify(operation,response){
   // Histórico local só orienta a apresentação; este login ainda será verificado criptograficamente.
   await page.evaluate(()=>localStorage.setItem('ctwpml_passkey_used','1'));
   assert.equal(await page.locator('#ctwpml-menu-access').count(),1);assert.equal(await page.locator('[data-ctwpml-menu-login]').count(),2);
-  await page.evaluate(()=>CTWPML_EarlyLogin.offer(email=>window.fixtureManual=email));
+  await page.evaluate(()=>CTWPML_EarlyLogin.offer(email=>window.fixtureManual=email));await page.locator('[data-ctwpml-early-returning]').click();
   await page.locator('#ctwpml-early-email').fill('fixture@example.test');await page.locator('#ctwpml-early-email-form button').click();
   await page.locator('[data-ctwpml-early-offer]').waitFor({state:'visible'});
   assert.equal(await page.locator('#ctwpml-early-email-form').isVisible(),false);
@@ -79,8 +79,14 @@ function verify(operation,response){
   await page.locator('[data-ctwpml-early-offer] [data-ctwpml-passkey-login]').click();await page.waitForURL('**ctwpml_early_resume=1');assert.equal(verified,true);
   await page.waitForFunction(()=>[...document.querySelectorAll('[data-ctwpml-menu-label]')].every(n=>n.textContent==='Logado'));
   assert.equal(await page.locator('.ctwpml-login-icon').first().evaluate(node=>getComputedStyle(node).color),'rgb(0, 117, 255)');
+  // First purchase never looks up email or starts authentication before the native form.
+  logged=false;accountExists=false;await page.goto('https://passkeys.example.test/checkout/');await page.evaluate(()=>CTWPML_EarlyLogin.offer(email=>window.fixtureManual=email));
+  const beforeFirst=calls.length;await page.locator('[data-ctwpml-early-choice]').waitFor({state:'visible'});assert.equal(await page.locator('#ctwpml-early-email-form').isVisible(),false);
+  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await page.locator('[data-ctwpml-early-first]').evaluate(n=>getComputedStyle(n).color),'rgb(0, 99, 206)');if(width===390&&process.env.TRACKING_QA_OUTPUT)await page.screenshot({path:process.env.TRACKING_QA_OUTPUT+'/checkout-3434-choice-mobile.png'});}
+  await page.locator('[data-ctwpml-early-first]').click();await page.waitForFunction(()=>window.fixtureManual==='');assert.equal(await page.locator('#ctwpml-early-access').isVisible(),false);
+  assert.equal(calls.slice(beforeFirst).some(c=>/check_email|login_options|register/.test(c.action)),false);assert.equal(logged,false);
   // Sessão guest isolada, caminho sem chave e preservação do e-mail sem login implícito.
-  logged=false;method='password';accountExists=false;await page.goto('https://passkeys.example.test/checkout/');await page.evaluate(()=>CTWPML_EarlyLogin.offer(email=>window.fixtureManual=email));
+  logged=false;method='password';accountExists=false;await page.goto('https://passkeys.example.test/checkout/');await page.evaluate(()=>CTWPML_EarlyLogin.offer(email=>window.fixtureManual=email));await page.locator('[data-ctwpml-early-returning]').click();
   await page.locator('#ctwpml-early-email').fill('new@example.test');await page.locator('#ctwpml-early-email-form button').click();await page.waitForFunction(()=>window.fixtureManual==='new@example.test');assert.equal(logged,false);
   // Os dois gatilhos abrem o mesmo diálogo acima de headers, alternativa e reset funcionais.
   for(const index of [0,1]){await page.locator('[data-ctwpml-menu-login]').nth(index).click();await page.locator('#ctwpml-menu-access').waitFor({state:'visible'});await page.locator('[data-ctwpml-access-close]').click();}
@@ -110,7 +116,7 @@ function verify(operation,response){
   for(const accountHasKey of [false,true]){
   logged=false;accountExists=true;captchaEnabled=false;hasPasskeys=accountHasKey;usedPasskey=false;enrollmentSeen=false;registered=false;method=accountHasKey?'passkey':'password';
   await page.setViewportSize({width:1280,height:844});await page.evaluate(()=>localStorage.removeItem('ctwpml_passkey_used'));
-  await page.goto('https://passkeys.example.test/checkout/');await page.evaluate(()=>CTWPML_EarlyLogin.offer(()=>window.fixtureManual=true));
+  await page.goto('https://passkeys.example.test/checkout/');await page.evaluate(()=>CTWPML_EarlyLogin.offer(()=>window.fixtureManual=true));await page.locator('[data-ctwpml-early-returning]').click();
   const beforeRegister=calls.filter(c=>c.action==='secure_passkeys_frontend_register_passkey').length;
   const beforeLoginOptions=calls.filter(c=>c.action==='secure_passkeys_frontend_get_login_options').length;
   await page.locator('#ctwpml-early-email').fill('fixture@example.test');await page.locator('#ctwpml-early-email-form button').click();await page.locator('[data-ctwpml-early-existing]').waitFor({state:'visible'});
@@ -136,7 +142,7 @@ function verify(operation,response){
   await mobile.route('https://**/*',serve);const mobilePage=await mobile.newPage();mobilePage.on('pageerror',error=>errors.push(error.message));
   await mobilePage.goto('https://passkeys.example.test/checkout/');
   assert.equal(await mobilePage.evaluate(()=>CTWPMLPasskeys.preferPassword()),false);
-  await mobilePage.evaluate(()=>CTWPML_EarlyLogin.offer(()=>{}));await mobilePage.locator('#ctwpml-early-email').fill('fixture@example.test');await mobilePage.locator('#ctwpml-early-email-form button').click();
+  await mobilePage.evaluate(()=>CTWPML_EarlyLogin.offer(()=>{}));await mobilePage.locator('[data-ctwpml-early-returning]').click();await mobilePage.locator('#ctwpml-early-email').fill('fixture@example.test');await mobilePage.locator('#ctwpml-early-email-form button').click();
   await mobilePage.locator('[data-ctwpml-early-offer]').waitFor({state:'visible'});assert.equal(logged,false);await mobile.close();
   await page.goto('https://passkeys.example.test/');await page.evaluate(()=>{ctwpmlEarlyLoginConfig.checkout=false;ctwpmlEarlyLoginConfig.shop='https://passkeys.example.test/catalog/';});
   await page.locator('[data-ctwpml-menu-login]').first().click();await page.locator('[data-ctwpml-first-purchase]').waitFor({state:'visible'});

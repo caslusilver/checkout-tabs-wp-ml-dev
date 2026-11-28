@@ -15,6 +15,11 @@
 .ctwpml-access-overlay .ctwpml-passkey-card{padding:16px!important;gap:10px!important;box-shadow:none!important}
 .ctwpml-access-overlay .ctwpml-passkey-card img{width:42px!important;height:42px!important}
 .ctwpml-early-page{background-color:#f3f6fa!important}
+#ctwpml-early-access .ctwpml-early-choice{display:grid;gap:12px}
+#ctwpml-early-access .ctwpml-early-first,
+#ctwpml-early-access .ctwpml-early-first:is(:hover,:focus,:active){display:block!important;width:100%!important;min-height:48px!important;padding:12px!important;background:#fff!important;border:1px solid #0075ff!important;border-radius:9px!important;color:#0063ce!important;-webkit-text-fill-color:#0063ce!important;font:600 15px/1.4 system-ui,sans-serif!important;opacity:1!important;box-shadow:none!important;cursor:pointer}
+#ctwpml-early-access :is(h2,p,label,button,span){-webkit-text-fill-color:currentColor!important}
+#ctwpml-early-access [data-ctwpml-early-back],#ctwpml-early-access [data-ctwpml-early-back]:is(:hover,:focus,:active){justify-self:start;background:transparent!important;border:0!important;padding:4px 0!important;min-height:44px!important;color:#0063ce!important;font:500 14px/1.4 system-ui,sans-serif!important;box-shadow:none!important;opacity:1!important;cursor:pointer}
 .ctwpml-early-page .ctwpml-early-email-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:#536879!important;font-size:13px!important}
 .ctwpml-early-page [data-ctwpml-early-email-value]{overflow-wrap:anywhere;min-width:0}
 .ctwpml-early-page [data-ctwpml-early-edit],.ctwpml-early-page [data-ctwpml-early-edit]:is(:hover,:focus,:active){background:transparent!important;border:0!important;color:#0063ce!important;font-size:13px!important;text-decoration:underline!important;min-height:40px;padding:6px 0!important;opacity:1!important;box-shadow:none!important}

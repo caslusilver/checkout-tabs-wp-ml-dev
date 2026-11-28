@@ -97,3 +97,8 @@ Botão X vermelho + Remover abaixo do valor remove a linha exata, incluindo suas
 Fixtures PHP verificam nonce/POST, linha exata, totais, repetição, última linha, três chances e separação de campanhas/navegadores. Node verifica bloqueio de clique duplo, erro preservando dados e criação administrativa. Edge com assets reais/transporte simulado verifica 320/390/1280, ausência de timer no formulário/frete, início no Pix, segunda/última chance, exaustão, realocação na conferência e contraste. Migração MySQL real, concorrência de processos, Safari/iOS, PWA/cache instalado e gateway exigem aceite na loja.
 
 Teste pelo Git Updater: atualizar para 3.4.33; abrir um link novo; passar por dados/frete sem desconto contando; entrar em Pix e observar o prazo; deixar vencer e usar as chances no próprio checkout; conferir que não há quarta. Testar dois navegadores na mesma campanha e recarregamento no mesmo. Conferir remoção de um entre dois itens, variação, erro e último item. Rollback do código preserva tabelas; campanhas novas não existem nas versões anteriores. Pausar campanhas antes de reverter e não apagar tabelas ou pedidos.
+
+
+## Complemento 3.4.34 — quantidade e entrada opcional por e-mail
+
+X vermelho + Remover foi deslocado da coluna do preço para a mesma linha de Qtd: 1. Texto preto, alvo de toque e chave exata/nonce/revalidação mantidos. A coluna do valor não inclui mais o botão. A entrada antecipada agora pergunta se já comprou: Sim oferece recuperação por e-mail; primeira compra vai ao formulário sem consulta de identidade. E-mail necessário à compra continua sendo coletado com os dados normais, pelo fluxo existente. Timer segue começando somente no pagamento Pix; não alterado nesta entrega.

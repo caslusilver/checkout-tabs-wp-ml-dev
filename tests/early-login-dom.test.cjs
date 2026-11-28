@@ -14,6 +14,31 @@ function setup(t,{enabled=true,method='passkey',exists=true,ticket='fixture-rout
  }};w.eval(source);
  return {w,d,calls,logged:value=>{logged=value},resolve:value=>resolver(value)};
 }
+test('first purchase skips email lookup and authentication, preserving the checkout and advancing once',async t=>{
+ const c=setup(t),received=[];const field=c.d.createElement('input');field.value='Endereço preservado';c.d.body.append(field);
+ assert.equal(c.w.CTWPML_EarlyLogin.offer(email=>received.push(email)),true);
+ assert.equal(c.d.querySelector('#ctwpml-early-email-form').hidden,true);assert.equal(c.d.querySelector('[data-ctwpml-early-choice]').hidden,false);
+ assert.equal(c.d.activeElement,c.d.querySelector('[data-ctwpml-early-returning]'));
+ const email=c.d.querySelector('#ctwpml-early-email');email.value='incompleto';email.dispatchEvent(new c.w.Event('input',{bubbles:true}));
+ c.d.querySelector('[data-ctwpml-early-first]').click();c.d.querySelector('[data-ctwpml-early-first]').click();await new Promise(r=>setTimeout(r,10));
+ assert.deepEqual(received,['']);assert.equal(c.d.querySelector('#ctwpml-early-access').hidden,true);assert.equal(field.value,'Endereço preservado');assert.equal(c.d.body.style.overflow,'');
+ assert.equal(c.calls.some(x=>x.action==='ctwpml_check_email'||x.action==='ctwpml_login'||x.action.includes('register')),false);
+ assert.equal(c.w.CTWPML_EarlyLogin.offer(()=>assert.fail('Repeated interception')),false);
+});
+
+test('returning customer can go back and choose first purchase while an old lookup is pending',async t=>{
+ const c=setup(t,{defer:true});let calls=0;c.w.CTWPML_EarlyLogin.offer(email=>{calls++;assert.equal(email,'');});
+ c.d.querySelector('[data-ctwpml-early-returning]').click();assert.equal(c.d.querySelector('#ctwpml-early-email-form').hidden,false);assert.equal(c.d.activeElement,c.d.querySelector('#ctwpml-early-email'));
+ c.d.querySelector('#ctwpml-early-email').value='fixture@example.test';c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));await until(()=>c.calls.some(x=>x.action==='ctwpml_check_email'));
+ c.d.querySelector('[data-ctwpml-early-back]').click();assert.equal(c.d.querySelector('[data-ctwpml-early-choice]').hidden,false);
+ c.d.querySelector('[data-ctwpml-early-first]').click();c.resolve({exists:1,auth_method:'passkey',ticket:'stale'});await new Promise(r=>setTimeout(r,20));
+ assert.equal(calls,1);assert.equal(c.d.querySelector('[data-ctwpml-early-offer]').hidden,true);assert.equal(c.d.querySelector('#ctwpml-early-access').hidden,true);
+});
+
+test('authenticated customers bypass the first-purchase question',t=>{
+ const c=setup(t);c.w.ctwpmlPasskeyConfig.loggedIn=true;assert.equal(c.w.CTWPML_EarlyLogin.offer(()=>assert.fail()),false);assert.equal(c.d.querySelector('#ctwpml-early-access').hidden,true);
+});
+
 test('two menus share one dialog and never show logged-in based on remembered browser data',async t=>{
  const c=setup(t);await until(()=>c.calls.length>0);
  assert.equal(c.d.querySelectorAll('[data-ctwpml-menu-login]').length,2);assert.equal(c.d.querySelectorAll('#ctwpml-menu-access').length,1);
@@ -64,7 +89,7 @@ test('early resume requires address choice for multiple, edits incomplete and ap
  assert.deepEqual(run([full]),{calls:['apply:a','shipping'],shipping:null,selected:'a'});
 });
 test('email lookup offers a bound key without loading an address or starting authentication',async t=>{
- const c=setup(t);let continued='none';assert.equal(c.w.CTWPML_EarlyLogin.offer(email=>continued=email),true);
+ const c=setup(t);let continued='none';assert.equal(c.w.CTWPML_EarlyLogin.offer(email=>continued=email),true);c.d.querySelector('[data-ctwpml-early-returning]').click();
  c.d.querySelector('#ctwpml-early-email').value='fixture@example.test';c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>!c.d.querySelector('[data-ctwpml-early-offer]').hidden);
  assert.equal(c.d.querySelector('#ctwpml-early-email-form').hidden,true);
@@ -80,7 +105,7 @@ test('email lookup offers a bound key without loading an address or starting aut
  c.d.querySelector('[data-ctwpml-early-manual]').click();assert.equal(continued,'fixture@example.test');
 });
 test('editing email removes the previous route and requires explicit Consultar before restoring priority',async t=>{
- const c=setup(t);c.w.CTWPML_EarlyLogin.offer(()=>{});
+ const c=setup(t);c.w.CTWPML_EarlyLogin.offer(()=>{});c.d.querySelector('[data-ctwpml-early-returning]').click();
  const input=c.d.querySelector('#ctwpml-early-email'),form=c.d.querySelector('#ctwpml-early-email-form');
  input.value='first@example.test';form.dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>form.hidden);c.d.querySelector('[data-ctwpml-early-edit]').click();
@@ -96,14 +121,14 @@ test('editing email removes the previous route and requires explicit Consultar b
 });
 test('no key, unavailable ticket and disabled option keep the normal purchase path',async t=>{
  for(const options of [{method:'password',exists:false,ticket:''},{method:'passkey',ticket:''}]){
-  const c=setup(t,options);let continued=false;c.w.CTWPML_EarlyLogin.offer(()=>continued=true);c.d.querySelector('#ctwpml-early-email').value='new@example.test';
+  const c=setup(t,options);let continued=false;c.w.CTWPML_EarlyLogin.offer(()=>continued=true);c.d.querySelector('[data-ctwpml-early-returning]').click();c.d.querySelector('#ctwpml-early-email').value='new@example.test';
   c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));await until(()=>continued);
   assert.equal(c.d.querySelector('[data-ctwpml-early-offer]').hidden,true);
  }
  const c=setup(t,{enabled:false});assert.equal(c.w.CTWPML_EarlyLogin.offer(()=>assert.fail()),false);
 });
 test('existing account without a key offers bound password login; lookup never authenticates or registers',async t=>{
- const c=setup(t,{method:'password'});let continued=false;c.w.CTWPML_EarlyLogin.offer(()=>continued=true);
+ const c=setup(t,{method:'password'});let continued=false;c.w.CTWPML_EarlyLogin.offer(()=>continued=true);c.d.querySelector('[data-ctwpml-early-returning]').click();
  const input=c.d.querySelector('#ctwpml-early-email');input.value='fixture@example.test';
  c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>!c.d.querySelector('[data-ctwpml-early-existing]').hidden);
@@ -120,20 +145,20 @@ test('existing account without a key offers bound password login; lookup never a
  c.d.querySelector('[data-ctwpml-early-manual]').click();assert.equal(continued,true);
 });
 test('changing email or continuing manually invalidates pending lookup; expired route requires renewal',async t=>{
- const c=setup(t,{defer:true});let continued='';c.w.CTWPML_EarlyLogin.offer(email=>continued=email);
+ const c=setup(t,{defer:true});let continued='';c.w.CTWPML_EarlyLogin.offer(email=>continued=email);c.d.querySelector('[data-ctwpml-early-returning]').click();
  c.d.querySelector('#ctwpml-early-email').value='first@example.test';c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>c.calls.some(v=>v.action==='ctwpml_check_email'));
  c.d.querySelector('#ctwpml-early-email').value='second@example.test';c.d.querySelector('#ctwpml-early-email').dispatchEvent(new c.w.Event('input',{bubbles:true}));
  c.d.querySelector('[data-ctwpml-early-manual]').click();c.resolve({exists:1,auth_method:'passkey',ticket:'stale-route'});await new Promise(r=>setTimeout(r,20));
  assert.equal(continued,'second@example.test');assert.equal(c.d.querySelector('[data-ctwpml-early-offer]').hidden,true);
- const another=setup(t);another.w.CTWPML_EarlyLogin.offer(()=>{});another.d.querySelector('#ctwpml-early-email').value='fixture@example.test';another.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new another.w.Event('submit',{bubbles:true,cancelable:true}));
+ const another=setup(t);another.w.CTWPML_EarlyLogin.offer(()=>{});another.d.querySelector('[data-ctwpml-early-returning]').click();another.d.querySelector('#ctwpml-early-email').value='fixture@example.test';another.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new another.w.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>!another.d.querySelector('[data-ctwpml-early-offer]').hidden);
  another.d.dispatchEvent(new another.w.CustomEvent('ctwpml:passkey-error',{detail:{early:true,code:'CHECKOUT_ACCOUNT_CONTEXT_MISSING'}}));
  assert.equal(another.d.querySelector('[data-ctwpml-early-offer]').hidden,true);assert.match(another.d.querySelector('[data-ctwpml-early-message]').textContent,/novamente/);
 });
 
 test('desktop without local history prioritizes password even when the account has a passkey',async t=>{
- const c=setup(t,{preferPassword:true});c.w.CTWPML_EarlyLogin.offer(()=>{});
+ const c=setup(t,{preferPassword:true});c.w.CTWPML_EarlyLogin.offer(()=>{});c.d.querySelector('[data-ctwpml-early-returning]').click();
  c.d.querySelector('#ctwpml-early-email').value='fixture@example.test';c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));
  await until(()=>!c.d.querySelector('[data-ctwpml-early-existing]').hidden);
  assert.equal(c.d.querySelector('[data-ctwpml-early-offer]').hidden,true);assert.equal(c.d.querySelector('#ctwpml-early-email-form').hidden,true);
@@ -151,7 +176,7 @@ test('desktop without local history prioritizes password even when the account h
 });
 
 test('a key failure in the early offer preserves the email and exposes the safe password path',async t=>{
- const c=setup(t);c.w.CTWPML_EarlyLogin.offer(()=>{});c.d.querySelector('#ctwpml-early-email').value='fixture@example.test';
+ const c=setup(t);c.w.CTWPML_EarlyLogin.offer(()=>{});c.d.querySelector('[data-ctwpml-early-returning]').click();c.d.querySelector('#ctwpml-early-email').value='fixture@example.test';
  c.d.querySelector('#ctwpml-early-email-form').dispatchEvent(new c.w.Event('submit',{bubbles:true,cancelable:true}));await until(()=>!c.d.querySelector('[data-ctwpml-early-offer]').hidden);
  c.d.dispatchEvent(new c.w.CustomEvent('ctwpml:passkey-error',{detail:{early:true,code:'CHECKOUT_ACCOUNT_MISMATCH'}}));
  assert.equal(c.d.querySelector('[data-ctwpml-early-existing]').hidden,false);

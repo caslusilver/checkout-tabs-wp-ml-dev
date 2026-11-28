@@ -7,7 +7,7 @@
     if(menu()&&firstPurchaseTemplate&&!menu().querySelector('[data-ctwpml-first-purchase]'))menu().querySelector('[data-ctwpml-access-close]')?.before(firstPurchaseTemplate.content.cloneNode(true));
     let skip=false,next=null,previousFocus=null,previousOverflow='',active=null;
     let cached=null,cachedAt=0,contextPending=null,passwordBusy=false;
-    let emailTimer=null,lookupBusy=false,lookupVersion=0,route=null,advanceRequested=false,editingEmail=false;
+    let emailTimer=null,lookupBusy=false,lookupVersion=0,route=null,advanceRequested=false,editingEmail=false,returning=false;
     let menuContext='entry',menuTicket='',menuWidget=null,menuCaptchaValid=false,apiLoading=null;
     const trace=(name,ok=true)=>window.CCCheckoutTabsState?.checkpoint?.('CHK_EARLY_'+name,ok,{});
     const isBusy=()=>passwordBusy||api.isBusy();
@@ -35,13 +35,16 @@
     }
     function identityView(mode){
         const node=early();if(!node)return;
-        const found=mode==='passkey'||mode==='password',withKey=mode==='passkey';
-        node.querySelector('#ctwpml-early-email-form').hidden=found;
+        const choice=mode==='choice',found=mode==='passkey'||mode==='password',withKey=mode==='passkey';
+        node.querySelector('[data-ctwpml-early-choice]').hidden=!choice;
+        node.querySelector('[data-ctwpml-early-back]').hidden=choice;
+        node.querySelector('[data-ctwpml-early-alternatives]').hidden=choice;
+        node.querySelector('#ctwpml-early-email-form').hidden=choice||found;
         node.querySelector('#ctwpml-early-email').readOnly=found;
         node.querySelector('[data-ctwpml-early-email-summary]').hidden=!found;
         node.querySelector('[data-ctwpml-early-email-value]').textContent=found?earlyEmail():'';
-        node.querySelector('[data-ctwpml-early-title]').textContent=withKey?'Encontramos seu acesso rápido.':found?'Recupere seus dados salvos.':'Vamos começar pelo seu e-mail.';
-        node.querySelector('[data-ctwpml-early-description]').textContent=withKey?'Agora é só confirmar para recuperar seus dados e continuar a compra.':found?'Entre na sua conta para continuar sem preencher tudo de novo.':'Se já comprou aqui, você pode recuperar seus dados sem preencher tudo de novo.';
+        node.querySelector('[data-ctwpml-early-title]').textContent=choice?'Você já comprou com a gente antes?':withKey?'Encontramos seu acesso rápido.':found?'Recupere seus dados salvos.':'Vamos começar pelo seu e-mail.';
+        node.querySelector('[data-ctwpml-early-description]').textContent=choice?'Se já comprou, recupere seus dados salvos. Na primeira compra, é só preencher e continuar.':withKey?'Agora é só confirmar para recuperar seus dados e continuar a compra.':found?'Entre na sua conta para continuar sem preencher tudo de novo.':'Se já comprou aqui, você pode recuperar seus dados sem preencher tudo de novo.';
         node.querySelector('[data-ctwpml-early-offer]').hidden=!withKey;
         node.querySelector('[data-ctwpml-early-existing]').hidden=mode!=='password';
         node.querySelector('[data-ctwpml-early-use-key]').hidden=mode!=='password'||route?.method!=='passkey'||!api.supported();
@@ -53,14 +56,23 @@
         early().querySelector('[data-ctwpml-early-offer] [data-ctwpml-passkey-login]').removeAttribute('data-ctwpml-early-ticket');
         identityView('identify');earlyMessage('');document.getElementById('ctwpml-early-email').focus();trace('EMAIL_EDIT');
     }
-    function manual(){
+    function chooseReturning(value){
         if(isBusy())return;
-        const email=earlyEmail();if(email&&!validEmail(email)){document.getElementById('ctwpml-early-email').reportValidity();return;}
+        lookupVersion++;route=null;advanceRequested=false;clearTimeout(emailTimer);returning=value;
+        early().querySelector('[data-ctwpml-early-offer] [data-ctwpml-passkey-login]').removeAttribute('data-ctwpml-early-ticket');
+        identityView(value?'identify':'choice');earlyMessage('');
+        (value?document.getElementById('ctwpml-early-email'):early().querySelector('[data-ctwpml-early-returning]')).focus();
+        trace(value?'RETURNING_SELECTED':'CHOICE_BACK');
+    }
+    function manual(firstPurchase=false){
+        if(isBusy())return;
+        const email=firstPurchase?'':earlyEmail();if(email&&!validEmail(email)){document.getElementById('ctwpml-early-email').reportValidity();return;}
         lookupVersion++;route=null;clearTimeout(emailTimer);skip=true;
         if(!hide(early()))return;
-        const proceed=next;next=null;trace('MANUAL');if(proceed)proceed(validEmail(email)?email:'');
+        const proceed=next;next=null;trace(firstPurchase?'FIRST_PURCHASE_SELECTED':'MANUAL');if(proceed)proceed(validEmail(email)?email:'');
     }
     async function lookup(advance=false){
+        if(!returning||early()?.hidden)return;
         advanceRequested=advanceRequested||advance;
         const value=earlyEmail();if(!validEmail(value))return;
         if(lookupBusy)return;
@@ -156,15 +168,16 @@
     }
     window.CTWPML_EarlyLogin={enabled:!!config.enabled,offer(proceed){
         if(!config.enabled||!config.checkout||skip||!early()||window.ctwpmlPasskeyConfig?.loggedIn)return false;
-        next=proceed;show(early());trace('SHOWN');return true;
+        next=proceed;identityView(returning?routeMode():'choice');show(early());trace('SHOWN');return true;
     }};
     document.addEventListener('input',event=>{
         if(event.target.id!=='ctwpml-early-email')return;
+        if(!returning||early()?.hidden)return;
         lookupVersion++;route=null;clearTimeout(emailTimer);identityView('identify');earlyMessage('');
         if(!editingEmail)emailTimer=setTimeout(()=>lookup(),550);
     });
     document.addEventListener('submit',event=>{
-        if(event.target.id==='ctwpml-early-email-form'){event.preventDefault();if(event.target.reportValidity())lookup(true);}
+        if(event.target.id==='ctwpml-early-email-form'){event.preventDefault();if(returning&&event.target.reportValidity())lookup(true);}
         if(event.target.id==='ctwpml-menu-password-form'){event.preventDefault();passwordLogin(event.target);}
     });
     document.addEventListener('ctwpml:passkey-error',event=>{
@@ -190,6 +203,9 @@
         const trigger=event.target.closest('[data-ctwpml-menu-login]');
         if(trigger&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();if(cached?.loggedIn)window.open(config.account,'_blank','noopener,noreferrer');else openMenu();}
         if(event.target.closest('[data-ctwpml-menu-password]'))revealPassword();
+        if(event.target.closest('[data-ctwpml-early-returning]'))chooseReturning(true);
+        if(event.target.closest('[data-ctwpml-early-first]'))manual(true);
+        if(event.target.closest('[data-ctwpml-early-back]'))chooseReturning(false);
         if(event.target.closest('[data-ctwpml-early-manual]'))manual();
         if(event.target.closest('[data-ctwpml-early-edit]'))editEmail();
         if(event.target.closest('[data-ctwpml-early-password]'))openMenu({email:earlyEmail(),ticket:route?.ticket,password:true});
@@ -203,7 +219,7 @@
     document.addEventListener('keydown',event=>{
         if(!active||active.hidden||!['Tab','Escape'].includes(event.key))return;
         event.stopImmediatePropagation();
-        if(event.key==='Escape'){event.preventDefault();if(isBusy())return;if(active===menu()){hide(menu());if(next&&!skip)show(early());}else manual();return;}
+        if(event.key==='Escape'){event.preventDefault();if(isBusy())return;if(active===menu()){hide(menu());if(next&&!skip)show(early());}else manual(!returning);return;}
         const controls=Array.from(active.querySelectorAll('input,button,a[href]')).filter(node=>!node.disabled&&node.getClientRects().length);
         if(!controls.length)return;
         const index=controls.indexOf(document.activeElement);
