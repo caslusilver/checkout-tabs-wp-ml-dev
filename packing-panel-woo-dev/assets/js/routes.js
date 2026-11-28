@@ -613,7 +613,7 @@
                 if(old.classList.contains('ppwoo-route-settled')){output.push(old);continue;}
                 const height=old.getBoundingClientRect().height;
                 const done=el('div',{class:'ppwoo-route-card ppwoo-route-settled','data-route-id':id,role:'status'},
-                    el('strong',{},'✓ Rota atualizada'),el('p',{},'A operação foi concluída. Consulte Em rota, Rotas ou o histórico quando desejar.'));
+                    el('strong',{},'✓ Rota atualizada'),el('p',{},'Concluído. Consulte Em rota.'));
                 if(height)done.style.minHeight=height+'px';output.push(done);
             }
             output.push(...pending.values());
@@ -625,9 +625,10 @@
             const container = $panel.find('[data-routes-drafts]')[0];
             const previous = new Map(Array.from(container.children, node => [node.dataset.routeId, node]));
             const fragment = document.createDocumentFragment();
-            const drafts = dashboard.routes.filter(route => route.state === 'draft');
+            const drafts = dashboard.routes.filter(route => route.state === 'draft' || route.sheet_pending);
             if (!drafts.length) fragment.append(el('p', {}, 'Nenhuma rota em preparação.'));
             drafts.forEach(route => {
+                if(route.state!=='draft'){fragment.append(deliveryGroup(route,false));return;}
                 const key = 'draft-' + route.id;
                 const box = el('details', { class: 'ppwoo-route-card', 'data-group-key': key, 'data-route-id': route.id, style: routeStyle(route.slot) });
                 box.open = openGroups.has(key);
@@ -688,7 +689,7 @@
             const box = el('details', { class: 'ppwoo-route-card', 'data-group-key': key, 'data-route-id': route.id, style: routeStyle(route.slot) });
             box.open = openGroups.has(key);
             box.append(el('summary', {}, 'Rota ' + route.slot + ' · Saída #' + route.id +
-                (isHistory ? ' · Encerrada' : ' · ' + pendingLabel(open.length)), destinationInfo(route)));
+                (route.sheet_pending ? ' · Ficha pendente' : isHistory ? ' · Encerrada' : ' · ' + pendingLabel(open.length)), destinationInfo(route)));
             const body = el('div', { class: 'ppwoo-group-body' },
                 mapPanel(route.route_changed ? null : route.calculation, $panel.find('[data-routes-active] [data-route-id="' + route.id + '"] .ppwoo-route-map-wrap')[0]), lastDestination(route), tripInfo(route));
             if (!route.sheet_pending) body.append(button('Corrigir ficha', { 'data-correct-sheet': route.id }));
@@ -733,7 +734,7 @@
                 activeRenderPending = true; return;
             }
             activeRenderPending = false;
-            const active = dashboard.routes.filter(route => route.state === 'dispatched' || route.sheet_pending && route.state === 'closed');
+            const active = dashboard.routes.filter(route => route.state === 'dispatched' && !route.sheet_pending);
             const nodes = active.length ? active.map(route => deliveryGroup(route, false)) : [el('p', {}, 'Nenhum pedido em rota.')];
             disposeMaps(parent);
             replaceStableRoutes(parent, nodes);
@@ -799,7 +800,7 @@
         async function poll(full) {
             if (document.hidden || pollRequest || busy || saveRequest || $panel.find('.ppwoo-route-slide.is-dragging').length) return;
             const tab = activeTab().attr('id');
-            if (!full && tab !== 'tab-em-rota') return;
+            if (!full && tab !== 'tab-em-rota' && !(tab === 'tab-rotas' && dashboard.routes.some(route=>route.sheet_pending))) return;
             if (full && Date.now() - lastReload < 5000) { feedback('Painel atualizado há poucos segundos.'); return; }
             if (full) { feedback('Atualizando painel…'); $panel.find('[data-reload-routes]').prop('disabled', true); }
             pollRequest = api('list', {}).then(data => {
@@ -1251,6 +1252,11 @@
             const dialog = el('dialog', {class:'ppwoo-trip-share-dialog ppwoo-route-correction'});
             const title = el('h3', {}, 'Corrigir ficha · Rota ' + route.slot + ' · Saída #' + route.id);
             const link = el('input',{type:'url',maxlength:2048,value:route.trip?.link || route.sheet?.link || ''});
+            link.addEventListener('paste',event=>{
+                const raw=(event.clipboardData||window.clipboardData)?.getData('text')||'';
+                const match=raw.match(/(https?:\/\/[^\s"']+|www\.[^\s"']+)/i);
+                if(match){event.preventDefault();link.value=/^www\./i.test(match[0])?'https://'+match[0]:match[0];}
+            });
             const code = el('input',{type:'text',inputmode:'numeric',maxlength:10,value:route.trip?.code || route.sheet?.code || ''});
             dialog.append(title,el('p',{},'Atualiza esta rota e o acompanhamento do cliente. Não repete mensagens nem altera o andamento das entregas.'),
                 el('label',{},'Link de rastreio',link),el('label',{},'Código da última parada',code));

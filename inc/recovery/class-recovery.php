@@ -164,12 +164,12 @@ final class CTWPML_Recovery {
         }
         if(isset($out['request'])&&!preg_match('/^[a-f0-9-]{36}$/D',$out['request']))unset($out['request']);
         if(isset($out['version'])&&!preg_match('/^\d+\.\d+\.\d+$/D',$out['version']))unset($out['version']);
-        if(isset($out['navigation'])&&!in_array($out['navigation'],['home','checkout','thankyou','other','external','same','unknown'],true))unset($out['navigation']);
+        if(isset($out['navigation'])&&!in_array($out['navigation'],['home','checkout','cart','thankyou','other','external','same','unknown'],true))unset($out['navigation']);
         if(isset($out['route'])&&!in_array($out['route'],['woo_ajax','admin_ajax'],true))unset($out['route']);
-        foreach (['status','duration','line','column','width','height','sequence','elapsed'] as $key)
+        foreach (['status','duration','line','column','width','height','sequence','elapsed','cartItems'] as $key)
             if (isset($data[$key])&&is_numeric($data[$key])) $out[$key]=max(0,min(86400000,(int)$data[$key]));
         foreach(['offer_id','order_id','journey_id','attempt']as $key)if(isset($data[$key])&&is_numeric($data[$key])&&(int)$data[$key]>0)$out[$key]=(int)$data[$key];
-        foreach (['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn'] as $key)
+        foreach (['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasPendingOrder'] as $key)
             if (isset($data[$key])&&is_bool($data[$key])) $out[$key]=$data[$key];
         foreach(['requested','applied']as $key)if(isset($data[$key])&&is_string($data[$key])&&preg_match('/^[a-zA-Z0-9_:-]{1,100}$/D',$data[$key]))$out[$key]=$data[$key];
         if(isset($data['blockingReasons'])&&is_array($data['blockingReasons']))$out['blockingReasons']=array_values(array_intersect($data['blockingReasons'],['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected']));
@@ -200,7 +200,7 @@ final class CTWPML_Recovery {
     public static function capture_assets(): void {
         if (!self::settings()['enabled']||ctwpml_is_visual_editor()) return;
         wp_enqueue_script('ctwpml-recovery-capture',CHECKOUT_TABS_WP_ML_URL.'assets/js/recovery-capture.js',['jquery'],checkout_tabs_wp_ml_get_version(),false);
-        wp_localize_script('ctwpml-recovery-capture','ctwpmlRecoveryCapture',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_recovery_capture'),'version'=>checkout_tabs_wp_ml_get_version(),'checkout'=>ctwpml_is_checkout_ui_request()]);
+        wp_localize_script('ctwpml-recovery-capture','ctwpmlRecoveryCapture',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_recovery_capture'),'version'=>checkout_tabs_wp_ml_get_version(),'cart'=>function_exists('wc_get_cart_url')?wc_get_cart_url():'','checkout'=>ctwpml_is_checkout_ui_request()]);
     }
     public static function capture(): void {
         nocache_headers();
@@ -313,6 +313,17 @@ final class CTWPML_Recovery {
             $ok=($event['ok']??true)!==false;
             $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,%d,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",$key,$name,$ok?1:0,wp_json_encode(self::detail((array)($event['detail']??[]))),$now,(int)$attempt['id']));
             if(!$ok)$wpdb->query($wpdb->prepare("UPDATE $c SET has_error=1,state=IF(state='active','attention',state) WHERE id=%d",$case));
+        }
+        // Cart facts come from the server, not a claim made by a browser event.
+        if(function_exists('WC')&&WC()->cart&&WC()->session){
+            $counts=(array)WC()->session->get('ctwpml_rec_cart_counts',[]);
+            $count=0;foreach(WC()->cart->get_cart()as $item)$count+=(int)($item['quantity']??0);
+            $trace=(string)$attempt['id'];
+            if(!array_key_exists($trace,$counts)||(int)$counts[$trace]!==$count){
+                $facts=['source'=>'server','cartItems'=>$count,'hasPendingOrder'=>(int)WC()->session->get('order_awaiting_payment',0)>0];
+                $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) VALUES (%d,%s,%s,1,%s,%s)",(int)$attempt['id'],wp_generate_uuid4(),$count?'CART_STATE_PRESENT':'CART_STATE_EMPTY',wp_json_encode($facts),$now));
+                $counts[$trace]=$count;WC()->session->set('ctwpml_rec_cart_counts',array_slice($counts,-20,null,true));
+            }
         }
         if(class_exists('CTWPML_Recovery_Offers'))CTWPML_Recovery_Offers::observe((int)$attempt['id'],$case);
     }

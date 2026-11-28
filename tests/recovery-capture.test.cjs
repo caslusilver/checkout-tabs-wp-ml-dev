@@ -1,8 +1,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{readFileSync}=require('node:fs'),{JSDOM}=require('jsdom');
 const source=readFileSync('assets/js/recovery-capture.js','utf8');
 const until=async check=>{for(let i=0;i<200&&!check();i++)await new Promise(r=>setTimeout(r,5));assert.ok(check());};
-function setup(t,{checkout=true,saved=null,offline=false,defer=false,snapshot=null}={}){
- const dom=new JSDOM('<form class="checkout"><input id="ctwpml-input-nome" value="Fixture"><input id="ctwpml-input-email" value="fixture@example.test"><input id="ctwpml-phone-full" value="+5511999990000"><input type="password" value="private-password"><input id="billing_cpf" value="private-cpf"><button id="ctwpml-review-confirm" type="button">Confirmar</button></form>',{url:'https://shop.example.test/'+(checkout?'checkout/':''),runScripts:'outside-only',pretendToBeVisual:true});
+function setup(t,{checkout=true,saved=null,offline=false,defer=false,snapshot=null,path=null}={}){
+ const dom=new JSDOM('<form class="checkout"><input id="ctwpml-input-nome" value="Fixture"><input id="ctwpml-input-email" value="fixture@example.test"><input id="ctwpml-phone-full" value="+5511999990000"><input type="password" value="private-password"><input id="billing_cpf" value="private-cpf"><button id="ctwpml-review-confirm" type="button">Confirmar</button></form>',{url:'https://shop.example.test/'+(path??(checkout?'checkout/':'')),runScripts:'outside-only',pretendToBeVisual:true});
  t.after(()=>dom.window.close());const w=dom.window,calls=[],pending=[];const nativeTimer=w.setTimeout.bind(w);w.setTimeout=(fn,ms,...a)=>nativeTimer(fn,Math.min(ms,15),...a);
  Object.defineProperty(w.navigator,'onLine',{value:!offline,configurable:true});
  w.ctwpmlRecoveryCapture={url:'/ajax',nonce:'fixture-public',version:'3.4.22',checkout};
@@ -62,4 +62,9 @@ test('origin comes from the checkout snapshot with empty Woo fields; selected ID
  snap.address={id:'address-b',city:'Outra cidade',state:'RJ',cep:'02000-000'};snap.shipping={methodId:'correios:9'};
  c.w.CTWPMLRecovery.checkpoint('CHK_SHIPPING_SET_APPLIED');await until(()=>c.calls.some(b=>b.checkout.address_id==='address-b'));
  const next=c.calls.find(b=>b.checkout.address_id==='address-b');assert.equal(next.contact.city,'Outra cidade');assert.equal(next.checkout.method_id,'correios:9');
+});
+
+test('cart landing is classified without recording the URL or personal data',async t=>{
+ const c=setup(t,{checkout:false,path:'carrinho/',saved:{trace:'12345678-1234-1234-1234-123456789abc',proof:'fixture',at:Date.now()}});
+ await until(()=>c.calls.length);assert.equal(c.calls[0].events[0].detail.navigation,'cart');assert.equal(JSON.stringify(c.calls).includes('carrinho/'),false);
 });

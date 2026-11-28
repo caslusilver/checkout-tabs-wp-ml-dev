@@ -211,6 +211,7 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     lastBox.find('[aria-label="Copiar endereço do último destino"]').trigger('click');assert.match(clipboard.pop(),/Rua 104.*CEP.*Apto 104/);
     $('[data-routes-active] [data-correct-sheet]').trigger('click');
     const correction=$('.ppwoo-route-correction');assert.equal(correction.length,1);
+    const paste=new window.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(paste,'clipboardData',{value:{getData:()=> 'Rastreie aqui: https://uber.example.test/trip/123 texto'}});correction.find('input')[0].dispatchEvent(paste);assert.equal(correction.find('input').first().val(),'https://uber.example.test/trip/123');
     correction.find('input').first().val('https://test.example.test/reject');correction.find('button').first().trigger('click');
     await until(()=>!correction.find('button').first().prop('disabled'));assert.equal($('.ppwoo-route-correction').length,1,'failure keeps correction dialog');assert.equal(correction.find('input').first().val(),'https://test.example.test/reject','failure preserves typed value');
     correction.find('input').first().val('https://test.example.test/correct-route');correction.find('input').eq(1).val('4321');
