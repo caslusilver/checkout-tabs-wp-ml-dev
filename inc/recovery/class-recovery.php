@@ -428,6 +428,7 @@ final class CTWPML_Recovery {
     }
     private static function ids($value): array { return array_slice(array_values(array_unique(array_filter(array_map('absint',(array)$value)))),0,50); }
     private static function hydrate(array $row): array {
+        $row['has_error']=max((int)($row['has_error']??0),(int)($row['group_has_error']??0));
         $row['contact']=self::reveal($row['contact']);$row['context']=(array)json_decode($row['context'],true);
         foreach(['id','revision','order_id','manual_order_id','attempts','has_error']as $k)$row[$k]=(int)($row[$k]??0);
         return $row;
@@ -503,14 +504,14 @@ final class CTWPML_Recovery {
             $device=sanitize_key($_POST['device']??'');
             if(in_array($device,['mobile','desktop'],true))$where.=$wpdb->prepare(" AND EXISTS (SELECT 1 FROM $a d WHERE d.case_id=c.id AND d.device_type=%s)",$device);
             $count=(int)$wpdb->get_var("SELECT COUNT(*) FROM $c c WHERE $where");
-            $rows=$wpdb->get_results($wpdb->prepare("SELECT c.*, (SELECT COUNT(*) FROM $a a JOIN $c history ON history.id=a.case_id WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS attempts FROM $c c WHERE $where ORDER BY c.has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25 OFFSET %d",($page-1)*25),ARRAY_A);
+            $rows=$wpdb->get_results($wpdb->prepare("SELECT c.*, (SELECT MAX(history.has_error) FROM $c history WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS group_has_error, (SELECT COUNT(*) FROM $a a JOIN $c history ON history.id=a.case_id WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS attempts FROM $c c WHERE $where ORDER BY group_has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25 OFFSET %d",($page-1)*25),ARRAY_A);
             $board_counts=[];
             if($op==='board'){
                 $rows=[];
                 foreach(['active','attention','contact','closed']as $lane){
                     $lane_where=$where.($lane==='closed'?" AND c.state IN ('bought','recovered','lost')":$wpdb->prepare(' AND c.state=%s',$lane));
                     $board_counts[$lane]=(int)$wpdb->get_var("SELECT COUNT(*) FROM $c c WHERE $lane_where");
-                    $rows=array_merge($rows,$wpdb->get_results("SELECT c.*, (SELECT COUNT(*) FROM $a a JOIN $c history ON history.id=a.case_id WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS attempts FROM $c c WHERE $lane_where ORDER BY c.has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25",ARRAY_A)?:[]);
+                    $rows=array_merge($rows,$wpdb->get_results("SELECT c.*, (SELECT MAX(history.has_error) FROM $c history WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS group_has_error, (SELECT COUNT(*) FROM $a a JOIN $c history ON history.id=a.case_id WHERE history.id=c.id OR (c.identified=1 AND history.identified=1 AND history.identity_hash=c.identity_hash)) AS attempts FROM $c c WHERE $lane_where ORDER BY group_has_error DESC,attempts DESC,c.updated_at DESC,c.id DESC LIMIT 25",ARRAY_A)?:[]);
                 }
             }
             $stats=$wpdb->get_row($wpdb->prepare("SELECT COUNT(DISTINCT identity_hash) AS people,COUNT(DISTINCT CASE WHEN has_error=1 THEN identity_hash END) AS errors,COUNT(DISTINCT CASE WHEN state='recovered' THEN identity_hash END) AS recovered,COUNT(DISTINCT CASE WHEN state='recovered' AND manual_order_id>0 THEN identity_hash END) AS linked,COUNT(DISTINCT CASE WHEN order_id>0 THEN identity_hash END) AS bought FROM $c WHERE updated_at>=%s AND identified=1",$since),ARRAY_A);
