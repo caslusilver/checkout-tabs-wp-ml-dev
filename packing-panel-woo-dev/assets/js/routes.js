@@ -288,7 +288,12 @@
             const address=parts.filter(Boolean).join(' · ');
             section.append(el('small',{},'Pedido #'+last.number),
                 el('div',{},el('strong',{},last.name || 'Nome indisponível'),copyIcon(last.name,'Copiar nome do último destino')),
-                el('div',{},el('span',{},address || 'Endereço indisponível'),copyIcon(address,'Copiar endereço do último destino')));
+                el('div',{},el('span',{},address || 'Endereço indisponível'),copyIcon(address,'Copiar endereço do último destino')),
+                el('div',{class:'whatsapp-to-copy'},
+                    /^https:\/\/wa\.me\/\d+$/.test(last.whatsapp || '')
+                        ? el('a',{class:'ppwoo-whatsapp-link',href:last.whatsapp,target:'_blank',rel:'noopener noreferrer'},last.phone || 'WhatsApp')
+                        : el('span',{},last.phone || 'WhatsApp indisponível'),
+                    copyIcon(last.phone,'Copiar WhatsApp do último destino')),phoneCountry(last));
             section.querySelectorAll('[data-copy-value]').forEach(button=>button.disabled=!button.dataset.copyValue);
             return section;
         }

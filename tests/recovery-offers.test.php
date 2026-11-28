@@ -14,7 +14,8 @@ function get_woocommerce_currency_symbol(){return 'R$';}
 class WC_Coupon {
     public function __construct(private $id=7){}
     function get_id(){return is_numeric($this->id)?(int)$this->id:7;}function get_code(){return 'purasorte';}
-    function get_meta($k){return true;}function get_date_expires(){return null;}function get_free_shipping(){return false;}
+    function get_meta($k){return $GLOBALS['offer_controlled']??true;}function get_date_expires(){return null;}function get_free_shipping(){return false;}
+    function update_meta_data($k,$v){$GLOBALS['offer_controlled']=(bool)$v;}function save(){}
 }
 class WC_Discounts {function __construct($cart){}function is_coupon_valid($coupon){return $GLOBALS['offer_invalid']??false?new WP_Error():true;}}
 class Offer_Cart extends Recovery_Cart {
@@ -50,7 +51,7 @@ class Offer_DB extends Recovery_DB {
     }
     function insert($table,$data){$this->insertions[]=[$table,$data];$this->insert_id=99;return 1;}
 }
-$wpdb=new Offer_DB();$options['ctwpml_rec_offers_schema']='2';$options['ctwpml_rec_campaign']=['enabled'=>true];
+$wpdb=new Offer_DB();$options['ctwpml_rec_offers_schema']=CTWPML_Recovery_Offers::SCHEMA;$options['ctwpml_rec_campaign']=['enabled'=>true];
 $woo=new class extends Recovery_Woo {public $customer;};$woo->cart=new Offer_Cart();$woo->customer=new class{function has_calculated_shipping(){return true;}};
 $woo->session=new class{public array $data=[];function get($key,$default=[]){return $this->data[$key]??$default;}function set($key,$value){$this->data[$key]=$value;}function __unset($key){unset($this->data[$key]);}};
 $row=['id'=>42,'case_id'=>9,'coupon_id'=>7,'state'=>'ready','issued'=>time(),'deadline'=>0,'window_no'=>0,'minutes'=>3,'order_id'=>0,'items'=>json_encode([['product_id'=>42,'quantity'=>2,'restorable'=>true]]),'mode'=>'restore'];$wpdb->offer=$row;
@@ -88,6 +89,13 @@ for($chance=2;$chance<=3;$chance++){
 checkRecovery(!CTWPML_Recovery_Offers::can_retry($wpdb->offer),'Fourth chance permitted');
 try{$reopen->invoke(null,$wpdb->offer);throw new LogicException('Fourth window restarted');}catch(DomainException $e){}
 checkRecovery(!CTWPML_Recovery_Offers::can_retry($used),'Consumed offer allowed restart');
+// Retry uses the same authenticated session endpoint, including replay/exhaustion guards.
+$wpdb->offer=$row;$wpdb->offer['deadline']=time()-1;$wpdb->offer['window_no']=1;$woo->cart->codes=[];
+$_POST=['operation'=>'retry'];try{CTWPML_Recovery_Offers::client();}catch(Recovery_JSON $r){checkRecovery($r->ok&&$r->data['chance']===2,'In-page retry did not apply second chance');}
+try{CTWPML_Recovery_Offers::client();}catch(Recovery_JSON $r){checkRecovery($r->data['chance']===2,'Double retry consumed a window');}
+$wpdb->offer['deadline']=time()-1;$wpdb->offer['window_no']=3;
+try{CTWPML_Recovery_Offers::client();}catch(Recovery_JSON $r){checkRecovery($r->data['state']==='expired'&&$r->data['chances_left']===0,'Retry bypassed last chance');}
+$woo->cart->codes=[];$wpdb->offer=$row;CTWPML_Recovery_Offers::defer();checkRecovery(!$woo->cart->codes&&!$wpdb->offer['deadline'],'Adding products started timer before payment');
 $restore=new ReflectionMethod(CTWPML_Recovery_Offers::class,'restore');$wpdb->offer=$row;
 checkRecovery($restore->invoke(null,$row),'Restoration failed');checkRecovery($restore->invoke(null,$row),'Repeated restoration failed');checkRecovery(count($woo->cart->contents)===1&&reset($woo->cart->contents)['quantity']===2,'Repeated link duplicated quantity');
 $other=$woo->cart->generate_cart_id(100,0,[],[]);$woo->cart->contents[$other]=['quantity'=>3];$restore->invoke(null,$row);checkRecovery($woo->cart->contents[$other]['quantity']===3,'Other cart item changed');

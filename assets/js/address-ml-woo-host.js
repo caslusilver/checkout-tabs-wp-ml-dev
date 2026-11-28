@@ -55,7 +55,7 @@
     return root;
   }
 
-  function ajaxPost(data) {
+  function ajaxPost(data, timeout) {
     return new Promise(function (resolve, reject) {
       if (!window.jQuery) return reject(new Error('jQuery ausente'));
       var $ = window.jQuery;
@@ -64,6 +64,7 @@
         type: 'POST',
         dataType: 'json',
         data: data,
+        timeout: timeout || 0,
         success: function (resp) { resolve(resp); },
         error: function (xhr, status, err) { reject({ xhr: xhr, status: status, err: err }); },
       });
@@ -330,6 +331,12 @@
     };
   }
 
+  async function removeCartItem(key) {
+    var resp = await ajaxPost({action:'ctwpml_remove_cart_item',_ajax_nonce:getCartThumbsNonce(),key:key},15000);
+    if (!resp || !resp.success || !resp.data) throw new Error('Não foi possível remover. Tente novamente.');
+    return resp.data;
+  }
+
   window.CCCheckoutTabs.WooHost = {
     ensureBlocks: ensureBlocks,
     fetchCouponBlock: fetchCouponBlock,
@@ -341,6 +348,7 @@
     readTotals: readTotals,
     readCoupons: readCoupons,
     getCartThumbs: getCartThumbs,
+    removeCartItem: removeCartItem,
     hasCheckoutForm: function () { return !!getCheckoutFormEl(); },
   };
 })(window);

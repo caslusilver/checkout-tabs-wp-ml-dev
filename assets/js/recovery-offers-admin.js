@@ -60,11 +60,36 @@
     }
     window.ctwpmlRecoveryOffersAdmin={detail};
     q('[data-campaign-form]').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;try{const data=await request('settings',{enabled:f.elements.enabled.checked?1:0,minutes:f.elements.minutes.value,message:f.elements.message.value});settings=data.settings;notice('Configuração das ofertas salva. Ofertas já aplicadas mantêm o prazo.');}catch(error){notice(error.message);}finally{b.disabled=false;}};
+    const campaignDraft={name:'',coupon:'',minutes:'',control:false,query:''};let campaignBusy=false;
+    async function showCampaigns(){
+        const panel=q('[data-recovery-report]');panel.replaceChildren(el('p','Carregando campanhas…'));
+        try{
+            await configPromise;const data=await request('campaign_list');if(report!=='campaigns')return;
+            panel.replaceChildren(el('h2','Campanhas de cupom'),el('p','Um link para sua campanha de e-mail. Cada navegador tem até três chances. O prazo começa na etapa de pagamento Pix.'));
+            const form=el('form',undefined,'cr-offer-editor'),name=el('input'),coupon=el('select'),minutes=el('input'),control=el('input'),query=el('input');
+            name.required=true;name.maxLength=120;name.value=campaignDraft.name;name.setAttribute('aria-label','Nome da campanha');
+            coupon.required=true;coupon.setAttribute('aria-label','Cupom da campanha');
+            function options(rows){coupon.replaceChildren(el('option','Escolha um cupom'));coupon.firstChild.value='';for(const c of rows){const o=el('option',c.code);o.value=c.id;coupon.append(o);}coupon.value=campaignDraft.coupon;}
+            options(coupons);minutes.type='number';minutes.min='1';minutes.max='60';minutes.required=true;minutes.value=campaignDraft.minutes||String(settings?.minutes||3);control.type='checkbox';control.checked=campaignDraft.control;
+            query.type='search';query.value=campaignDraft.query;query.setAttribute('aria-label','Buscar cupom da campanha');
+            name.oninput=()=>campaignDraft.name=name.value;coupon.onchange=()=>campaignDraft.coupon=coupon.value;minutes.oninput=()=>campaignDraft.minutes=minutes.value;control.onchange=()=>campaignDraft.control=control.checked;query.oninput=()=>campaignDraft.query=query.value;
+            const search=button('Buscar cupom',async()=>{search.disabled=true;try{const found=await request('config',{query:query.value});options(found.coupons||[]);}catch(e){notice(e.message);}finally{search.disabled=false;}});
+            const create=button('Gerar link da campanha',()=>form.requestSubmit());
+            form.append(field('Nome da campanha',name),field('Cupom ativo',coupon),field('Buscar outro cupom',query),search,field('Minutos por chance',minutes),field('Usar este cupom somente em ofertas válidas. Não será possível digitá-lo fora desses links.',control),create);
+            form.onsubmit=async e=>{e.preventDefault();if(campaignBusy)return;campaignBusy=true;create.disabled=true;try{await request('campaign_create',{name:name.value,coupon:coupon.value,minutes:minutes.value,control_confirmed:control.checked?1:0});notice('Campanha criada. Copie o link abaixo.');if(report==='campaigns')await showCampaigns();}catch(error){notice(error.message);}finally{campaignBusy=false;create.disabled=false;}};
+            panel.append(form,el('p','O link preserva o carrinho e permite escolher produtos antes do pagamento. Limites e restrições do WooCommerce continuam valendo. Outro aparelho ou cookies apagados criam uma contagem diferente. Campanhas ficam disponíveis por até 90 dias.','cr-muted'));
+            for(const c of data.campaigns||[]){
+                const card=el('article',undefined,'cr-offer-editor'),url=el('input');url.readOnly=true;url.value=c.url;url.setAttribute('aria-label','Link da campanha '+c.name);
+                const toggle=button(c.active?'Pausar novas entradas':'Retomar campanha',async()=>{toggle.disabled=true;try{await request('campaign_toggle',{campaign_id:c.id,active:c.active?0:1});if(report==='campaigns')await showCampaigns();}catch(e){notice(e.message);}finally{toggle.disabled=false;}});
+                card.append(el('h3',c.name),el('p',c.code.toUpperCase()+' · '+c.minutes+' min · 3 chances por navegador · '+(c.active?'Ativa':'Pausada')),url,button('Copiar link',()=>copying(c.url)),toggle);panel.append(card);
+            }
+        }catch(e){if(report==='campaigns')panel.textContent=e.message;}
+    }
     function stat(label,value,sub){const a=el('article');a.append(el('span',label),el('strong',value),el('small',sub));return a;}
     async function showReport(){
-        const panel=q('[data-recovery-report]');panel.hidden=report==='queue';root.classList.toggle('cr-report-open',report!=='queue');if(report==='queue'||metricsBusy)return;metricsBusy=true;panel.textContent='Carregando indicadores…';
+        const panel=q('[data-recovery-report]');panel.hidden=report==='queue';root.classList.toggle('cr-report-open',report!=='queue');if(report==='campaigns'){showCampaigns();return;}if(report==='queue'||metricsBusy)return;const requestedReport=report;metricsBusy=true;panel.textContent='Carregando indicadores…';
         try{
-            const data=await request('metrics',{days:q('[data-period]').value});if(report==='queue')return;panel.replaceChildren();
+            const data=await request('metrics',{days:q('[data-period]').value});if(report!==requestedReport)return;panel.replaceChildren();
             const cards=el('div',undefined,'cr-finance-metrics');
             if(report==='conversion'){
                 const c=data.cohort,people=Number(c.people||0),rate=n=>people?(100*Number(n||0)/people).toFixed(1)+'%':'Sem dados';
@@ -80,9 +105,9 @@
                 if(data.orders.length===50)panel.append(el('p','Exibindo os 50 pedidos mais recentes. Totais consideram todo o período.','cr-muted'));
             }
             panel.append(el('p','Período iniciado em '+data.since+' UTC · exibição: '+data.timezone+'. Atribuição não comprova incremento de vendas.','cr-muted'));
-        }catch(e){panel.textContent=e.message;}finally{metricsBusy=false;}
+        }catch(e){if(report===requestedReport)panel.textContent=e.message;}finally{metricsBusy=false;}
     }
     root.querySelectorAll('[data-report]').forEach(b=>b.onclick=()=>{report=b.dataset.report;root.querySelectorAll('[data-report]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));showReport();});
     q('[data-period]').addEventListener('change',showReport);
-    root.addEventListener('ctwpml:recovery-refreshed',()=>{if(report!=='queue')showReport();});
+    root.addEventListener('ctwpml:recovery-refreshed',()=>{if(report!=='queue'&&report!=='campaigns')showReport();});
 })();

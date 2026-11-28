@@ -82,3 +82,22 @@ function ctwpml_handle_get_cart_thumbs(): void {
 add_action('wp_ajax_ctwpml_get_cart_thumbs', 'ctwpml_handle_get_cart_thumbs');
 add_action('wp_ajax_nopriv_ctwpml_get_cart_thumbs', 'ctwpml_handle_get_cart_thumbs');
 
+/** Remove only the exact line in this WooCommerce session, including its variation/add-ons. */
+function ctwpml_handle_remove_cart_item(): void {
+	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') wp_send_json_error(['message'=>'Método inválido.'],405);
+	check_ajax_referer('ctwpml_cart_thumbs', '_ajax_nonce');
+	if (function_exists('wc_load_cart')) wc_load_cart();
+	if (!function_exists('WC') || !WC() || !WC()->session || !WC()->cart) wp_send_json_error(['message'=>'Carrinho indisponível.'],409);
+	$key = is_string($_POST['key'] ?? null) ? wp_unslash($_POST['key']) : '';
+	if (!preg_match('/^[a-f0-9]{32}$/D', $key)) wp_send_json_error(['message'=>'Produto inválido.'],400);
+	$cart = WC()->cart;
+	// A repeated request is harmless; never restore a removed item or increase another quantity.
+	if (isset($cart->get_cart()[$key]) && !$cart->remove_cart_item($key)) wp_send_json_error(['message'=>'Não foi possível remover. Tente novamente.'],409);
+	$cart->calculate_totals();
+	if (method_exists($cart,'set_session')) $cart->set_session();
+	WC()->session->save_data();
+	ctwpml_handle_get_cart_thumbs();
+}
+add_action('wp_ajax_ctwpml_remove_cart_item', 'ctwpml_handle_remove_cart_item');
+add_action('wp_ajax_nopriv_ctwpml_remove_cart_item', 'ctwpml_handle_remove_cart_item');
+

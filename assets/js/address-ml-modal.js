@@ -806,6 +806,7 @@
     }
 
     function ctwpmlReviewGateIsReady() {
+      if (state.__ctwpmlCartRemoving) return false;
       var gate = state.__ctwpmlReviewGate;
       var shippingReady = !gate.pendingWooUpdate && !gate.pendingShipping && gate.totalsReady && gate.appliedMatch;
       if (gate.mode === 'shipping') return !!shippingReady;
@@ -3092,6 +3093,7 @@
 
     function showReviewConfirmScreen(opts) {
       opts = opts || {};
+      var retainedTerms = !!opts.preserveTerms && $('.ctwpml-review-terms-checkbox').first().is(':checked');
       var woo = window.CCCheckoutTabs && window.CCCheckoutTabs.WooHost ? window.CCCheckoutTabs.WooHost : null;
 
       currentView = 'review';
@@ -3192,6 +3194,7 @@
             items: items,
           });
           $('#ctwpml-view-review').html(html);
+          if (retainedTerms) $('.ctwpml-review-terms-checkbox').prop('checked',true);
           $('#ctwpml-review-errors').hide().text('');
           fillReviewShippingDetails();
           bindReviewStickyFooter();
@@ -8439,6 +8442,35 @@
       // UX: primeiro vai para lista de endereços cadastrados
       showList();
       renderAddressList();
+    });
+
+    // Exact cart line removal; reuse preparation/readiness before accepting another order.
+    $(document).on('click', '#ctwpml-root .ctwpml-review-remove-item', function (e) {
+      e.preventDefault();
+      if (state.__ctwpmlCartRemoving || state.__ctwpmlFinalContactBusy || $('form.checkout').hasClass('processing')) return;
+      var host = window.CCCheckoutTabs && window.CCCheckoutTabs.WooHost;
+      if (!host || !host.removeCartItem) return;
+      state.__ctwpmlCartRemoving = true;
+      $('.ctwpml-review-remove-item').prop('disabled',true);
+      ctwpmlSetReviewCtaEnabled(false);
+      if (state.checkpoint) state.checkpoint('CHK_CART_REMOVE_STARTED',true,{});
+      host.removeCartItem($(this).attr('data-cart-key')).then(function (summary) {
+        if (state.checkpoint) state.checkpoint('CHK_CART_REMOVE_FINISHED',true,{});
+        state.__ctwpmlCartRemoving = false;
+        $(document.body).trigger('wc_fragment_refresh');
+        if (!Number(summary.item_count || summary.count || 0)) {
+          window.location.assign(state.params.cart_url || window.cc_params.cart_url);return;
+        }
+        if (currentView === 'review') showReviewConfirmScreen({preserveTerms:true});
+        else $(document.body).trigger('update_checkout');
+      }).catch(function () {
+        state.__ctwpmlCartRemoving = false;
+        $('.ctwpml-review-remove-item').prop('disabled',false);
+        // A lost response may follow a successful server removal. Re-read before enabling payment.
+        if (currentView === 'review') showReviewConfirmScreen({preserveTerms:true});
+        showNotification('Não foi possível atualizar o carrinho. Tente novamente.','error',4000);
+        if (state.checkpoint) state.checkpoint('CHK_CART_REMOVE_FINISHED',false,{});
+      });
     });
 
     // Tela 4 (Revise e confirme): termos (sync entre checkbox topo e sticky + Woo)

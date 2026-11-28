@@ -175,3 +175,16 @@ Substitui a decisão inicial de encerramento definitivo da primeira janela: cada
 Timer único no checkout até Revise e confirme: à esquerda no resumo desktop; dentro da área de ações visível no celular. Fila operacional mostra contatos identificados, com sessões anônimas opcionais para diagnóstico. Adição expressa do usuário: gesto de puxar para atualizar no shortcode da Central, seguindo o Pack Panel e preservando edições/visualização em vez de recarregar todo o documento.
 
 Implementação e testes isolados não equivalem a aceite real na loja; verificar mobile, desktop, PWA e limite das chances após atualização.
+
+
+## Evolução aprovada em 28/11/2026 — 3.4.33
+
+Origem: usuário validou a posição desktop e a migração mobile entre resumo e confirmação fixa, mas relatou competição de foco no frete. Pediu começar o prazo no pagamento Pix, segunda/última chance no próprio checkout, campanhas de e-mail com o mesmo mecanismo, remoção de produtos na conferência e WhatsApp no último destino da rota.
+
+Decisão complementar: controle por navegador foi submetido ao usuário. Ele delegou a escolha técnica priorizando velocidade e preservação do fluxo de visitante/cliente existente; não solicitou novo bloqueio de login. Implementado marcador aleatório sem usar e-mail como autenticação; três chances por navegador/campanha. O acesso rápido segue opcional nos limites já existentes. Novo navegador/cookies apagados não permitem prometer limite por pessoa.
+
+Arquitetura reaproveitada: CTWPML_Recovery_Offers, sessão Woo, validação WC_Discounts e cupom original; mesma Central e shortcode; mesmos componentes/ícones de cópia e phoneCountry da rota. Tabelas aditivas campanhas/visitas e índice único garantem ofertas independentes por visitante; migração para schema 3 preserva o histórico. Recuperação individual mantém restauração exata dos produtos. Link de campanha preserva o carrinho e permite escolher produtos, sem vincular arbitrariamente um atendimento.
+
+Aceite previsto: nenhum contador no formulário/frete; início uma vez no Pix; voltar/recarregar sem reset; segundas chances explicitamente acionadas e quarta recusada; limites nativos/BLACK25 preservados; campanha em dois navegadores sem compartilhar prazo; remover linha exata e revalidar antes da confirmação; rota com telefone diretamente abaixo do mapa. Sem alteração de autenticação, dados bancários, pedidos ou mensagens reais.
+
+Operação, contratos de dados, guardas, testes, limitações e rollback estão detalhados em docs/recuperacao-ofertas.md (seção 3.4.33) e docs/rotas-retirada-administrativa.md. Instalação/migração MySQL real, Safari/PWA/cache e gateway continuam sujeitos a aceite no site após Git Updater.
