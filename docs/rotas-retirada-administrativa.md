@@ -11,3 +11,14 @@ Tarefas aguardando execução não encontram mais a parada retirada. A preparaç
 No cabeçalho do PackPanel, **Sair** encerra a sessão WordPress usando o logout nativo com nonce e retorna ao endereço do painel, permitindo entrar em outra conta também no PWA. Cancelar a confirmação mantém campos e sessão. Sair do WordPress não desconecta/reconecta uma conta externa de WhatsApp; a hipótese da conta externa desconectada precisa de diagnóstico próprio.
 
 Validação local usa fixtures PHP e DOM. MySQL real, concorrência entre requisições, iOS/PWA e provedor de mensagens ainda exigem teste no ambiente. Nenhum pedido ou envio real foi alterado pelos testes. Rollback do código preserva a auditoria nas rotas; não restaura automaticamente paradas retiradas.
+
+
+## Corrigir ficha e operar sem navegação automática — v3.4.31
+
+Na aba Em rota ou no histórico, expanda a rota e toque **Corrigir ficha**. Edite link de rastreio, código da última parada e custos negociados por pedido; **Salvar correção** confirma. Valores inválidos/conflito de revisão mantêm o formulário para corrigir; Cancelar não grava. A ação é administrativa e preserva telefone, paradas, saída e pagamentos. O acompanhamento público consulta a ficha atual; os metadados logísticos de pedidos pertencentes à rota também são corrigidos. Mensagens antigas não são reenviadas nem editadas externamente. Custo negociado não é o preço/frete cobrado do cliente.
+
+Após operações, a aba atual permanece selecionada. Um cartão que sai da lista mantém seu espaço com confirmação opaca, sem controles ativos, até atualização ou navegação manual. As demais rotas mantêm a ordem visual anterior. O gesto de confirmação continua; movimentos animados dos cartões foram retirados. Recarregar limpa confirmações locais, sem afetar o estado salvo.
+
+Ao abrir a rota, **Último destino** fica expandido logo após o mapa. Nome e endereço completo, CEP e complemento têm cópia individual, sem abrir Paradas e pedidos ou ficha da pessoa. Usa o destino do cálculo validado; na ausência de cálculo válido pede recálculo, sem adivinhar. A opção de ocultar destinatários também oculta esta seção. As fichas individuais continuam acessíveis sob demanda.
+
+Testes locais: correção administrativa/revisão/valores/ausência de reenvio, interface do diálogo, aba preservada e cartão estável, cópia exata e contraste/responsividade. Concorrência e atualização da página pública na instalação real, MySQL e Safari/PWA precisam de aceite após atualização.
