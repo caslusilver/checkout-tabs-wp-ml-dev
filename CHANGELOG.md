@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.31] - 2026-11-28
+
+- Último destino logo após o mapa, com nome/endereço/CEP/complemento e cópia individual; usa o destino do cálculo validado, respeita privacidade e não adivinha destino quando falta recálculo.
+
+- Corrigir ficha permite editar link, código e custos negociados depois do despacho e no histórico, com confirmação administrativa, nonce, revisão e auditoria. Atualiza dados de rastreio dos pedidos vinculados, preservando contato, pagamentos, saída e etapas; não reenfileira mensagens.
+- Worker relê o custo corrente sob bloqueio para não restaurar custo anterior a uma correção.
+- Operações de rota não mudam mais a aba automaticamente. Cartões que deixam a lista mantêm um espaço com confirmação opaca até atualização/navegação explícita, preservando a posição dos demais; animações de deslocamento dos cartões desativadas, gesto de confirmação preservado.
+
 ## [v3.4.30] - 2026-11-28
 
 - Administrador pode retirar um pedido de qualquer etapa da rota, com confirmação, revisão concorrente e histórico preservado. Pedido ainda não entregue concluído por esse despacho volta a processing/Sem rota; entrega já finalizada não é reaberta automaticamente. Não cancela pagamento nem envia mensagens.

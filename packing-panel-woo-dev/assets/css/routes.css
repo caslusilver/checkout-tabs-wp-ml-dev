@@ -637,3 +637,22 @@
         font-size: 1.3em;
     }
 }
+
+.painel-empacotamento .ppwoo-route-correction{box-sizing:border-box!important;width:min(520px,calc(100vw - 24px))!important;max-height:85dvh!important;overflow:auto!important;background:#fff!important;color:#17242d!important}
+.painel-empacotamento .ppwoo-route-correction label{display:grid!important;gap:6px;margin:12px 0!important;color:#17242d!important}
+.painel-empacotamento .ppwoo-route-correction :is(input,p,h3,label){color:#17242d!important;-webkit-text-fill-color:currentColor!important;opacity:1!important}
+.painel-empacotamento .ppwoo-route-correction input{box-sizing:border-box!important;width:100%!important;min-height:44px!important;background:#fff!important;border:1px solid #657b90!important;border-radius:6px!important;padding:8px!important;font-size:16px!important}
+.painel-empacotamento .ppwoo-route-correction button,.painel-empacotamento .ppwoo-route-correction button:is(:hover,:focus,:active){min-height:44px!important;padding:8px 12px!important;background:#0065d8!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #0053b5!important;border-radius:7px!important;opacity:1!important}
+.painel-empacotamento .ppwoo-route-correction :is(input,button):focus-visible{outline:3px solid #70aaff!important;outline-offset:2px}
+
+.painel-empacotamento .ppwoo-route-settled{box-sizing:border-box!important;opacity:.65!important;pointer-events:none!important;background:#f2f6fa!important;color:#17242d!important;padding:20px!important}
+.painel-empacotamento .ppwoo-route-settled :is(p,strong){color:#17242d!important;-webkit-text-fill-color:currentColor!important}
+.painel-empacotamento .ppwoo-route-card{animation:none!important;transition:none!important}
+
+.painel-empacotamento .ppwoo-last-destination{padding:14px!important;border:1px solid #b7cde4!important;border-radius:10px;background:#eef5ff!important;color:#17242d!important;margin:10px 0!important}
+.painel-empacotamento .ppwoo-last-destination :is(h4,p,span,strong,small){color:#17242d!important;-webkit-text-fill-color:currentColor!important;opacity:1!important;overflow-wrap:anywhere}
+.painel-empacotamento .ppwoo-last-destination h4{margin:0 0 6px!important;font-size:16px!important}
+.painel-empacotamento .ppwoo-last-destination>div{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:7px}
+.painel-empacotamento .ppwoo-last-destination>div>:first-child{min-width:0}
+.painel-empacotamento .ppwoo-last-destination .copy-button,.painel-empacotamento .ppwoo-last-destination .copy-button:is(:hover,:focus,:active){flex-shrink:0;min-width:44px!important;min-height:44px!important;border:1px solid #1765bd!important;background:#fff!important;color:#0759ad!important;opacity:1!important}
+.painel-empacotamento .ppwoo-last-destination .copy-button .dashicons,.painel-empacotamento .ppwoo-last-destination .copy-button .dashicons::before{color:#0759ad!important;-webkit-text-fill-color:currentColor!important;opacity:1!important}

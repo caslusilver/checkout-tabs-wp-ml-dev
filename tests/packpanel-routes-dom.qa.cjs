@@ -74,6 +74,11 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
             state.routes[0].stops[0].event_state = 'uncertain';
             state.routes[0].stops[0].code = 'connection';
         }
+        if (command === 'correct_sheet') {
+            if(input.sheet.link.includes('/reject'))return {success:false,data:{message:'Revisão mudou; confira a ficha.'}};
+            assert.equal(input.confirmed,true);state.routes[0].trip.link=input.sheet.link;state.routes[0].trip.code=input.sheet.code;state.routes[0].revision++;
+            state.routes[0].stops.forEach(stop=>stop.cost=input.sheet.costs[stop.id]);
+        }
         if (command === 'tracking_link') return { success: true, data: { ...state, tracking_url: 'https://test.example.test/entrega/#pedido=' + input.order_id + '&acesso=fixture' } };
         if (command === 'close') state.routes[0].stops[0].delivery_state = 'closed';
         return { success: true, data: state };
@@ -190,6 +195,7 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     $('[data-sheet-field="code"]').val('4321').trigger('input');
     $('[data-sheet-cost]').val('20').trigger('input');
     await until(() => !$('[data-dispatch-route]')[0].disabled);
+    $('.tab-button[data-tab="rotas"]').trigger('click');
     const send = $('[data-dispatch-route]')[0];
     slide(send, 0);
     slide(send, 90);
@@ -197,6 +203,21 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     slide(send, 300);
     await until(() => $('[data-routes-active] .ppwoo-copy-delivery').length === 4);
     assert.equal(requests.filter(r => r.command === 'dispatch').length, 1);
+    assert.equal($('.tab-button.active').data('tab'),'rotas','dispatch does not navigate');
+    assert.equal($('[data-routes-drafts] .ppwoo-route-settled').length,1,'completed route keeps its occupied slot');
+    assert.equal($('[data-routes-drafts] .ppwoo-route-settled button').length,0,'completed placeholder cannot dispatch twice');
+    const lastBox=$('[data-routes-active] [data-last-destination]').first();assert.match(lastBox.text(),/Pessoa 104/);
+    lastBox.find('[aria-label="Copiar nome do último destino"]').trigger('click');assert.equal(clipboard.pop(),'Pessoa 104');
+    lastBox.find('[aria-label="Copiar endereço do último destino"]').trigger('click');assert.match(clipboard.pop(),/Rua 104.*CEP.*Apto 104/);
+    $('[data-routes-active] [data-correct-sheet]').trigger('click');
+    const correction=$('.ppwoo-route-correction');assert.equal(correction.length,1);
+    correction.find('input').first().val('https://test.example.test/reject');correction.find('button').first().trigger('click');
+    await until(()=>!correction.find('button').first().prop('disabled'));assert.equal($('.ppwoo-route-correction').length,1,'failure keeps correction dialog');assert.equal(correction.find('input').first().val(),'https://test.example.test/reject','failure preserves typed value');
+    correction.find('input').first().val('https://test.example.test/correct-route');correction.find('input').eq(1).val('4321');
+    correction.find('button').first().trigger('click');await until(()=>!$('.ppwoo-route-correction').length);
+    assert.equal(requests.filter(r=>r.command==='correct_sheet').length,2);assert.equal(requests.filter(r=>r.command==='dispatch').length,1,'correction does not dispatch again');
+    assert.equal(state.routes[0].state,'dispatched');assert.equal(state.routes[0].trip.link,'https://test.example.test/correct-route');
+
     assert.match($('[data-routes-active] > details > summary').text(), /Pessoa 104.*Rua 104/);
     assert.match($('[data-routes-active] .ppwoo-route-pending').text(), /4 entregas pendentes/);
     assert.match($('[data-routes-active] .ppwoo-trip-code').text(), /4321/);

@@ -275,6 +275,24 @@
                     : (route.state === 'draft' ? 'Destino a confirmar · recalcule' : 'Destino não disponível'));
         }
 
+        function lastDestination(route) {
+            const calc=route.calculation;
+            const valid=calc && !calc.issues?.length && calc.stops?.length===route.stops.length &&
+                (route.state!=='draft' || !calc.expires_at || calc.expires_at*1000>Date.now());
+            const last=valid && route.stops.find(order=>order.id===calc.destination_order_id);
+            const section=el('section',{class:'ppwoo-last-destination ppwoo-route-private-recipient','data-last-destination':route.id},el('h4',{},'Último destino'));
+            if(!last){section.append(el('p',{},'Recalcule a rota para confirmar o último destino.'));return section;}
+            const base=last.address || last.address_display || last.address_copy || '';
+            const parts=[base];if(last.postcode && !base.includes(last.postcode))parts.push('CEP '+last.postcode);
+            if(last.complement && !base.includes(last.complement))parts.push('Complemento: '+last.complement);
+            const address=parts.filter(Boolean).join(' · ');
+            section.append(el('small',{},'Pedido #'+last.number),
+                el('div',{},el('strong',{},last.name || 'Nome indisponível'),copyIcon(last.name,'Copiar nome do último destino')),
+                el('div',{},el('span',{},address || 'Endereço indisponível'),copyIcon(address,'Copiar endereço do último destino')));
+            section.querySelectorAll('[data-copy-value]').forEach(button=>button.disabled=!button.dataset.copyValue);
+            return section;
+        }
+
         function orderInfo(order, position, groupKey, context = {}) {
             const key = groupKey + '-order-' + order.id;
             const address = order.address_display || order.address || 'Endereço indisponível';
@@ -585,6 +603,24 @@
             });
         }
 
+        // Keep occupied slots until an explicit refresh or navigation: no surprise targets under the pointer.
+        function replaceStableRoutes(container, nodes) {
+            const pending=new Map(nodes.filter(node=>node.dataset.routeId).map(node=>[node.dataset.routeId,node]));
+            const output=[];
+            for(const old of Array.from(container.children)){
+                const id=old.dataset.routeId;if(!id)continue;
+                if(pending.has(id)){output.push(pending.get(id));pending.delete(id);continue;}
+                if(old.classList.contains('ppwoo-route-settled')){output.push(old);continue;}
+                const height=old.getBoundingClientRect().height;
+                const done=el('div',{class:'ppwoo-route-card ppwoo-route-settled','data-route-id':id,role:'status'},
+                    el('strong',{},'✓ Rota atualizada'),el('p',{},'A operação foi concluída. Consulte Em rota, Rotas ou o histórico quando desejar.'));
+                if(height)done.style.minHeight=height+'px';output.push(done);
+            }
+            output.push(...pending.values());
+            if(!output.length)output.push(...nodes.filter(node=>!node.dataset.routeId));
+            container.replaceChildren(...output);
+        }
+        function clearSettledRoutes(){ $panel.find('.ppwoo-route-settled').remove(); }
         function renderDrafts() {
             const container = $panel.find('[data-routes-drafts]')[0];
             const previous = new Map(Array.from(container.children, node => [node.dataset.routeId, node]));
@@ -596,7 +632,7 @@
                 const box = el('details', { class: 'ppwoo-route-card', 'data-group-key': key, 'data-route-id': route.id, style: routeStyle(route.slot) });
                 box.open = openGroups.has(key);
                 const body = el('div', { class: 'ppwoo-group-body' },
-                    mapPanel(route.calculation, previous.get(String(route.id))?.querySelector('.ppwoo-route-map-wrap')));
+                    mapPanel(route.calculation, previous.get(String(route.id))?.querySelector('.ppwoo-route-map-wrap')), lastDestination(route));
                 const issueById = new Map((route.calculation?.issues || []).map(issue => [issue.order_id, issue.code]));
                 const calculationByOrder = new Map((route.calculation?.stops || []).map(stop => [stop.order_id, stop]));
                 const stops = el('details', { class: 'ppwoo-route-stops', 'data-group-key': key + '-stops' },
@@ -627,7 +663,7 @@
                 fragment.append(box);
             });
             disposeMaps(container);
-            container.replaceChildren(fragment);
+            replaceStableRoutes(container, Array.from(fragment.children));
             updateReadiness();
         }
 
@@ -654,7 +690,8 @@
             box.append(el('summary', {}, 'Rota ' + route.slot + ' · Saída #' + route.id +
                 (isHistory ? ' · Encerrada' : ' · ' + pendingLabel(open.length)), destinationInfo(route)));
             const body = el('div', { class: 'ppwoo-group-body' },
-                mapPanel(route.route_changed ? null : route.calculation, $panel.find('[data-routes-active] [data-route-id="' + route.id + '"] .ppwoo-route-map-wrap')[0]), tripInfo(route));
+                mapPanel(route.route_changed ? null : route.calculation, $panel.find('[data-routes-active] [data-route-id="' + route.id + '"] .ppwoo-route-map-wrap')[0]), lastDestination(route), tripInfo(route));
+            if (!route.sheet_pending) body.append(button('Corrigir ficha', { 'data-correct-sheet': route.id }));
             if (route.route_changed) body.append(el('p', {class:'ppwoo-routes-warning'}, 'Rota alterada pelo administrador. Mapa anterior ocultado; confira o trajeto restante com o motoboy.'));
             if (route.sheet_pending && !isHistory) body.append(formFor(route));
             else if (route.sheet_pending) body.append(el('p', {}, 'Ficha pendente: complete os dados na aba Em rota.'));
@@ -699,7 +736,7 @@
             const active = dashboard.routes.filter(route => route.state === 'dispatched' || route.sheet_pending && route.state === 'closed');
             const nodes = active.length ? active.map(route => deliveryGroup(route, false)) : [el('p', {}, 'Nenhum pedido em rota.')];
             disposeMaps(parent);
-            parent.replaceChildren(...nodes);
+            replaceStableRoutes(parent, nodes);
             updateDeliverySelections();
         }
 
@@ -1088,9 +1125,9 @@
                 feedback('Selecione até ' + config.max_batch + ' pedidos por cálculo. Os demais seguem disponíveis na aba Motoboy.', true);
                 return;
             }
-            act('plan', { order_ids: ids }, { loading: 'Consultando o n8n…', after: data => {
+            act('plan', { order_ids: ids }, { loading: 'Consultando o n8n…', message:'Cálculo pronto. Abra a aba Rotas quando desejar.', after: data => {
                 preview = { calculation: data.calculation, orders: data.orders, removed: new Set() };
-                $panel.find('.tab-button[data-tab="rotas"]').trigger('click');
+                feedback('Cálculo pronto. Abra a aba Rotas quando desejar.');
             } });
         });
         $panel.on('click', '[data-unselect-preview]', function () {
@@ -1208,6 +1245,36 @@
             catch (error) { links.push([error.message, '']); }
             linkDialog('Links da rota ' + route.slot, links);
         });
+        $panel.on('click', '[data-correct-sheet]', function () {
+            const route = currentRoute(Number(this.dataset.correctSheet));if (!route || busy) return;
+            const revision = route.revision;
+            const dialog = el('dialog', {class:'ppwoo-trip-share-dialog ppwoo-route-correction'});
+            const title = el('h3', {}, 'Corrigir ficha · Rota ' + route.slot + ' · Saída #' + route.id);
+            const link = el('input',{type:'url',maxlength:2048,value:route.trip?.link || route.sheet?.link || ''});
+            const code = el('input',{type:'text',inputmode:'numeric',maxlength:10,value:route.trip?.code || route.sheet?.code || ''});
+            dialog.append(title,el('p',{},'Atualiza esta rota e o acompanhamento do cliente. Não repete mensagens nem altera o andamento das entregas.'),
+                el('label',{},'Link de rastreio',link),el('label',{},'Código da última parada',code));
+            const costs = new Map();
+            route.stops.forEach(stop=>{const input=el('input',{type:'text',inputmode:'decimal',maxlength:10,value:String(stop.cost ?? '')});costs.set(stop.id,input);dialog.append(el('label',{},'Custo negociado · pedido #' + stop.number,input));});
+            const status=el('p',{role:'status'}),save=button('Salvar correção'),cancel=button('Cancelar');
+            const close=()=>{dialog.close();dialog.remove();};cancel.onclick=()=>{if(!save.disabled)close();};
+            dialog.addEventListener('cancel',event=>{event.preventDefault();if(!save.disabled)close();});
+            save.onclick=async()=>{
+                save.disabled=cancel.disabled=true;status.textContent='Salvando correção…';
+                const sheet={link:link.value.trim(),code:code.value,costs:Object.fromEntries([...costs].map(([id,input])=>[id,input.value]))};
+                try{
+                    const ok=await act('correct_sheet',{route_id:route.id,revision,confirmed:true,sheet},{quick:true,message:'Ficha corrigida. O acompanhamento já usa os novos dados; mensagens antigas não foram reenviadas.',after:()=>{
+                        if(historyRoutes.has(route.id)){
+                            route.trip={...route.trip,link:sheet.link,code:sheet.code};route.revision++;
+                            route.stops.forEach(stop=>stop.cost=sheet.costs[stop.id]);
+                            const old=$panel.find('[data-routes-history-list] [data-route-id="'+route.id+'"]')[0];if(old)old.replaceWith(deliveryGroup(route,true));
+                        }
+                    }});
+                    if(ok)close();else status.textContent=$panel.find('[data-route-feedback]').first().text() || 'Não foi possível salvar. Os dados digitados foram preservados.';
+                }finally{save.disabled=cancel.disabled=false;}
+            };
+            dialog.append(status,save,cancel);$panel[0].append(dialog);dialog.showModal();link.focus();
+        });
         $panel.on('click', '[data-save-sheet]', async function () {
             const id = Number(this.dataset.saveSheet);
             if (busy || saveRequest) return;
@@ -1234,7 +1301,7 @@
                 after: () => {
                     sheets.delete(route.id); saveErrors.delete(route.id);
                     openGroups.add('sent-' + route.id);
-                    $panel.find('.tab-button[data-tab="em-rota"]').trigger('click');
+                    // Navigation stays under the operator's control.
                 }
             });
         });
@@ -1262,7 +1329,7 @@
                     const dialog = linkDialog('Mensagem do motoboy pronta', []);
                     dialog.insertBefore(link, dialog.lastElementChild);
                     try { window.open(href, '_blank', 'noopener,noreferrer'); } catch (_) { /* link explícito disponível */ }
-                    $panel.find('.tab-button[data-tab="em-rota"]').trigger('click');
+                    // Navigation stays under the operator's control.
                 }
             });
         });
@@ -1270,7 +1337,7 @@
             const route = currentRoute(this.dataset.undoHandoff); if (!route || !route.can_undo_handoff || busy) return;
             act('undo_handoff', { route_id: route.id, revision: route.revision }, {
                 quick: true, refreshMotoboy: true, message: 'Saída desfeita. O link e os dados foram preservados.',
-                after: () => { openGroups.add('draft-' + route.id); $panel.find('.tab-button[data-tab="rotas"]').trigger('click'); }
+                after: () => { openGroups.add('draft-' + route.id); }
             });
         });
         $panel.on('change', '[data-close-order], [data-select-delivery-all]', function () {
@@ -1334,7 +1401,12 @@
             if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
             else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         });
-        $panel.on('click', '[data-reload-routes]', () => poll(true));
+        $panel.on('click', '[data-reload-routes]', () => {clearSettledRoutes();poll(true);});
+        $panel.on('click', '.ppwoo-refresh-button', function(event){if(event.originalEvent)clearSettledRoutes();});
+        $panel.on('click', '.tab-button', function(){
+            const target='tab-'+this.dataset.tab;
+            $panel.find('.ppwoo-route-settled').each(function(){if(this.closest('.tab-content')?.id!==target)this.remove();});
+        });
         $panel.on('click', '.tab-button[data-tab="rotas"], .tab-button[data-tab="em-rota"]', drawVisibleMaps);
         $panel.on('click', '[data-routes-history]', function () {
             const $list = $panel.find('[data-routes-history-list]');

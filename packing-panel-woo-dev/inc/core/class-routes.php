@@ -379,6 +379,46 @@ final class PPWOO_Routes {
         });
     }
 
+    private static function correct_sheet(array $input): void {
+        if (!current_user_can('manage_options')) throw new DomainException('Correção restrita ao administrador.', 403);
+        if (($input['confirmed'] ?? false) !== true) throw new DomainException('Confirme a correção da ficha.', 422);
+        $sheet = is_array($input['sheet'] ?? null) ? $input['sheet'] : [];
+        $raw = is_string($sheet['link'] ?? null) ? trim($sheet['link']) : '';
+        $link = esc_url_raw($raw, ['https','http']);
+        $code = is_string($sheet['code'] ?? null) ? $sheet['code'] : '';
+        if (strlen($raw)>2048 || !$link || !wp_parse_url($link, PHP_URL_HOST) || !in_array(wp_parse_url($link, PHP_URL_SCHEME), ['https','http'], true)) throw new DomainException('Informe um link de rastreio válido.', 422);
+        if (!preg_match('/^[0-9]{1,10}$/D', $code) || (int)$code < 1) throw new DomainException('Confira o código numérico da última parada.', 422);
+        $costs = is_array($sheet['costs'] ?? null) ? $sheet['costs'] : [];
+        PPWOO_Routes_Store::transaction(static function () use ($input, $link, $code, $costs) {
+            $route = self::route($input, true);
+            if (!in_array($route['state'], ['dispatched','closed'], true)) self::conflict('Use a ficha de preparação para editar esta rota.');
+            $stops = PPWOO_Routes_Store::route_stops($route['id']);
+            if (!$stops) self::conflict('Esta rota não possui pedidos.');
+            $parsed = [];
+            foreach ($stops as $stop) {
+                $value = $costs[$stop['order_id']] ?? ($stop['details']['cost'] ?? '');
+                $cost = self::amount($value);
+                if ($cost === null) throw new DomainException('Confira o custo negociado do pedido #' . $stop['order_id'] . '.', 422);
+                $parsed[$stop['order_id']] = $cost;
+            }
+            $route['details']['sheet_corrections'][] = ['at'=>gmdate('c'),'by'=>get_current_user_id(),
+                'sheet'=>$route['details']['sheet'] ?? [],'costs'=>array_column(array_map(static fn($stop)=>['id'=>$stop['order_id'],'cost'=>$stop['details']['cost'] ?? ''], $stops),'cost','id')];
+            $route['details']['sheet']['link'] = $link;$route['details']['sheet']['code'] = $code;
+            foreach ($stops as $stop) {
+                $stop['details']['cost'] = $parsed[$stop['order_id']];PPWOO_Routes_Store::save_stop($stop);
+                $order = wc_get_order($stop['order_id']);
+                if ($order instanceof WC_Order && (int)$order->get_meta('_ppwoo_dispatch_route_id') === $route['id']) {
+                    $order->update_meta_data('_packing_panel_tracking_link',$link);
+                    $order->update_meta_data('_packing_panel_shipping_paid_cost',PPWOO_Utils::format_shipping_cost($parsed[$stop['order_id']]));
+                    $order->update_meta_data('_packing_panel_finalization_code',!empty($stop['details']['last_stop']) ? (int)$code : 0);
+                    $order->save();
+                }
+            }
+            PPWOO_Routes_Store::save_route($route);
+            PPWOO_Debug::info('Rotas: ficha corrigida pelo administrador',['route_id'=>$route['id']]);
+        });
+    }
+
     private static function save_sheet(array $input, bool $dispatch): void {
         if ($dispatch && !function_exists('as_enqueue_async_action')) {
             throw new DomainException('A fila de tarefas do WooCommerce não está disponível.', 503);
@@ -581,6 +621,7 @@ final class PPWOO_Routes {
                 $current = PPWOO_Routes_Store::stop($stop['order_id'], true);
                 if (!$live || !$current || $current['route_id'] !== $route['id'] || $current['attempt'] !== $stop['attempt'] || $current['event_state'] !== 'sending') return null;
                 $route = $live;
+                $stop = $current; // Re-read mutable costs after an administrative correction.
                 $order = wc_get_order($stop['order_id']);
                 if (!$order instanceof WC_Order || !PPWOO_Utils::is_motoboy_shipping($order) ||
                     ($order->get_status() !== 'processing' &&
@@ -638,6 +679,7 @@ final class PPWOO_Routes {
                 case 'detach': self::detach($input); break;
                 case 'recalculate': self::recalculate($input); break;
                 case 'save': self::save_sheet($input, false); break;
+                case 'correct_sheet': self::correct_sheet($input); break;
                 case 'dispatch': self::save_sheet($input, true); break;
                 case 'handoff': $extra = self::handoff($input); break;
                 case 'undo_handoff': self::undo_handoff($input); break;
