@@ -1,4 +1,4 @@
-# Recuperação: ofertas, conversão e valores — 3.4.27
+# Recuperação: ofertas, conversão e valores — 3.4.28
 
 O mesmo shortcode `[checkout_ml_recuperacao]` e acesso exclusivo de administradores. Nenhum novo shortcode, Supabase ou plugin de cupons é necessário. Ofertas começam desativadas; a coleta geral continua seguindo sua configuração atual.
 
@@ -19,11 +19,17 @@ O link opaco recupera o carrinho no servidor e redireciona diretamente ao checko
 
 No modo Escolher depois, um carrinho vazio leva ao catálogo normal e a oferta fica na sessão até existir um carrinho elegível; esse modo não recupera produtos por definição. Para enviar um produto pronto, gere um link em Retomar produtos. Se houver outro desconto, o cliente mantém o atual ou confirma sua substituição. Se a aplicação falhar, o módulo tenta restaurar os cupons anteriores e recalcula; restrições Woo de estoque, produto, gasto/email e limites não são ignoradas.
 
-Primeira aplicação válida inicia o prazo no servidor. O mesmo link/abas/login não renova o prazo. O card aparece só quando aplicado, com barra fina, código, total anterior riscado, total com desconto, economia e relógio. A comparação usa totais/parcelas efetivas; frete desconhecido é indicado como a calcular. Ao trocar um desconto melhor por um pior, não anuncia economia positiva.
+Primeira aplicação válida inicia o prazo no servidor. Recarregar, entrar novamente ou retirar um produto não renova o prazo nem consome outra chance. Depois de vencer, reabrir o link permite a próxima janela, até três aplicações válidas por link. Uma rejeição por restrições nativas ou um carrinho vazio não gasta a chance. O card acompanha os botões visíveis no celular (inclusive a confirmação fixa ao rolar) e o resumo à esquerda no desktop até emitir o pedido, com barra fina, código, total anterior riscado, total com desconto, economia e relógio. A comparação usa totais/parcelas efetivas; frete desconhecido é indicado como a calcular. Ao trocar um desconto melhor por um pior, não anuncia economia positiva.
 
 Ao vencer, o cupom deixa de valer para novos pedidos, o carrinho/dados são mantidos e o total recalculado. A primeira tentativa de concluir com o total alterado é recusada para o comprador revisar e confirmar novamente. O relógio do aparelho não decide a validade. Um pedido já emitido consome a oferta; seu Pix mantém valor/validade bancária. Nenhuma cobrança é cancelada por esse timer.
 
-Links ainda não aplicados valem por até sete dias. **Liberar nova oferta** cria outro link, mediante confirmação; links anteriores ainda não aplicados são revogados. Ofertas já aplicadas não têm seu prazo alterado. Desativar novas ofertas impede novas ativações, preservando as já aplicadas até o prazo. Não desative a validação enquanto houver ofertas vigentes.
+Links sem aplicação não têm o antigo limite de sete dias; continuam sujeitos à validade nativa do cupom, revogação administrativa e retenção de 90 dias. A terceira janela expirada encerra o link. Janelas iniciadas antes da atualização contam como primeira chance. **Liberar nova oferta** cria outro link, mediante confirmação; links anteriores ainda não aplicados são revogados. Ofertas já aplicadas não têm seu prazo alterado. Desativar novas ofertas impede novas ativações, preservando as já aplicadas até o prazo. Não desative a validação enquanto houver ofertas vigentes.
+
+## Fila e atualização no PWA
+
+A fila padrão inclui somente perfis com contato identificado. Se ainda não há nome, usa e-mail ou telefone. Sessões anônimas continuam no histórico técnico e no contador separado; marque **Incluir sessões sem contato (diagnóstico)** para vê-las, sem tratá-las como pessoas recuperáveis.
+
+No topo da Central, puxe a faixa **Puxe para atualizar** e solte quando ela indicar **Solte para atualizar**. Toque simples, gesto curto ou cancelado não atualizam. A atualização busca os dados da fila sem recarregar o documento, preservando visualização, cartões abertos, seleção ainda disponível e rascunhos em memória. O botão Atualizar continua disponível; Enter/Espaço na faixa também atualiza. Erros liberam os controles para tentar novamente.
 
 ## Indicadores
 
@@ -47,6 +53,6 @@ Para pausar, desative novas ofertas. Não reverta para código sem validador enq
 
 ## Validação no site após atualizar
 
-Use um cupom dedicado e um atendimento próprio. Teste computador e celular: mensagem/rascunho; link em guia anônima; carrinho com/sem o produto; recarga e login; BLACK25 já aplicado; oferta ainda sem produtos; expiração de um minuto e revisão do total; novo link pelo admin. Gere um pedido próprio e confirme pagamento; confira um único registro financeiro e os marcadores. Teste frete/variação/estoque/restrições do cupom e que o timer some após criar o pedido.
+Use um cupom dedicado e um atendimento próprio. Teste computador e celular: mensagem/rascunho; link em guia anônima; carrinho com/sem o produto; recarga e login; BLACK25 já aplicado; oferta ainda sem produtos; expiração de um minuto e revisão do total; reabertura após expiração até três chances e bloqueio da quarta; novo link pelo admin. Remova/recoloque um produto e confirme que a janela em curso não é consumida duas vezes. Gere um pedido próprio e confirme pagamento; confira um único registro financeiro e os marcadores. Teste frete/variação/estoque/restrições do cupom e que o timer some após criar o pedido.
 
 Testes locais usam PHP/JavaScript reais e transporte/banco simulados, incluindo Edge. Não substituem MySQL real, configuração de cache, Safari/iOS/PWA, APIs de frete e gateway na loja. Nenhuma transação real é executada pelo teste automatizado.

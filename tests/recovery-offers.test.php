@@ -43,21 +43,22 @@ class Offer_DB extends Recovery_DB {
         return parent::get_row($sql,$type);
     }
     function query($sql){
-        if(preg_match('/SET deadline=(\d+)/',$sql,$m))$this->offer['deadline']=(int)$m[1];
+        if(str_contains($sql,'window_no=window_no+')&&empty($this->offer['deadline']))$this->offer['window_no']=(int)($this->offer['window_no']??0)+1;
+        if(preg_match('/[ ,]deadline=(\d+)/',$sql,$m))$this->offer['deadline']=(int)$m[1];
         if(str_contains($sql,"SET state='used'"))$this->offer['state']='used';
         return parent::query($sql);
     }
     function insert($table,$data){$this->insertions[]=[$table,$data];$this->insert_id=99;return 1;}
 }
-$wpdb=new Offer_DB();$options['ctwpml_rec_offers_schema']='1';$options['ctwpml_rec_campaign']=['enabled'=>true];
+$wpdb=new Offer_DB();$options['ctwpml_rec_offers_schema']='2';$options['ctwpml_rec_campaign']=['enabled'=>true];
 $woo=new class extends Recovery_Woo {public $customer;};$woo->cart=new Offer_Cart();$woo->customer=new class{function has_calculated_shipping(){return true;}};
 $woo->session=new class{public array $data=[];function get($key,$default=[]){return $this->data[$key]??$default;}function set($key,$value){$this->data[$key]=$value;}function __unset($key){unset($this->data[$key]);}};
-$row=['id'=>42,'case_id'=>9,'coupon_id'=>7,'state'=>'ready','issued'=>time(),'deadline'=>0,'minutes'=>3,'order_id'=>0,'items'=>json_encode([['product_id'=>42,'quantity'=>2,'restorable'=>true]]),'mode'=>'restore'];$wpdb->offer=$row;
+$row=['id'=>42,'case_id'=>9,'coupon_id'=>7,'state'=>'ready','issued'=>time(),'deadline'=>0,'window_no'=>0,'minutes'=>3,'order_id'=>0,'items'=>json_encode([['product_id'=>42,'quantity'=>2,'restorable'=>true]]),'mode'=>'restore'];$wpdb->offer=$row;
 $woo->session->set(CTWPML_Recovery_Offers::SESSION,42);
 checkRecovery(CTWPML_Recovery_Offers::live($row),'New offer invalid');
 $expired=$row;$expired['deadline']=time()-1;checkRecovery(!CTWPML_Recovery_Offers::live($expired),'Expired offer accepted');
 $used=$row;$used['order_id']=8;checkRecovery(!CTWPML_Recovery_Offers::live($used),'Consumed offer accepted');
-$old=$row;$old['issued']=time()-8*DAY_IN_SECONDS;checkRecovery(!CTWPML_Recovery_Offers::live($old),'Unopened stale link accepted');
+$old=$row;$old['issued']=time()-8*DAY_IN_SECONDS;checkRecovery(CTWPML_Recovery_Offers::live($old),'Unused link prematurely expired');
 try{CTWPML_Recovery_Offers::coupon_valid(true,new WC_Coupon(7));throw new LogicException('Typing controlled coupon started an unlimited offer');}catch(Exception $e){checkRecovery(!($e instanceof LogicException),'Coupon bypass');}
 $apply=new ReflectionMethod(CTWPML_Recovery_Offers::class,'apply');
 $woo->cart->codes=['black25'];$before=$woo->cart->codes;
@@ -71,6 +72,22 @@ checkRecovery(CTWPML_Recovery_Offers::coupon_valid(true,new WC_Coupon(7))===true
 $wpdb->offer['deadline']=time()-1;CTWPML_Recovery_Offers::expire();checkRecovery(!$woo->cart->has_discount('purasorte'),'Expired coupon retained');
 $validation=new class{public array $messages=[];function add($key,$message){$this->messages[$key]=$message;}};
 CTWPML_Recovery_Offers::validate_changed_total([],$validation);checkRecovery(isset($validation->messages['ctwpml_offer_expired']),'Changed total silently placed a higher-price order');
+// Exactly three applied windows; refreshing and removing an item do not burn another chance.
+$reopen=new ReflectionMethod(CTWPML_Recovery_Offers::class,'reopen');
+checkRecovery($wpdb->offer['window_no']===1,'First application did not count exactly once');
+for($chance=2;$chance<=3;$chance++){
+    checkRecovery(CTWPML_Recovery_Offers::can_retry($wpdb->offer),'Expired window could not restart');
+    $wpdb->offer=$reopen->invoke(null,$wpdb->offer);
+    $offer_invalid=true;$apply->invoke(null,false);$offer_invalid=false;
+    checkRecovery($wpdb->offer['window_no']===$chance-1,'Ineligible cart consumed a chance');
+    $active=$apply->invoke(null,false);checkRecovery($active['chance']===$chance,'Incorrect applied chance');
+    $reopen->invoke(null,$wpdb->offer);$apply->invoke(null,false);
+    checkRecovery($wpdb->offer['window_no']===$chance,'Reload consumed another chance');
+    $wpdb->offer['deadline']=time()-1;CTWPML_Recovery_Offers::expire();
+}
+checkRecovery(!CTWPML_Recovery_Offers::can_retry($wpdb->offer),'Fourth chance permitted');
+try{$reopen->invoke(null,$wpdb->offer);throw new LogicException('Fourth window restarted');}catch(DomainException $e){}
+checkRecovery(!CTWPML_Recovery_Offers::can_retry($used),'Consumed offer allowed restart');
 $restore=new ReflectionMethod(CTWPML_Recovery_Offers::class,'restore');$wpdb->offer=$row;
 checkRecovery($restore->invoke(null,$row),'Restoration failed');checkRecovery($restore->invoke(null,$row),'Repeated restoration failed');checkRecovery(count($woo->cart->contents)===1&&reset($woo->cart->contents)['quantity']===2,'Repeated link duplicated quantity');
 $other=$woo->cart->generate_cart_id(100,0,[],[]);$woo->cart->contents[$other]=['quantity'=>3];$restore->invoke(null,$row);checkRecovery($woo->cart->contents[$other]['quantity']===3,'Other cart item changed');

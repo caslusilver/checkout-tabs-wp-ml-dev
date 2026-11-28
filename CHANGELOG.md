@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.28] - 2026-11-28
+
+- Timer de recuperação acompanha o checkout real até a conferência: resumo fixável à esquerda no desktop, acima das ações no celular, inclusive confirmação fixa durante a rolagem. Um único relógio mantém o prazo do servidor.
+- Cada link permite até três janelas aplicadas. Reabrir após vencer libera a próxima; recarga/login/remoção de item não consomem outra chance, rejeição do cupom não gasta tentativa e pedido emitido encerra a oferta. Prazo de sete dias para link não aberto removido; validade nativa do cupom e retenção de 90 dias continuam.
+- Sessões sem contato ficam fora da fila padrão de pessoas; opção de diagnóstico preserva o acesso ao histórico. Nome ausente usa e-mail/telefone disponível.
+- Central de Recuperação ganha puxar para atualizar no padrão do Pack Panel, com progresso, cancelamento e proteção contra requisições duplicadas. Atualiza os dados sem recarregar o documento, preservando visualização e rascunhos.
+- Migração aditiva do contador de chances preserva ofertas anteriores, contabilizando sua janela já iniciada. Testes isolados de prazo/limite, carrinho, filas, gestos e interface responsiva; aceite real em Woo/MySQL, Safari/iOS/PWA e gateway permanece pendente.
+
 ## [v3.4.27] - 2026-11-28
 
 - Links de recuperação deixam de renderizar a tela intermediária com header/footer do tema: recuperam o carrinho no servidor e redirecionam ao checkout nativo existente. Sessão/carrinho persistidos antes do redirecionamento; previews/prefetch conhecidos não iniciam a oferta.

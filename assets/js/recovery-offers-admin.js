@@ -84,4 +84,5 @@
     }
     root.querySelectorAll('[data-report]').forEach(b=>b.onclick=()=>{report=b.dataset.report;root.querySelectorAll('[data-report]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));showReport();});
     q('[data-period]').addEventListener('change',showReport);
+    root.addEventListener('ctwpml:recovery-refreshed',()=>{if(report!=='queue')showReport();});
 })();

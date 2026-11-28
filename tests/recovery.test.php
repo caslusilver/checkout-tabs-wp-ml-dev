@@ -211,3 +211,11 @@ checkRecovery($stored['city']==='Cidade exemplo'&&$stored['neighborhood']==='Bai
 checkRecovery(!str_contains(json_encode(CTWPML_Recovery::detail($origin)),'Cidade exemplo'),'Location leaked into diagnostics');
 if(in_array('--pix-markup',$argv,true)){echo $box;exit;}
 echo "Recovery: admin/nonce, privacy, encryption, signed correlation, purchase, conflicts, optional order and login return passed.\n";
+
+// Anonymous sessions remain diagnostic records, never people in the default queue.
+$_POST=['operation'=>'list','state'=>'all'];$queries=[];callRecovery('admin');
+$queueQueries=array_filter($queries,static fn($sql)=>str_contains($sql,'SELECT c.*'));
+checkRecovery((bool)$queueQueries,'Queue query missing');
+foreach($queueQueries as $sql)checkRecovery(str_contains($sql,'c.identified=1'),'Anonymous session shown as person');
+$_POST['anonymous']=1;$queries=[];callRecovery('admin');
+foreach(array_filter($queries,static fn($sql)=>str_contains($sql,'SELECT c.*'))as $sql)checkRecovery(!str_contains($sql,'c.identified=1'),'Diagnostic opt-in omitted anonymous sessions');

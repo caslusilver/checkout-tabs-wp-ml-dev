@@ -46,17 +46,17 @@
         const p=Number(data.people||0),errors=Number(data.errors||0);
         q('[data-metric="rate"]').textContent=p?Math.round(errors/p*100)+'% das pessoas identificadas':'Sem pessoas identificadas no período';
         q('[data-metric="linked"]').textContent=Number(data.linked||0)+' com pedido associado';
-        q('[data-device-summary]').textContent=(data.devices||[]).map(d=>(d.device_type==='mobile'?'Celular':d.device_type==='desktop'?'Computador':'Dispositivo desconhecido')+': '+d.people+' perfis, '+d.errors+' com erro nesta plataforma').join(' · ')+(data.anonymous?' · '+data.anonymous+' atendimentos ainda sem identidade informada':'');
+        q('[data-device-summary]').textContent=(data.devices||[]).map(d=>(d.device_type==='mobile'?'Celular':d.device_type==='desktop'?'Computador':'Dispositivo desconhecido')+': '+d.people+' perfis, '+d.errors+' com erro nesta plataforma').join(' · ')+(data.anonymous?' · '+data.anonymous+' sessões técnicas sem contato (fora da fila padrão)':'');
     }
     async function load(){
         if(busy)return;controls(true);notice('Carregando recuperação…');
         try{
             const board=view==='kanban'&&!matchMedia('(max-width:800px)').matches;
-            const data=await request(board?'board':'list',{state:board?'all':queue,page,days:q('[data-period]').value,search:q('[data-search]')?.value||'',shipping:q('[data-shipping]')?.value||'',device:q('[data-device]')?.value||''});
+            const data=await request(board?'board':'list',{state:board?'all':queue,page,days:q('[data-period]').value,anonymous:q('[data-anonymous]')?.checked?1:0,search:q('[data-search]')?.value||'',shipping:q('[data-shipping]')?.value||'',device:q('[data-device]')?.value||''});
             rows=data.rows||[];total=Number(data.count||0);boardCounts=data.board_counts||{};stats(data.stats||{});
             if(!settingsLoaded){const f=q('[data-settings]');f.elements.enabled.checked=!!data.settings.enabled;f.elements.idle.value=data.settings.idle;settingsLoaded=true;}
             q('[data-capture-status]').textContent=data.settings.enabled?'Coleta ativa · atendimento após '+data.settings.idle+' min de inatividade · erros entram imediatamente.':'Coleta desativada. Abra Configurar para ativar e iniciar os registros.';
-            selected=new Set([...selected].filter(id=>rows.some(r=>r.id===id)));render();notice('');
+            selected=new Set([...selected].filter(id=>rows.some(r=>r.id===id)));render();notice('');root.dispatchEvent(new CustomEvent('ctwpml:recovery-refreshed'));
         }catch(_){notice('Não foi possível carregar. Confira sua sessão administrativa e tente Atualizar.');}
         finally{controls(false);}
     }
@@ -74,7 +74,7 @@
     function card(row,board){
         const card=el('article',undefined,'cr-case');card.dataset.caseId=String(row.id);
         const line=el('div',undefined,'cr-row');line.append(check(row));
-        const who=el('div');who.append(el('strong',row.contact.name||'Pessoa não identificada','cr-name'),el('p',[row.contact.city,row.contact.region].filter(Boolean).join(' · ')||'Localização ainda não identificada','cr-muted'));
+        const who=el('div');who.append(el('strong',row.contact.name||row.contact.email||row.contact.phone||'Sessão sem identificação','cr-name'),el('p',[row.contact.city,row.contact.region].filter(Boolean).join(' · ')||'Localização ainda não identificada','cr-muted'));
         if(row.contact.neighborhood||row.contact.postcode)who.append(el('p',[row.contact.neighborhood,row.contact.postcode?'CEP '+row.contact.postcode:''].filter(Boolean).join(' · '),'cr-muted'));
         who.append(el('p',date(row.updated_at),'cr-muted'));
         const shipping=el('div');shipping.append(el('strong',row.context.shipping||(row.context.method_id?'Frete em confirmação':'Frete ainda não identificado')),el('p','Frete: '+money(row.context.freight),'cr-muted'));
@@ -226,11 +226,21 @@
         try{await request('settings',{enabled:f.elements.enabled.checked?1:0,idle:f.elements.idle.value});controls(false);await load();notice('Configuração salva. Atualize o checkout para aplicar a coleta.');}catch(_){notice('Não foi possível salvar. Confira sua sessão e o suporte OpenSSL.');}finally{controls(false);}
     };
     q('[data-search-form]')?.addEventListener('submit',e=>{e.preventDefault();page=1;selected.clear();load();});
-    for(const s of ['[data-shipping]','[data-device]'])if(q(s))q(s).onchange=()=>{page=1;selected.clear();load();};
+    for(const s of ['[data-shipping]','[data-device]','[data-anonymous]'])if(q(s))q(s).onchange=()=>{page=1;selected.clear();load();};
     let small=matchMedia('(max-width:800px)').matches,resizeTimer;
     window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{
         const next=matchMedia('(max-width:800px)').matches;
         if(next!==small&&!busy&&!selected.size&&!q('[data-dialog]').open){small=next;load();}
     },300);});
+    // Dedicated handle follows the Pack Panel gesture without intercepting form/board scrolling.
+    const pull=q('[data-recovery-pull]');let pullStart=null,pullAmount=0;
+    if(pull){
+        const reset=()=>{pullStart=null;pullAmount=0;pull.querySelector('progress').value=0;pull.querySelector('[data-pull-label]').textContent='Puxe para atualizar';};
+        pull.addEventListener('pointerdown',e=>{if(busy||window.scrollY>4||e.button>0||e.isPrimary===false)return;pullStart={id:e.pointerId,y:e.clientY};pullAmount=0;pull.setPointerCapture?.(e.pointerId);});
+        pull.addEventListener('pointermove',e=>{if(!pullStart||pullStart.id!==e.pointerId)return;pullAmount=Math.max(0,Math.min(100,(e.clientY-pullStart.y)/1.05));pull.querySelector('progress').value=pullAmount;pull.querySelector('[data-pull-label]').textContent=pullAmount>=80?'Solte para atualizar':'Puxe para atualizar';});
+        pull.addEventListener('pointerup',e=>{if(!pullStart||pullStart.id!==e.pointerId)return;const ready=pullAmount>=80;reset();if(ready)load();});
+        pull.addEventListener('pointercancel',reset);pull.addEventListener('lostpointercapture',reset);
+        pull.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();load();}});
+    }
     load(); // Atualização sob demanda evita perder seleção/rascunhos ou mover cartões durante operação.
 })();
