@@ -13,6 +13,11 @@
         return;
     }
 
+    packingPanel.on('click', '[data-panel-logout]', function (event) {
+        if (!window.confirm('Sair desta conta? Alterações ainda não salvas serão descartadas.')) { event.preventDefault(); return; }
+        window.PPWOOReloadApproved = true;
+    });
+
     // Inicializa debug se ativo
     var debugEnabled = typeof PPWOO !== 'undefined' && PPWOO.debug_enabled;
     if (debugEnabled) {

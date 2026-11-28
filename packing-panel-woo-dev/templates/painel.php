@@ -47,6 +47,7 @@ if (PPWOO_Config::is_debug()) {
             <button type="button" class="ctwpml-settings-button" data-dispatch-settings aria-label="Configurações de envio"><span class="dashicons dashicons-admin-generic" aria-hidden="true"></span></button>
             <button type="button" class="ctwpml-motoboy-toggle" role="switch" aria-checked="<?php echo $dispatch_state['closed'] ? 'false' : 'true'; ?>" data-dispatch-toggle aria-label="Envios por motoboy hoje"><span>Motoboy<small data-dispatch-status><?php echo $dispatch_state['closed'] ? 'Fechado hoje' : 'Programado'; ?></small></span><i aria-hidden="true"></i></button>
             <?php endif; ?>
+            <a class="ppwoo-logout-button" data-panel-logout href="<?php echo esc_url(wp_logout_url(get_permalink())); ?>"><span class="dashicons dashicons-exit" aria-hidden="true"></span> Sair</a>
             <span class="ppwoo-refresh-status" aria-live="polite"></span>
         </div>
     </header>

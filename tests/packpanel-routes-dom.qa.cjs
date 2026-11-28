@@ -53,7 +53,8 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
         const { command, ...input } = JSON.parse(data.payload);
         requests.push({ command, input });
         if (command === 'plan') return { success: true, data: { ...state, calculation, orders } };
-        if (command === 'group') {
+        if (command === 'group' || command === 'detach') {
+            if(command==='detach'){assert.equal(input.confirmed,true);input.slot=0;}
             const members = state.routes[0]?.stops || [];
             const stops = input.slot === 0 ? members.filter(order => order.id !== input.order_id)
                 : [...members, orders.find(order => order.id === input.order_id)];
@@ -167,6 +168,10 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     slide(calculate, 300);
     await until(() => requests.filter(r => r.command === 'recalculate').length === 1 && !$('.painel-empacotamento').hasClass('ppwoo-routes-busy'));
     assert.equal($('[data-routes-drafts] > details')[0].open, false, 'calculation does not open the route');
+    window.confirm=()=>false;
+    $('[data-remove-from-route="102"]').trigger('click');
+    assert.equal(requests.filter(r=>r.command==='detach').length,0,'cancel does not remove');
+    window.confirm=()=>true;
     $('[data-remove-from-route="102"]').trigger('click');
     await until(() => $('[data-routes-drafts] .ppwoo-route-order').length === 1);
     assert.equal(state.routes[0].stops[0].id, 101, 'unmark removes only the selected order from the route');
@@ -369,4 +374,16 @@ test('autosave serializes edits, exposes failures and preserves a loaded map and
     assert.equal($('.ppwoo-route-map')[0], mapNode, 'same calculation retains the actual map node');
     assert.equal(fitted, 1, 'refresh does not reset map framing');
     assert.equal($('.painel-empacotamento').hasClass('ppwoo-hide-route-recipient'), true);
+});
+
+
+test('panel logout is explicit and cancellation preserves session and editable fields',t=>{
+ const {window}=new JSDOM('<div class="painel-empacotamento"><input value="Rascunho"><a data-panel-logout href="https://test.example.test/wp-login.php?action=logout&_wpnonce=fixture">Sair</a></div>',{runScripts:'outside-only',url:'https://test.example.test/pack'});
+ t.after(()=>window.close());const $=window.jQuery=jquery(window);window.PPWOO={debug_enabled:false};
+ window.eval(readFileSync(join(__dirname,'../packing-panel-woo-dev/assets/js/panel.js'),'utf8'));
+ window.confirm=()=>false;let e=$.Event('click');$('[data-panel-logout]').triggerHandler(e); // delegated event bubbles through trigger below
+ e=$.Event('click');$('[data-panel-logout]').trigger(e);assert.equal(e.isDefaultPrevented(),true);assert.equal(window.PPWOOReloadApproved,undefined);
+ assert.equal($('input').val(),'Rascunho');window.confirm=()=>true;
+ e=$.Event('click');$('[data-panel-logout]').trigger(e);assert.equal(e.isDefaultPrevented(),false);assert.equal(window.PPWOOReloadApproved,true);
+ const template=readFileSync(join(__dirname,'../packing-panel-woo-dev/templates/painel.php'),'utf8');assert.match(template,/wp_logout_url\(get_permalink\(\)\)/);
 });
