@@ -67,3 +67,33 @@ Na Recuperação, pagamentos/pedidos em processing ou completed podem fechar fic
 A fila exibe a ficha mais recente por identidade no período, mantendo detalhes/exportação das fichas relacionadas. Não apaga registros, ofertas ou rascunhos das fichas anteriores; associação administrativa existente continua preservada. E-mails diferentes ou sem correspondência exata não são mesclados por aproximação. Os dados permanecem sujeitos à retenção de 90 dias.
 
 Teste em instalação controlada: retornar à conferência com seleção restaurada, resposta lenta/ausente, troca de frete com requisição em voo; conferir até duas tentativas e método/valor finais. CRM: pedido pago com identificador ausente, mesmo e-mail com caixa diferente, telefone alterado, compra anterior à tentativa, compra pendente, múltiplas fichas e histórico agregado. Conferir que o checkout normal sem falha não aciona reparo.
+
+
+## Atualização 3.4.33 — prazo no Pix, próximas chances e campanhas
+
+Regra atual substitui o início imediato da versão 3.4.28: abrir o link restaura somente os produtos. Login, formulário e frete não iniciam o contador nem exibem o cartão. Ao entrar no pagamento Pix, o cliente solicita a aplicação e o servidor verifica as regras do cupom. Somente aplicação válida inicia uma janela. A oferta continua na conferência, acima da ação visível no celular (inclusive confirmação fixa ao rolar), e no resumo à esquerda no desktop. Voltar uma etapa oculta o cartão, mas não pausa nem reinicia uma janela já iniciada. Ofertas que já estavam contando na versão anterior mantêm seu prazo.
+
+Depois de vencer: **Usar mais uma chance**; quando resta uma: **Usar minha última chance**. Repetir a requisição durante uma janela ativa não gasta outra. As três janelas permanecem no servidor; a quarta é recusada. O carrinho é preservado. A expiração remove somente o desconto e exige conferir o novo total antes de gerar o pedido. Não altera um Pix já emitido.
+
+### Campanhas de cupom na mesma Central
+
+1. Como administrador, abra **Campanhas de cupom**. As ofertas precisam estar habilitadas em **Ofertas e mensagem padrão**.
+2. Dê um nome à campanha, escolha/busque o cupom de Marketing → Cupons e ajuste 1–60 minutos por chance.
+3. Se o código ainda não estiver controlado, confirme que passará a funcionar somente por ofertas válidas. Use um cupom dedicado. As restrições e limites de uso do WooCommerce continuam compartilhados; cupons com frete grátis permanecem fora deste recurso.
+4. Clique **Gerar link da campanha** e depois **Copiar link**. O link usa `?ctwpml_campaign=<token opaco>` e pode ser enviado em uma campanha de e-mail. Não é necessário escolher um atendimento nem produto. Preserva produtos já existentes; sem produtos, leva à loja para escolher. Links individuais de recuperação continuam restaurando seus produtos exatos.
+5. Cada navegador recebe uma oferta própria, com até três janelas. Reabrir o mesmo link mantém a contagem; após emitir pedido a oferta daquele navegador fica consumida. O timer só começa no pagamento. Nenhuma nova exigência de login; a identificação e a criação de conta existentes permanecem iguais.
+6. **Pausar novas entradas** impede abrir o link para iniciar/retomar a campanha. Janelas já abertas continuam com o prazo combinado. **Retomar campanha** libera novas entradas durante a validade; não zera chances existentes.
+
+Contagem é por marcador aleatório de navegador, cookie HttpOnly/SameSite e referência na sessão Woo, não por CPF/e-mail. Não autentica ninguém. Outro aparelho, navegador, janela anônima sem o marcador anterior ou cookies apagados podem receber uma contagem diferente. Não é limite infalível por pessoa. Identificador armazenado como HMAC; token da campanha é cifrado e só aparece na interface administrativa/URL compartilhada. Sem contatos ou tokens em debug. Preferência técnica delegada pelo usuário: priorizar velocidade sem nova etapa de login.
+
+Schema de ofertas 3 adiciona `ctwpml_rec_campaigns` e `ctwpml_rec_campaign_visits`, sem apagar ofertas, rascunhos ou pedidos existentes. Associação `(campanha, navegador)` é única e criação usa bloqueio; cada visitante aponta para sua própria linha de oferta. Pré-visualizadores conhecidos não criam visita nem aplicam cupom. Retenção e disponibilidade da campanha: 90 dias; validade nativa do cupom pode ser menor. Limite da lista: 100 campanhas mais recentes. Pedido guarda `_ctwpml_offer_campaign` quando utiliza o desconto; não confundir campanha com recuperação manual comprovada.
+
+### Remover produto na conferência
+
+Botão X vermelho + Remover abaixo do valor remove a linha exata, incluindo suas opções/variação, com toda a quantidade daquela linha. Não atua apenas pelo ID do produto nem multiplica outro item. Requisições repetidas são inofensivas. A interface bloqueia operações simultâneas e confirmação enquanto remove; depois usa a preparação e as validações existentes para sincronizar frete/total. Termos já aceitos são preservados no redesenho; endereço e dados digitados permanecem. Se falhar, o formulário é mantido e a conferência relê o carrinho antes de liberar a confirmação: a resposta pode ter sido perdida depois de uma remoção bem-sucedida no servidor. A chamada de remoção tem timeout de 15 segundos. Último item removido leva ao carrinho nativo vazio, sem restaurá-lo automaticamente.
+
+### Validação e retorno
+
+Fixtures PHP verificam nonce/POST, linha exata, totais, repetição, última linha, três chances e separação de campanhas/navegadores. Node verifica bloqueio de clique duplo, erro preservando dados e criação administrativa. Edge com assets reais/transporte simulado verifica 320/390/1280, ausência de timer no formulário/frete, início no Pix, segunda/última chance, exaustão, realocação na conferência e contraste. Migração MySQL real, concorrência de processos, Safari/iOS, PWA/cache instalado e gateway exigem aceite na loja.
+
+Teste pelo Git Updater: atualizar para 3.4.33; abrir um link novo; passar por dados/frete sem desconto contando; entrar em Pix e observar o prazo; deixar vencer e usar as chances no próprio checkout; conferir que não há quarta. Testar dois navegadores na mesma campanha e recarregamento no mesmo. Conferir remoção de um entre dois itens, variação, erro e último item. Rollback do código preserva tabelas; campanhas novas não existem nas versões anteriores. Pausar campanhas antes de reverter e não apagar tabelas ou pedidos.

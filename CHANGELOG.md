@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.33] - 2026-11-28
+
+- Links preparam o carrinho sem iniciar o prazo. Oferta e contador aparecem a partir da etapa de pagamento Pix; o mesmo timer acompanha a conferência e a confirmação fixa, mantendo o prazo ao voltar etapas.
+- Checkout permite Usar mais uma chance e Usar minha última chance sem sair da página. Servidor preserva as três janelas, restrições nativas, total revisado após expiração e validade de Pix já emitido.
+- Central de Recuperação ganha Campanhas de cupom: link compartilhável sem atendimento individual, três chances independentes por navegador, busca de cupons, prazo configurável, cópia e pausa de novas entradas. Migração aditiva do schema de ofertas para 3, com campanhas e contagem por navegador; retenção de 90 dias. Fluxo de login/cadastro permanece.
+- Conferência permite remover a linha exata do carrinho com X vermelho e Remover. Ação protegida por POST/nonce, sem duplicação, recalcula totais/frete e reaproveita preparação/validação antes de confirmar; carrinho vazio segue para a página nativa.
+- Último destino da rota inclui WhatsApp, link de conversa e cópia, respeitando a ocultação de dados do destinatário.
+
 ## [v3.4.32] - 2026-11-28
 
 - Fichas pendentes permanecem na aba de preparação até link, código e custos serem confirmados. Retirada física/início do motoboy preservados; a confirmação completa disponibiliza a rota em Em rota, sem trocar a aba selecionada.

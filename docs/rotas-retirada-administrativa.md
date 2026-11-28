@@ -31,3 +31,8 @@ A retirada física pelo motoboy continua sendo registrada no servidor, mas a fic
 Em Corrigir ficha, colar uma mensagem extrai a primeira URL HTTP/HTTPS ou www; www recebe HTTPS. Salvar continua validando a URL no servidor. Os avisos locais de conclusão ficaram curtos, com quebra de texto limitada ao contêiner; a posição reservada do cartão continua até navegação/atualização manual.
 
 O arquivo recuperacao-15-2026-11-28 (1).json, exportado às 18:52 UTC, repete os 2.681 eventos da compra 6958, encerrados às 16:24:35 UTC. Não contém nova tentativa desse horário nem demonstra esvaziamento do carrinho. Atualizações frequentes durante compras são hipótese contextual do usuário, não causa comprovada. Autenticação e restauração do carrinho não foram alteradas sem evidência. Novos logs classificam a página cart e observam quantidade do carrinho no servidor quando muda (CART_STATE_PRESENT/EMPTY), com sinal de pedido pendente. Carrinho vazio pode ser normal após concluir uma compra; não é erro automático. Não registra URL completa, dados pessoais ou payload de pagamento, nem recria produtos removidos.
+
+
+## Complemento 3.4.33 — WhatsApp do último destino
+
+A seção expandida abaixo do mapa inclui agora o WhatsApp do cliente, link de conversa quando há wa.me válido, DDI/país usando o helper existente e botão Copiar WhatsApp do último destino. Mantém a seleção por destination_order_id do cálculo válido e a ocultação global de dados. Não exige abrir Paradas e pedidos e não envia mensagem automaticamente.

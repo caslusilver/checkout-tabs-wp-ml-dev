@@ -25,7 +25,7 @@ const read=path=>readFileSync(path,'utf8');
   });
   await page.addScriptTag({content:read('assets/js/address-ml-screens.js')});
   await page.evaluate(()=>{
-   document.querySelector('#view').innerHTML=CCCheckoutTabs.AddressMlScreens.renderReviewConfirmScreen({productCount:2,subtotalText:'R$ 100,00',shippingText:'R$ 10,00',totalText:'R$ 110,00',paymentLabel:'Pix',billingName:'Cliente fictício',addressSubtitle:'Rua de teste, 12'});
+   document.querySelector('#view').innerHTML=CCCheckoutTabs.AddressMlScreens.renderReviewConfirmScreen({items:[{key:'a'.repeat(32),name:'Produto de referência',price:'R$ 100,00',quantity:2}],productCount:2,subtotalText:'R$ 100,00',shippingText:'R$ 10,00',totalText:'R$ 110,00',paymentLabel:'Pix',billingName:'Cliente fictício',addressSubtitle:'Rua de teste, 12'});
    window.originalTerms=document.querySelector('#ctwpml-review-terms');window.originalDraft=document.querySelector('#fixture-draft');
    window.nativeClicks=0;document.querySelector('#ctwpml-review-change-payment').addEventListener('click',e=>{e.preventDefault();window.nativeClicks++;});
   });
@@ -35,6 +35,8 @@ const read=path=>readFileSync(path,'utf8');
   assert.equal(await page.locator('.ctwpml-desktop-home img').first().evaluate(el=>getComputedStyle(el).height),'28px');
   const shape=()=>page.evaluate(()=>{const o=document.querySelector('#ctwpml-address-modal-overlay').getBoundingClientRect(),a=document.querySelector('.ctwpml-desktop-summary').getBoundingClientRect(),b=document.querySelector('.ctwpml-modal-body').getBoundingClientRect();return {x:o.x,width:o.width,asideRight:a.right,bodyX:b.x,overflow:document.documentElement.scrollWidth>innerWidth};});
   for(const width of [1024,1280,1440]){await page.setViewportSize({width,height:900});const r=await shape();assert.equal(r.x,0);assert.equal(r.width,width);assert.ok(r.asideRight<r.bodyX);assert.equal(r.overflow,false);}
+  for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});const remove=page.locator('.ctwpml-review-remove-item');assert.equal(await remove.getAttribute('data-cart-key'),'a'.repeat(32));assert.equal(await remove.evaluate(n=>getComputedStyle(n).color),'rgb(23, 37, 58)');assert.equal(await remove.locator('span').evaluate(n=>getComputedStyle(n).color),'rgb(192, 55, 49)');assert.ok(await remove.evaluate(n=>n.getBoundingClientRect().height)>=44);assert.equal(await page.locator('.ctwpml-review-products-list script').count(),0);}
+  await page.setViewportSize({width:1280,height:900});
   const policy=page.locator('.ctwpml-review-summary-top .ctwpml-privacy-link');assert.equal(await policy.getAttribute('href'),'https://fixture.test/privacidade/');assert.equal(await policy.getAttribute('target'),'_blank');
   await page.locator('#ctwpml-review-terms').check();await page.locator('#fixture-draft').focus();
   await page.evaluate(()=>{jQuery(document.body).trigger('update_checkout');fixtureTotals.totalText='R$ 105,00';fixtureCoupons=[{code:'TESTE',amountText:'R$ 5,00'}];jQuery(document.body).trigger('updated_checkout');jQuery(document.body).trigger('ctwpml_woo_updated');});

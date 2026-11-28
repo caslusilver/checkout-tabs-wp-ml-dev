@@ -2132,6 +2132,16 @@ body.ctwpml-ml-only .blockUI.blockOverlay {
   margin-left: auto;
 }
 
+#ctwpml-root .ctwpml-review-remove-item,
+#ctwpml-root .ctwpml-review-remove-item:is(:hover,:focus,:active){
+  display:block!important;margin:4px 0 0 auto!important;padding:6px 0 6px 10px!important;
+  min-height:44px!important;background:transparent!important;border:0!important;box-shadow:none!important;
+  color:#17253a!important;-webkit-text-fill-color:#17253a!important;font-size:12px!important;font-family:inherit!important;font-weight:500!important;line-height:1.4!important;cursor:pointer;
+}
+#ctwpml-root .ctwpml-review-remove-item span{color:#c03731!important;-webkit-text-fill-color:#c03731!important;font-size:19px!important;vertical-align:middle}
+#ctwpml-root .ctwpml-review-remove-item:focus-visible{outline:2px solid #0075ff!important;outline-offset:2px}
+#ctwpml-root .ctwpml-review-remove-item:disabled{opacity:.6!important;cursor:wait}
+
 .ctwpml-review-thumb {
   width: 40px;
   height: 40px;

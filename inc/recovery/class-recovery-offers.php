@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /** Recovery offers use the original Woo coupon: no cloned limits or financial writebacks. */
 final class CTWPML_Recovery_Offers {
-    const SCHEMA='2';
+    const SCHEMA='3';
     const SESSION='ctwpml_recovery_offer';
     private static $coupon_check=false;
     private static $activating=false;
@@ -28,7 +28,7 @@ final class CTWPML_Recovery_Offers {
         add_action('ctwpml_recovery_cleanup',[__CLASS__,'cleanup'],30);
     }
     private static function t(string $name): string {global $wpdb;return $wpdb->prefix.'ctwpml_rec_'.$name;}
-    private static function ready(): bool {return get_option('ctwpml_rec_offers_schema')===self::SCHEMA || (get_option('ctwpml_rec_offers_schema')==='1' && self::install());}
+    private static function ready(): bool {return get_option('ctwpml_rec_offers_schema')===self::SCHEMA || (in_array(get_option('ctwpml_rec_offers_schema'),['1','2'],true) && self::install());}
     private static function utc(): string {return gmdate('Y-m-d H:i:s');}
     private static function encrypt(array $data): string {return wp_json_encode(CTWPML_Key_Vault::encrypt('recovery-offer',wp_json_encode($data)));}
     private static function decrypt(string $data): array {$plain=CTWPML_Key_Vault::decrypt('recovery-offer',(array)json_decode($data,true));return is_string($plain)?(array)json_decode($plain,true):[];}
@@ -36,6 +36,8 @@ final class CTWPML_Recovery_Offers {
         if(get_option('ctwpml_rec_offers_schema')===self::SCHEMA)return true;
         global $wpdb;require_once ABSPATH.'wp-admin/includes/upgrade.php';$charset=$wpdb->get_charset_collate();
         $definitions=[
+            'campaigns'=>"id bigint unsigned NOT NULL AUTO_INCREMENT, name varchar(120) NOT NULL, coupon_id bigint unsigned NOT NULL, token_hash varchar(64) NOT NULL, secret longtext NOT NULL, minutes int NOT NULL, active tinyint NOT NULL DEFAULT 1, issued bigint NOT NULL, PRIMARY KEY  (id), UNIQUE KEY token_hash (token_hash)",
+            'campaign_visits'=>"campaign_id bigint unsigned NOT NULL, visitor_hash varchar(64) NOT NULL, offer_id bigint unsigned NOT NULL, PRIMARY KEY  (campaign_id,visitor_hash), UNIQUE KEY offer_id (offer_id)",
             'offers'=>"id bigint unsigned NOT NULL AUTO_INCREMENT, case_id bigint unsigned NOT NULL, coupon_id bigint unsigned NOT NULL, token_hash varchar(64) NOT NULL, secret longtext NOT NULL, mode varchar(12) NOT NULL, items longtext NOT NULL, minutes int NOT NULL, window_no int NOT NULL DEFAULT 0, state varchar(12) NOT NULL DEFAULT 'ready', deadline bigint NOT NULL DEFAULT 0, issued bigint NOT NULL, order_id bigint unsigned NOT NULL DEFAULT 0, PRIMARY KEY  (id), UNIQUE KEY token_hash (token_hash), KEY case_id (case_id)",
             'drafts'=>"case_id bigint unsigned NOT NULL, content longtext NOT NULL, revision bigint unsigned NOT NULL DEFAULT 1, intervention_at datetime DEFAULT NULL, PRIMARY KEY  (case_id)",
             'journeys'=>"id bigint unsigned NOT NULL AUTO_INCREMENT, case_id bigint unsigned NOT NULL, identity_hash varchar(64) NOT NULL, started_at datetime NOT NULL, updated_at datetime NOT NULL, context longtext NOT NULL, PRIMARY KEY  (id), KEY cohort (started_at), KEY identity_time (identity_hash,started_at), KEY case_id (case_id)",
@@ -73,6 +75,7 @@ final class CTWPML_Recovery_Offers {
             update_option('ctwpml_rec_campaign',$settings,false);wp_send_json_success(['settings'=>$settings]);
         }
         if($op==='metrics')wp_send_json_success(self::metrics(max(1,min(90,(int)($_POST['days']??1)))));
+        if(in_array($op,['campaign_list','campaign_create','campaign_toggle'],true))self::campaign_admin($op);
         $case=CTWPML_Recovery::case_data($id);if(!$case)self::fail('Atendimento não encontrado.',404);
         if($op==='draft'){
             $row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('drafts').' WHERE case_id=%d',$id),ARRAY_A);
@@ -111,6 +114,46 @@ final class CTWPML_Recovery_Offers {
         }
         self::fail('Operação inválida.');
     }
+    private static function campaign_admin(string $op): void {
+        global $wpdb;$table=self::t('campaigns');
+        if($op==='campaign_create'){
+            if(!self::config()['enabled'])self::fail('Ative as ofertas em Configurar primeiro.');
+            $name=substr(sanitize_text_field(wp_unslash($_POST['name']??'')),0,120);
+            $coupon=new WC_Coupon(absint($_POST['coupon']??0));
+            if($name===''||!$coupon->get_id()||get_post_status($coupon->get_id())!=='publish'||($coupon->get_date_expires()&&$coupon->get_date_expires()->getTimestamp()<=time()))self::fail('Informe um nome e escolha um cupom ativo.');
+            if($coupon->get_free_shipping())self::fail('Escolha um cupom sem frete grátis.');
+            if(!$coupon->get_meta('_ctwpml_recovery_controlled')&&empty($_POST['control_confirmed']))self::fail('Confirme o uso deste cupom somente por ofertas.');
+            $coupon->update_meta_data('_ctwpml_recovery_controlled',1);$coupon->save();
+            $token=bin2hex(random_bytes(32));$ok=$wpdb->insert($table,['name'=>$name,'coupon_id'=>$coupon->get_id(),'token_hash'=>hash('sha256',$token),'secret'=>self::encrypt(['token'=>$token]),'minutes'=>max(1,min(60,(int)($_POST['minutes']??3))),'issued'=>time()]);
+            if(!$ok)self::fail('Não foi possível criar a campanha.',503);
+        }elseif($op==='campaign_toggle'){
+            $id=absint($_POST['campaign_id']??0);if($wpdb->update($table,['active'=>empty($_POST['active'])?0:1],['id'=>$id])===false)self::fail('Não foi possível atualizar a campanha.',503);
+        }
+        $rows=$wpdb->get_results("SELECT * FROM $table ORDER BY id DESC LIMIT 100",ARRAY_A)?:[];$out=[];
+        foreach($rows as $row){$secret=self::decrypt($row['secret']);$coupon=new WC_Coupon((int)$row['coupon_id']);$out[]=['id'=>(int)$row['id'],'name'=>$row['name'],'code'=>$coupon->get_code(),'minutes'=>(int)$row['minutes'],'active'=>(bool)$row['active'],'url'=>!empty($secret['token'])?add_query_arg('ctwpml_campaign',$secret['token'],home_url('/')):''];}
+        wp_send_json_success(['campaigns'=>$out]);
+    }
+    /** Anonymous browser marker is offer accounting only: never identity or login authorization. */
+    private static function campaign_visitor(): string {
+        $key='ctwpml_campaign_browser';$value=is_string($_COOKIE[$key]??null)?$_COOKIE[$key]:(string)WC()->session->get($key,'');
+        if(!preg_match('/^[a-f0-9]{64}$/D',$value))$value=bin2hex(random_bytes(32));
+        WC()->session->set($key,$value);
+        if(($_COOKIE[$key]??'')!==$value&&!headers_sent())setcookie($key,$value,['expires'=>time()+90*DAY_IN_SECONDS,'path'=>'/','secure'=>is_ssl(),'httponly'=>true,'samesite'=>'Lax']);
+        return hash_hmac('sha256',$value,wp_salt('nonce'));
+    }
+    private static function campaign_offer(array $campaign,string $visitor): array {
+        global $wpdb;$map=self::t('campaign_visits');$id=(int)$campaign['id'];$lock='ctwpml_camp_'.$id.'_'.substr($visitor,0,30);
+        if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,2)',$lock))!==1)throw new DomainException('campaign_busy');
+        try{
+            $existing=(int)$wpdb->get_var($wpdb->prepare("SELECT offer_id FROM $map WHERE campaign_id=%d AND visitor_hash=%s",$id,$visitor));
+            if($existing){$row=self::offer($existing);if(!$row)throw new DomainException('campaign_missing');return $row;}
+            if(!self::limited('campaign_browser',120))throw new DomainException('campaign_busy');
+            $ok=$wpdb->insert(self::t('offers'),['case_id'=>0,'coupon_id'=>(int)$campaign['coupon_id'],'token_hash'=>hash('sha256',random_bytes(32)),'secret'=>self::encrypt([]),'mode'=>'later','items'=>'[]','minutes'=>(int)$campaign['minutes'],'issued'=>time()]);
+            if(!$ok)throw new DomainException('campaign_unavailable');$offer_id=(int)$wpdb->insert_id;
+            if(!$wpdb->insert($map,['campaign_id'=>$id,'visitor_hash'=>$visitor,'offer_id'=>$offer_id])){$wpdb->delete(self::t('offers'),['id'=>$offer_id]);throw new DomainException('campaign_unavailable');}
+            $row=self::offer($offer_id);if(!$row)throw new DomainException('campaign_missing');return $row;
+        }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+    }
     private static function admin_offer(array $row): array {
         $secret=self::decrypt($row['secret']);$coupon=new WC_Coupon((int)$row['coupon_id']);
         return ['id'=>(int)$row['id'],'code'=>$coupon->get_code(),'minutes'=>(int)$row['minutes'],'deadline'=>(int)$row['deadline'],'chances_left'=>max(0,3-(int)($row['window_no']??0)),'state'=>$row['state'],'mode'=>$row['mode'],'url'=>!empty($secret['token'])?add_query_arg('ctwpml_offer',$secret['token'],home_url('/')):''];
@@ -142,16 +185,22 @@ final class CTWPML_Recovery_Offers {
         }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
     }
     public static function landing(): void {
-        if(!isset($_GET['ctwpml_offer']))return;
+        $campaign_link=isset($_GET['ctwpml_campaign']);if(!$campaign_link&&!isset($_GET['ctwpml_offer']))return;
         if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);nocache_headers();header('Referrer-Policy: no-referrer');header('X-Robots-Tag: noindex, nofollow');
-        $token=is_string($_GET['ctwpml_offer'])?wp_unslash($_GET['ctwpml_offer']):'';
+        $raw=$_GET[$campaign_link?'ctwpml_campaign':'ctwpml_offer'];$token=is_string($raw)?wp_unslash($raw):'';
         if(!preg_match('/^[a-f0-9]{64}$/D',$token)||!self::ready()||!function_exists('WC'))wp_die('Oferta indisponível. Fale com a loja.','Oferta indisponível',['response'=>404]);
         if((!WC()->session||!WC()->cart)&&function_exists('wc_load_cart'))wc_load_cart();
         if(!WC()->session)wp_die('Sessão indisponível. Recarregue a página.','Oferta indisponível',['response'=>503]);
-        global $wpdb;$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('offers').' WHERE token_hash=%s',hash('sha256',$token)),ARRAY_A);
+        // Link scanners must not create browser offers or consume a chance.
+        if(self::preview_request()){wp_safe_redirect(wc_get_page_permalink('shop'));exit;}
+        global $wpdb;
+        if($campaign_link){
+            $campaign=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('campaigns').' WHERE token_hash=%s',hash('sha256',$token)),ARRAY_A);
+            if(!$campaign||!$campaign['active']||!self::config()['enabled']||(int)$campaign['issued']<time()-90*DAY_IN_SECONDS)wp_die('Campanha indisponível.','Campanha encerrada',['response'=>410]);
+            try{$row=self::campaign_offer($campaign,self::campaign_visitor());}catch(DomainException $e){wp_die('Aguarde um momento e tente novamente.','Campanha indisponível',['response'=>503]);}
+        }else $row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('offers').' WHERE token_hash=%s',hash('sha256',$token)),ARRAY_A);
         if(!$row||(!self::live($row)&&!self::can_retry($row)))wp_die('As chances desta oferta terminaram. Você pode continuar comprando ou falar com a loja.','Oferta encerrada',['response'=>410]);
         // Use the existing commerce route. Do not render a second theme page/header/cart drawer.
-        if(self::preview_request()){wp_safe_redirect(wc_get_page_permalink('shop'));exit;}
         WC()->session->set_customer_session_cookie(true);
         try{
             $result=self::activate($row);
@@ -181,7 +230,8 @@ final class CTWPML_Recovery_Offers {
         WC()->session->set(self::SESSION,(int)$row['id']);WC()->session->__unset('ctwpml_offer_pending');
         WC()->cart->calculate_totals();
         CTWPML_Recovery::server_event((int)$row['case_id'],'OFFER_OPENED',['source'=>'server','offer_id'=>(int)$row['id']]);
-        $result=self::apply(false);$result['redirect']=$row['mode']==='later'&&WC()->cart->is_empty()?wc_get_page_permalink('shop'):wc_get_checkout_url();return $result;
+        // Opening a link restores products only. Login/address/shipping never consume the payment window.
+        $result=self::status();$result['redirect']=$row['mode']==='later'&&WC()->cart->is_empty()?wc_get_page_permalink('shop'):wc_get_checkout_url();return $result;
     }
     public static function assets($force=false): void {
         if(!function_exists('WC')||!WC()->session||ctwpml_is_visual_editor())return;
@@ -213,7 +263,13 @@ final class CTWPML_Recovery_Offers {
             }
         }
     }
-    public static function defer(): void {try{if(self::offer()&&!WC()->cart->get_applied_coupons())self::apply(false);}catch(Throwable $e){/* A rejected optional coupon cannot interrupt adding a product. */}}
+    public static function defer(): void {self::expire();}
+    private static function retry(): array {
+        self::expire();$row=self::offer();
+        if(!$row||!self::can_retry($row))return self::status();
+        try{self::reopen($row);}catch(DomainException $e){return ['state'=>'busy'];}
+        return self::apply(false);
+    }
     private static function apply(bool $replace): array {
         global $wpdb;$row=self::offer();if(!$row||!self::live($row))return self::status();
         $cart=WC()->cart;$coupon=new WC_Coupon((int)$row['coupon_id']);$code=$coupon->get_code();
@@ -291,6 +347,7 @@ final class CTWPML_Recovery_Offers {
             wp_send_json_success($result);
         }
         if($op==='apply')wp_send_json_success(self::apply(!empty($_POST['replace'])));
+        if($op==='retry')wp_send_json_success(self::retry());
         if($op==='status')wp_send_json_success(self::status());
         self::fail('Operação inválida.');
     }
@@ -307,6 +364,8 @@ final class CTWPML_Recovery_Offers {
             global $wpdb;$lock='ctwpml_offer_'.(int)$row['id'];if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,2)',$lock))!==1)throw new Exception('A oferta está em uso. Tente novamente.');self::$order_lock=$lock;
             $row=self::offer((int)$row['id']);if(!self::live($row))throw new Exception('A oferta encerrou. Atualize o total antes de concluir.');
             $order->update_meta_data('_ctwpml_recovery_offer',(int)$row['id']);$order->update_meta_data('_ctwpml_recovery_offer_case',(int)$row['case_id']);
+            $campaign=(int)$wpdb->get_var($wpdb->prepare('SELECT campaign_id FROM '.self::t('campaign_visits').' WHERE offer_id=%d',(int)$row['id']));
+            if($campaign)$order->update_meta_data('_ctwpml_offer_campaign',$campaign);
         }}
         $attempt=(int)$order->get_meta('_ctwpml_recovery_attempt');if(!$attempt)return;
         global $wpdb;$member=$wpdb->get_var($wpdb->prepare('SELECT journey_id FROM '.self::t('members').' WHERE attempt_id=%d',$attempt));
@@ -361,7 +420,12 @@ final class CTWPML_Recovery_Offers {
     }
     public static function cleanup(): void {
         if(!self::ready())return;global $wpdb;$cutoff=gmdate('Y-m-d H:i:s',time()-90*DAY_IN_SECONDS);
-        foreach(['offers','drafts','journeys','sales']as $name)$wpdb->query('DELETE r FROM '.self::t($name).' r LEFT JOIN '.$wpdb->prefix.'ctwpml_recovery_cases c ON c.id=r.case_id WHERE c.id IS NULL');
+        $campaigns=self::t('campaigns');$visits=self::t('campaign_visits');$offers=self::t('offers');
+        $wpdb->query($wpdb->prepare("DELETE o FROM $offers o INNER JOIN $visits v ON v.offer_id=o.id INNER JOIN $campaigns c ON c.id=v.campaign_id WHERE c.issued<%d",time()-90*DAY_IN_SECONDS));
+        $wpdb->query("DELETE v FROM $visits v LEFT JOIN $offers o ON o.id=v.offer_id WHERE o.id IS NULL");
+        $wpdb->query($wpdb->prepare("DELETE FROM $campaigns WHERE issued<%d",time()-90*DAY_IN_SECONDS));
+        $wpdb->query("DELETE o FROM $offers o LEFT JOIN ".$wpdb->prefix."ctwpml_recovery_cases c ON c.id=o.case_id LEFT JOIN $visits v ON v.offer_id=o.id WHERE c.id IS NULL AND v.offer_id IS NULL");
+        foreach(['drafts','journeys','sales']as $name)$wpdb->query('DELETE r FROM '.self::t($name).' r LEFT JOIN '.$wpdb->prefix.'ctwpml_recovery_cases c ON c.id=r.case_id WHERE c.id IS NULL');
         $wpdb->query($wpdb->prepare('DELETE FROM '.self::t('journeys').' WHERE started_at<%s',$cutoff));
         $wpdb->query('DELETE m FROM '.self::t('members').' m LEFT JOIN '.self::t('journeys').' j ON j.id=m.journey_id WHERE j.id IS NULL');
     }
