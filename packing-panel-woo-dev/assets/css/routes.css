@@ -656,3 +656,7 @@
 .painel-empacotamento .ppwoo-last-destination>div>:first-child{min-width:0}
 .painel-empacotamento .ppwoo-last-destination .copy-button,.painel-empacotamento .ppwoo-last-destination .copy-button:is(:hover,:focus,:active){flex-shrink:0;min-width:44px!important;min-height:44px!important;border:1px solid #1765bd!important;background:#fff!important;color:#0759ad!important;opacity:1!important}
 .painel-empacotamento .ppwoo-last-destination .copy-button .dashicons,.painel-empacotamento .ppwoo-last-destination .copy-button .dashicons::before{color:#0759ad!important;-webkit-text-fill-color:currentColor!important;opacity:1!important}
+
+.painel-empacotamento .ppwoo-route-settled{display:flex;flex-direction:column;justify-content:flex-start;gap:4px}
+.painel-empacotamento .ppwoo-route-settled p{margin:0!important;max-width:38ch!important;font-size:13px!important;line-height:1.4!important}
+.painel-empacotamento .ppwoo-route-feedback{max-width:100%!important;overflow-wrap:anywhere!important;white-space:normal!important}

@@ -22,3 +22,12 @@ Após operações, a aba atual permanece selecionada. Um cartão que sai da list
 Ao abrir a rota, **Último destino** fica expandido logo após o mapa. Nome e endereço completo, CEP e complemento têm cópia individual, sem abrir Paradas e pedidos ou ficha da pessoa. Usa o destino do cálculo validado; na ausência de cálculo válido pede recálculo, sem adivinhar. A opção de ocultar destinatários também oculta esta seção. As fichas individuais continuam acessíveis sob demanda.
 
 Testes locais: correção administrativa/revisão/valores/ausência de reenvio, interface do diálogo, aba preservada e cartão estável, cópia exata e contraste/responsividade. Concorrência e atualização da página pública na instalação real, MySQL e Safari/PWA precisam de aceite após atualização.
+
+
+## Ficha pendente e colagem — v3.4.32
+
+A retirada física pelo motoboy continua sendo registrada no servidor, mas a ficha permanece visualmente na preparação (aba Rotas) enquanto faltar concluir link, código e custos. Somente a confirmação completa a disponibiliza em Em rota, sem mudar a aba atual. Continua possível desfazer retirada, corrigir contato e concluir ficha nesse mesmo lugar. Leitura periódica da ficha pendente preserva valores/foco e não sobrepõe requisições.
+
+Em Corrigir ficha, colar uma mensagem extrai a primeira URL HTTP/HTTPS ou www; www recebe HTTPS. Salvar continua validando a URL no servidor. Os avisos locais de conclusão ficaram curtos, com quebra de texto limitada ao contêiner; a posição reservada do cartão continua até navegação/atualização manual.
+
+O arquivo recuperacao-15-2026-11-28 (1).json, exportado às 18:52 UTC, repete os 2.681 eventos da compra 6958, encerrados às 16:24:35 UTC. Não contém nova tentativa desse horário nem demonstra esvaziamento do carrinho. Atualizações frequentes durante compras são hipótese contextual do usuário, não causa comprovada. Autenticação e restauração do carrinho não foram alteradas sem evidência. Novos logs classificam a página cart e observam quantidade do carrinho no servidor quando muda (CART_STATE_PRESENT/EMPTY), com sinal de pedido pendente. Carrinho vazio pode ser normal após concluir uma compra; não é erro automático. Não registra URL completa, dados pessoais ou payload de pagamento, nem recria produtos removidos.

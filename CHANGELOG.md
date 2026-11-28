@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.32] - 2026-11-28
+
+- Fichas pendentes permanecem na aba de preparação até link, código e custos serem confirmados. Retirada física/início do motoboy preservados; a confirmação completa disponibiliza a rota em Em rota, sem trocar a aba selecionada.
+- Colagem em Corrigir ficha extrai somente a URL do texto, aceitando www com HTTPS. Avisos de conclusão encurtados e com quebra de texto limitada ao contêiner.
+- Recuperação distingue a página do carrinho nos eventos e registra quantidade observada no servidor quando muda, incluindo carrinho vazio e existência de pedido pendente. Sem URLs completas, produtos restaurados automaticamente ou mudança da autenticação.
+- Diagnóstico de frete solicitado/aplicado, tentativas de reparo e motivos de bloqueio passa também pelo filtro do coletor do navegador. O arquivo de atendimento 15 recebido nesta etapa repete o histórico da compra 6958; não comprova nova falha nem efeito de atualizações.
+
 ## [v3.4.31] - 2026-11-28
 
 - Último destino logo após o mapa, com nome/endereço/CEP/complemento e cópia individual; usa o destino do cálculo validado, respeita privacidade e não adivinha destino quando falta recálculo.

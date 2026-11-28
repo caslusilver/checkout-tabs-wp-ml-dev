@@ -11,12 +11,14 @@
     function detail(input={}){
         const out={stage,version:cfg.version,sequence:++sequence,elapsed:Math.round(performance.now()-started)};
         for(const k of ['stage','action','route','result','reason','field','navigation','request','source'])if(technical(input[k]))out[k]=input[k];
-        for(const k of ['status','duration','line','column','width','height'])if(Number.isFinite(input[k]))out[k]=input[k];
+        for(const k of ['status','duration','line','column','width','height','attempt'])if(Number.isFinite(input[k]))out[k]=input[k];
         for(const k of ['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn'])if(typeof input[k]==='boolean')out[k]=input[k];
+        for(const k of ['requested','applied'])if(typeof input[k]==='string'&&/^[a-zA-Z0-9_:-]{1,100}$/.test(input[k]))out[k]=input[k];
+        if(Array.isArray(input.blockingReasons))out.blockingReasons=input.blockingReasons.filter(v=>['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected'].includes(v));
         return out;
     }
     function routeKind(url){
-        try{const u=new URL(url,location.href);if(u.origin!==location.origin)return 'external';if(u.pathname==='/')return 'home';if(/order-received|obrigado/.test(u.pathname))return 'thankyou';if(/checkout|finalizar|pagamento/.test(u.pathname))return 'checkout';return 'other';}catch(_){return 'unknown';}
+        try{const u=new URL(url,location.href);if(u.origin!==location.origin)return 'external';if(u.pathname==='/')return 'home';if((cfg.cart&&u.pathname===new URL(cfg.cart,location.href).pathname)||/\/(cart|carrinho)\/?$/.test(u.pathname))return 'cart';if(/order-received|obrigado/.test(u.pathname))return 'thankyou';if(/checkout|finalizar|pagamento/.test(u.pathname))return 'checkout';return 'other';}catch(_){return 'unknown';}
     }
     function checkpoint(name,ok=true,data={}){
         if(stopped)return;

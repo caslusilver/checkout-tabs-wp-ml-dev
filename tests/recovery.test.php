@@ -220,3 +220,10 @@ checkRecovery((bool)$queueQueries,'Queue query missing');
 foreach($queueQueries as $sql)checkRecovery(str_contains($sql,'c.identified=1'),'Anonymous session shown as person');
 $_POST['anonymous']=1;$queries=[];callRecovery('admin');
 foreach(array_filter($queries,static fn($sql)=>str_contains($sql,'SELECT c.*'))as $sql)checkRecovery(!str_contains(substr($sql,strpos($sql,' WHERE c.updated_at')),' AND c.identified=1'),'Diagnostic opt-in omitted anonymous sessions');
+
+// Observed server cart state is not a client claim and unchanged samples are not repeated.
+$record=new ReflectionMethod(CTWPML_Recovery::class,'record');$woo->session->set('ctwpml_rec_cart_counts',[]);$woo->cart->empty=true;$queries=[];
+$record->invoke(null,['id'=>7,'case_id'=>9],['events'=>[],'checkout'=>['cartItems'=>999]]);
+$states=array_values(array_filter($queries,fn($q)=>str_contains($q,'CART_STATE_EMPTY')));
+checkRecovery(count($states)===1&&str_contains($states[0],'"cartItems":0')&&!str_contains($states[0],'999'),'Cart state was not observed on server');
+$queries=[];$record->invoke(null,['id'=>7,'case_id'=>9],['events'=>[]]);checkRecovery(!array_filter($queries,fn($q)=>str_contains($q,'CART_STATE_EMPTY')),'Repeated empty observation not deduplicated');$woo->cart->empty=false;
