@@ -96,7 +96,7 @@ final class CTWPML_Recovery_Offers {
             if(!$coupon->get_meta('_ctwpml_recovery_controlled')&&empty($_POST['control_confirmed']))self::fail('Confirme o uso exclusivo deste cupom para ofertas.');
             $mode=sanitize_key($_POST['mode']??'restore');if(!in_array($mode,['restore','later'],true))self::fail('Destino inválido.');
             $items=(array)($case['context']['items']??[]);
-            if($mode==='restore')foreach($items as $item)if(empty($item['restorable']))self::fail('Este carrinho contém itens antigos ou adicionais não restauráveis. Use Escolher produtos depois.');
+            if($mode==='restore')foreach($items as $item)if(!self::resolve_item($item))self::fail('Um produto não pode ser recuperado com suas opções atuais. Confira o produto ou use Escolher produtos depois.');
             if($mode==='restore'&&!$items)self::fail('Sem produtos registrados. Use Escolher produtos depois.');
             // Explicit campaign opt-in: typing the shared base code cannot bypass an offer deadline.
             $coupon->update_meta_data('_ctwpml_recovery_controlled',1);$coupon->save();
@@ -138,12 +138,37 @@ final class CTWPML_Recovery_Offers {
         if(!WC()->session)wp_die('Sessão indisponível. Recarregue a página.','Oferta indisponível',['response'=>503]);
         global $wpdb;$row=$wpdb->get_row($wpdb->prepare('SELECT * FROM '.self::t('offers').' WHERE token_hash=%s',hash('sha256',$token)),ARRAY_A);
         if(!$row||!self::live($row))wp_die('Esta oportunidade encerrou. Você pode continuar comprando ou pedir uma nova oferta à loja.','Oferta encerrada',['response'=>410]);
-        // Landing is read-only. Preview crawlers cannot add items, claim a deadline or access a profile.
-        WC()->session->set_customer_session_cookie(true);WC()->session->set('ctwpml_offer_pending',(int)$row['id']);
-        wp_enqueue_style('ctwpml-recovery-offer',CHECKOUT_TABS_WP_ML_URL.'assets/css/recovery-offer.css',[],checkout_tabs_wp_ml_get_version());
-        self::assets(true);get_header();
-        echo '<main class="ctwpml-offer-landing"><h1>Retome sua compra</h1><p>Seu carrinho será preservado. O prazo começa quando o cupom for aplicado a uma compra elegível.</p><p>O desconto vale para gerar o pedido. Um Pix emitido mantém a validade informada na cobrança.</p><button type="button" data-ro-activate>Retomar compra</button><p data-ro-notice role="status"></p></main>';
-        get_footer();exit;
+        // Use the existing commerce route. Do not render a second theme page/header/cart drawer.
+        if(self::preview_request()){wp_safe_redirect(wc_get_page_permalink('shop'));exit;}
+        WC()->session->set_customer_session_cookie(true);
+        try{
+            $result=self::activate($row);
+            // Persist both cart and offer before the native redirect (including a fresh mobile session).
+            if(method_exists(WC()->session,'save_data'))WC()->session->save_data();
+            wp_safe_redirect($result['redirect']);
+        }catch(Throwable $error){
+            CTWPML_Recovery::server_event((int)$row['case_id'],'OFFER_RESTORE_REJECTED',['source'=>'server','offer_id'=>(int)$row['id'],'reason'=>'native_cart_rejected']);
+            wc_add_notice('Não foi possível retomar esta oferta. Seu carrinho foi preservado. Confira os produtos ou fale com a loja.','error');
+            wp_safe_redirect(WC()->cart&&!WC()->cart->is_empty()?wc_get_cart_url():wc_get_page_permalink('shop'));
+        }
+        exit;
+    }
+    public static function preview_request(): bool {
+        if(($_SERVER['REQUEST_METHOD']??'GET')==='HEAD')return true;
+        $purpose=strtolower((string)($_SERVER['HTTP_SEC_PURPOSE']??$_SERVER['HTTP_PURPOSE']??''));
+        if(strpos($purpose,'prefetch')!==false||strpos($purpose,'preview')!==false)return true;
+        $agent=(string)($_SERVER['HTTP_USER_AGENT']??'');
+        return !empty(preg_match('/facebookexternalhit|Facebot|Twitterbot|Slackbot-LinkExpanding|TelegramBot|Discordbot|LinkedInBot/i',$agent))||(stripos($agent,'WhatsApp')!==false&&($_SERVER['HTTP_SEC_FETCH_MODE']??'')!=='navigate'&&stripos((string)($_SERVER['HTTP_ACCEPT']??''),'text/html')===false);
+    }
+    private static function activate(array $row): array {
+        if(!self::config()['enabled']||!self::live($row))throw new DomainException('offer_unavailable');
+        $current=self::offer();
+        if($current&&(int)$current['id']!==(int)$row['id']&&self::live($current))throw new DomainException('another_offer_active');
+        if($row['mode']==='restore'&&!self::restore($row))throw new DomainException('products_unavailable');
+        WC()->session->set(self::SESSION,(int)$row['id']);WC()->session->__unset('ctwpml_offer_pending');
+        WC()->cart->calculate_totals();
+        CTWPML_Recovery::server_event((int)$row['case_id'],'OFFER_OPENED',['source'=>'server','offer_id'=>(int)$row['id']]);
+        $result=self::apply(false);$result['redirect']=$row['mode']==='later'&&WC()->cart->is_empty()?wc_get_page_permalink('shop'):wc_get_checkout_url();return $result;
     }
     public static function assets($force=false): void {
         if(!function_exists('WC')||!WC()->session||ctwpml_is_visual_editor())return;
@@ -201,16 +226,23 @@ final class CTWPML_Recovery_Offers {
         }finally{self::$activating=false;$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
     }
     /** Identity exactly matches the core cart key; unknown additional item data fails closed. */
+    private static function resolve_item(array $item): ?array {
+        if(array_key_exists('restorable',$item)&&!$item['restorable'])return null;
+        $id=absint($item['product_id']??0);$product=$id?wc_get_product($id):false;
+        if(!$product||!$product->is_purchasable()||!$product->is_in_stock())return null;
+        // Older recovery rows already contain the exact product/variation ID. Never fuzzy-match a title.
+        if(!array_key_exists('restorable',$item)&&method_exists($product,'get_meta')&&$product->get_meta('_product_addons'))return null;
+        $variation=$product->is_type('variation')?$id:0;$parent=$variation?$product->get_parent_id():$id;
+        if(!$variation&&!$product->is_type('simple'))return null;
+        $attributes=$variation?(array)($item['variation']??$product->get_variation_attributes()):[];
+        if($variation)foreach($product->get_variation_attributes() as $key=>$value)if(!isset($attributes[$key])||$attributes[$key]===''||($value!==''&&$attributes[$key]!==$value))return null;
+        return [$parent,max(1,min(99,absint($item['quantity']??1))),$variation,$attributes];
+    }
     private static function restore(array $row): bool {
         $items=(array)json_decode($row['items'],true);$plan=[];$cart=WC()->cart;
         foreach($items as $item){
-            if(empty($item['restorable']))return false;
-            $id=absint($item['product_id']??0);$product=wc_get_product($id);if(!$product||!$product->is_purchasable()||!$product->is_in_stock())return false;
-            $variation=$product->is_type('variation')?$id:0;$parent=$variation?$product->get_parent_id():$id;
-            if(!$variation&&!$product->is_type('simple'))return false;
-            $attributes=$variation?(array)($item['variation']??[]):[];
-            if($variation){foreach($product->get_variation_attributes() as $key=>$value)if(!isset($attributes[$key])||($value!==''&&$attributes[$key]!==$value))return false;}
-            $qty=max(1,min(99,absint($item['quantity']??1)));$key=$cart->generate_cart_id($parent,$variation,$attributes,[]);
+            $resolved=self::resolve_item((array)$item);if(!$resolved)return false;
+            [$parent,$qty,$variation,$attributes]=$resolved;$key=$cart->generate_cart_id($parent,$variation,$attributes,[]);
             if($cart->find_product_in_cart($key))continue;
             $plan[]=[$parent,$qty,$variation,$attributes];
         }
@@ -242,11 +274,8 @@ final class CTWPML_Recovery_Offers {
         if($op==='activate'){
             if(!self::config()['enabled'])self::fail('As novas ofertas estão desativadas.');
             $row=self::offer((int)WC()->session->get('ctwpml_offer_pending',0));if(!$row||!self::live($row))self::fail('Oferta encerrada.',410);
-            $current=self::offer();if($current&&(int)$current['id']!==(int)$row['id']&&self::live($current)&&empty($_POST['replace_offer']))self::fail('Você já tem outra oferta. Conclua ou remova essa oferta antes de ativar uma nova.');
-            if($row['mode']==='restore'&&!self::restore($row))self::fail('Não foi possível restaurar esses produtos. Seu carrinho anterior foi preservado. Fale com a loja.');
-            WC()->session->set(self::SESSION,(int)$row['id']);WC()->session->__unset('ctwpml_offer_pending');
-            CTWPML_Recovery::server_event((int)$row['case_id'],'OFFER_OPENED',['source'=>'server','offer_id'=>(int)$row['id']]);
-            $result=self::apply(false);$result['redirect']=$row['mode']==='later'&&WC()->cart->is_empty()?wc_get_page_permalink('shop'):wc_get_checkout_url();wp_send_json_success($result);
+            try{$result=self::activate($row);}catch(DomainException $e){self::fail('Não foi possível retomar os produtos. Confira o carrinho ou fale com a loja.');}
+            wp_send_json_success($result);
         }
         if($op==='apply')wp_send_json_success(self::apply(!empty($_POST['replace'])));
         if($op==='status')wp_send_json_success(self::status());

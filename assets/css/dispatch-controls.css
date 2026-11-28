@@ -29,3 +29,10 @@
 .ctwpml-dispatch-dialog .dispatch-chips{display:flex;gap:6px;flex-wrap:wrap}.ctwpml-dispatch-dialog .dispatch-chips button{font-size:13px;padding:7px 10px}.ctwpml-dispatch-dialog .dispatch-status{padding:0 16px 12px;font-size:13px}.ctwpml-dispatch-dialog code{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:420px){.painel-empacotamento .painel-header{gap:6px!important}.painel-empacotamento .painel-header .status-info{gap:4px}.ctwpml-dispatch-dialog .dispatch-day{grid-template-columns:83px 1fr}.ctwpml-dispatch-dialog .dispatch-body{padding:12px}}
 @media(prefers-reduced-motion:reduce){.ctwpml-dispatch-banner.is-pulsing .dispatch-dot::after{animation:none}}
+/* Existing Elementor cart owns the overlay layer; public status banners never cover it. */
+@supports selector(body:has(*)) {
+ body:has(.elementor-menu-cart--shown) :is(.ctwpml-dispatch-banner,.ctwpml-order-strip,.ctwpml-offer-widget){visibility:hidden!important;pointer-events:none!important}
+ body :is(.elementor-location-header,.elementor-location-footer,.elementor-widget-woocommerce-menu-cart,#down):has(.elementor-menu-cart--shown){z-index:2147483646!important}
+ body .elementor-widget-woocommerce-menu-cart:has(.elementor-menu-cart--shown){position:relative}
+ body .elementor-menu-cart--shown.elementor-menu-cart__container{z-index:2147483647!important}
+}

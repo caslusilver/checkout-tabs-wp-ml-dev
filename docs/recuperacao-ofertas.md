@@ -1,4 +1,4 @@
-# Recuperação: ofertas, conversão e valores — 3.4.26
+# Recuperação: ofertas, conversão e valores — 3.4.27
 
 O mesmo shortcode `[checkout_ml_recuperacao]` e acesso exclusivo de administradores. Nenhum novo shortcode, Supabase ou plugin de cupons é necessário. Ofertas começam desativadas; a coleta geral continua seguindo sua configuração atual.
 
@@ -10,14 +10,14 @@ O mesmo shortcode `[checkout_ml_recuperacao]` e acesso exclusivo de administrado
 4. Edite a mensagem e use **Salvar rascunho**. O texto continua na memória ao recolher, filtrar ou trocar visualização; o salvamento protegido preserva-o também entre acessos. Conflito de revisão não apaga sua edição. Nunca saia da página com rascunho não salvo se precisar mantê-lo após fechar o navegador.
 5. Selecione um cupom já existente em Marketing → Cupons. Os 100 mais recentes são listados; use Buscar cupom para localizar códigos mais antigos. Validade/restrições são conferidas pelo WooCommerce. Nesta versão cupons com frete grátis não são aceitos em campanhas, para não prometer uma economia sem base comparável.
 6. Confirme **Restringir este cupom a ofertas válidas**. Isso muda o uso desse código: ele não poderá ser digitado fora de uma oferta válida. Use um cupom dedicado à recuperação; não selecione o código de outra campanha ativa. Nenhum cupom é clonado, portanto seus limites globais/por cliente continuam compartilhados e controlados pelo WooCommerce.
-7. Escolha Retomar produtos ou Escolher produtos depois. O primeiro exige um snapshot novo com itens simples/variações restauráveis. Snapshots antigos, adicionais e tipos não suportados geram uma recusa explicada; não são restaurados parcialmente sem suas opções. Neste caso use o segundo modo.
+7. Escolha Retomar produtos ou Escolher produtos depois. O primeiro recupera itens simples/variações pelo ID exato, inclusive snapshots antigos quando suas opções são completas. Adicionais declarados e variações ambíguas são recusados; não há busca aproximada por título. Neste caso use o segundo modo. O destino salvo da oferta existente é exibido no cartão, sem confundir Escolher depois com restauração.
 8. Crie a oferta e copie o link/mensagem, ou **Abrir no WhatsApp**. O telefone precisa ter DDI. O botão apenas abre o texto preenchido; confirme o envio no WhatsApp. Abertura é registrada como intervenção, não prova de entrega/leitura/pagamento.
 
 ## Como o cliente usa
 
-O link opaco abre uma confirmação de retomada. Prévias do WhatsApp não adicionam produtos nem iniciam prazo. Ao clicar **Retomar compra**, somente itens ausentes são adicionados; linhas equivalentes existentes preservam sua quantidade e outros produtos são mantidos. O cliente segue o email-first/login rápido atual.
+O link opaco recupera o carrinho no servidor e redireciona diretamente ao checkout que já existe, sem renderizar página intermediária, cabeçalho ou outro carrinho. Somente itens ausentes são adicionados; linhas equivalentes preservam quantidade e outros produtos são mantidos. A sessão é persistida antes do redirecionamento. O cliente segue o email-first/login rápido atual. HEAD/prefetch e robôs de prévia reconhecidos não adicionam produtos nem iniciam prazo; a detecção de robôs não é identificação infalível de todos os clientes HTTP.
 
-No modo Escolher depois, a oferta fica na sessão até um carrinho elegível existir. Se houver outro desconto, o cliente mantém o atual ou confirma sua substituição. Se a aplicação falhar, o módulo tenta restaurar os cupons anteriores e recalcula; restrições Woo de estoque, produto, gasto/email e limites não são ignoradas.
+No modo Escolher depois, um carrinho vazio leva ao catálogo normal e a oferta fica na sessão até existir um carrinho elegível; esse modo não recupera produtos por definição. Para enviar um produto pronto, gere um link em Retomar produtos. Se houver outro desconto, o cliente mantém o atual ou confirma sua substituição. Se a aplicação falhar, o módulo tenta restaurar os cupons anteriores e recalcula; restrições Woo de estoque, produto, gasto/email e limites não são ignoradas.
 
 Primeira aplicação válida inicia o prazo no servidor. O mesmo link/abas/login não renova o prazo. O card aparece só quando aplicado, com barra fina, código, total anterior riscado, total com desconto, economia e relógio. A comparação usa totais/parcelas efetivas; frete desconhecido é indicado como a calcular. Ao trocar um desconto melhor por um pior, não anuncia economia positiva.
 

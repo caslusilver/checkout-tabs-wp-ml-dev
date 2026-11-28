@@ -14,7 +14,7 @@ final class CTWPML_Recovery {
         add_action('wp_ajax_ctwpml_recovery_admin',[__CLASS__,'admin']);
         add_action('admin_menu',static function(){
             add_submenu_page('checkout-tabs-wp-ml','Recuperação','Recuperação','manage_options','ctwpml-recovery',static function(){echo CTWPML_Recovery::shortcode();});
-        });
+        },30);
         add_action('woocommerce_checkout_create_order',[__CLASS__,'attach_order'],20,2);
         add_action('woocommerce_order_status_processing',[__CLASS__,'order_processing']);
         add_action('ctwpml_recovery_cleanup',[__CLASS__,'cleanup']);

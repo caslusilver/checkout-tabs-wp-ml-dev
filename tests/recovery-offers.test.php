@@ -33,7 +33,7 @@ class Offer_Cart extends Recovery_Cart {
     function remove_cart_item($key){unset($this->contents[$key]);}
 }
 class Offer_Product {function is_purchasable(){return true;}function is_in_stock(){return true;}function is_type($type){return $type==='simple';}}
-function wc_get_product($id){return $id===42?new Offer_Product():false;}
+function wc_get_product($id){return array_key_exists($id,$GLOBALS['offer_products']??[])?$GLOBALS['offer_products'][$id]:($id===42?new Offer_Product():false);}
 class Offer_DB extends Recovery_DB {
     public array $offer=[],$insertions=[],$sale=[],$draft=[];
     function get_row($sql,$type=null){
