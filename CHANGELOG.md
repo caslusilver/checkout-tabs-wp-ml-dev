@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.37] - 2026-11-29
+
+- Corrige o contraste de checkboxes no painel Gramagem · ML: a regra de fundo branco não apaga o estado marcado; marcação própria azul/branca, foco visível e texto Ativado/Desativado deixam o estado inequívoco.
+- Disponibilidade passa a se chamar Liberar compra dos tamanhos, com explicação de que desmarcar e salvar marca os filhos gerados como fora de estoque e bloqueia o carrinho. A prévia alerta sobre seletor desativado/compra bloqueada e deixa claro que salvar é necessário.
+- Diagnóstico somente leitura mostra estado salvo, número de tamanhos prontos para compra e motivo por SKU. Frontend conserva o motivo de indisponibilidade, distinguindo falta de estoque, falta de liberação e divergência de preço, sem remover validações do carrinho ou mudar estoque automaticamente.
+- Descrições dos critérios de mínimo/SKU explicam recebido versus pago com exemplo de brinde; regras e valores anteriores são preservados.
+
 ## [v3.4.36] - 2026-11-29
 
 - Gramagem ganha preparação automática: prefixo nativo + sufixo preenchido com zeros, prévia de comprado/brinde/entregue/SKU/preço e geração administrativa de produtos simples ocultos. Reutiliza somente filhos gerados pelo próprio módulo; colisões com outros SKUs bloqueiam sem sobrescrever o catálogo antigo. Nenhum produto é criado pelo visitante.
