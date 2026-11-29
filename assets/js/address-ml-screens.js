@@ -562,6 +562,8 @@
         var name = item.name ? String(item.name) : '';
         var price = item.price ? String(item.price) : '';
         var qty = (typeof item.quantity === 'number' ? item.quantity : parseInt(item.quantity, 10)) || 0;
+        var grams = Number(item.grams_total);
+        var gramsHtml = Number.isFinite(grams) && grams > 0 ? '<span class="ctwpml-review-product-grams" title="Total de gramas entregues, incluindo brinde">Gr: ' + escapeHtml(String(grams)) + ' g</span>' : '';
         var thumb = item.thumbnail ? String(item.thumbnail) : '';
         itemsHtml +=
           '<div class="ctwpml-review-product-item">' +
@@ -570,7 +572,7 @@
           '  </div>' +
           '  <div class="ctwpml-review-product-meta">' +
           '    <div class="ctwpml-review-product-name">' + (cartUrl ? ('<a class="ctwpml-review-product-link" href="' + escapeHtml(cartUrl) + '">' + escapeHtml(name) + '</a>') : escapeHtml(name)) + '</div>' +
-          '    <div class="ctwpml-review-product-qty"><span>Qtd: ' + escapeHtml(String(qty)) + '</span>' +
+          '    <div class="ctwpml-review-product-qty"><span>Qtd: ' + escapeHtml(String(qty)) + '</span>' + gramsHtml +
           (/^[a-f0-9]{32}$/.test(String(item.key || '')) ? '<button type="button" class="ctwpml-review-remove-item" data-cart-key="' + escapeHtml(item.key) + '" aria-label="' + escapeHtml('Remover ' + name) + '"><span aria-hidden="true">×</span> Remover</button>' : '') + '</div>' +
           '  </div>' +
           '  <div class="ctwpml-review-product-price">' + escapeHtml(price) + '</div>' +

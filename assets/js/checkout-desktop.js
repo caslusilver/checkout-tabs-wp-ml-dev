@@ -78,7 +78,8 @@
                 for (const product of cart.items || []) {
                     const row = node('div', null, 'ctwpml-desktop-item');
                     if (safeImage(product.thumbnail)) { const image = node('img'); image.src = product.thumbnail; image.alt = ''; row.append(image); }
-                    const detail = node('div'); detail.append(node('strong', product.name), node('small', 'Quantidade: ' + product.quantity));
+                    const grams = Number(product.grams_total);
+                    const detail = node('div'); detail.append(node('strong', product.name), node('small', 'Quantidade: ' + product.quantity + (Number.isFinite(grams) && grams > 0 ? ' · Gr: ' + grams + ' g' : '')));
                     row.append(detail, node('strong', product.price)); ui.items.append(row);
                 }
                 if (!ui.items.children.length) text(ui.items, 'Os itens serão conferidos na etapa final.');

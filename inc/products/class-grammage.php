@@ -18,6 +18,10 @@ final class CTWPML_Grammage {
         add_action('woocommerce_checkout_create_order_line_item', [__CLASS__, 'order_item'], 10, 4);
         add_action('woocommerce_load_cart_from_session', [__CLASS__, 'snapshot'], 0);
         add_action('admin_enqueue_scripts', [__CLASS__, 'admin_assets']);
+        add_filter('woocommerce_post_class', [__CLASS__, 'catalog_classes'], 10, 2);
+        add_filter('woocommerce_product_add_to_cart_text', [__CLASS__, 'catalog_button'], 10, 2);
+        add_action('woocommerce_before_shop_loop_item', [__CLASS__, 'catalog_assets'], 5);
+        add_action('woocommerce_after_shop_loop_item_title', [__CLASS__, 'catalog_hint'], 11);
     }
 
     public static function snapshot(): void {
@@ -270,6 +274,49 @@ final class CTWPML_Grammage {
             remove_action('woocommerce_grouped_add_to_cart','woocommerce_grouped_add_to_cart',30);
             add_action('woocommerce_grouped_add_to_cart',static function() use ($p) { echo self::shortcode(['produto'=>$p->get_id(),'layout'=>'seletor']); },30);
         }
+    }
+
+    private static function catalog_family($product): bool {
+        return $product && $product->is_type('grouped') && self::config($product)['enabled'];
+    }
+
+    public static function catalog_classes(array $classes, $product): array {
+        if (self::catalog_family($product)) $classes[]='ctwpml-grams-card';
+        return $classes;
+    }
+
+    public static function catalog_button(string $text, $product): string {
+        return self::catalog_family($product)?'Escolher gramagem':$text;
+    }
+
+    public static function catalog_assets(): void {
+        global $product;
+        if (!self::catalog_family($product)) return;
+        wp_enqueue_style('ctwpml-grammage-catalog',CHECKOUT_TABS_WP_ML_URL.'assets/css/product-grammage-catalog.css',[],checkout_tabs_wp_ml_get_version());
+        // A shortcode/product loop can render after wp_head. Never print inside post_class.
+        if (!wp_style_is('ctwpml-grammage-catalog','done')) wp_print_styles('ctwpml-grammage-catalog');
+    }
+
+    public static function catalog_hint(): void {
+        global $product;
+        if (!self::catalog_family($product)) return;
+        $c=self::config($product);
+        echo '<span class="cg-catalog-hint">Escolha sua quantidade · a partir de '.esc_html(CTWPML_Grammage_Catalog::minimum($c)).' g</span>';
+    }
+
+    /** Delivered grams for this native cart line; never infer from SKU digits or shipping weight. */
+    public static function cart_grams($child, int $quantity): ?int {
+        if (!$child || $quantity<1) return null;
+        $family=(int)$child->get_meta('_ctwpml_grammage_family',true);
+        $parent=$family?wc_get_product($family):false;
+        if (!$parent || !$parent->is_type('grouped') || !in_array($child->get_id(),$parent->get_children(),true)) return null;
+        $c=self::config($parent);
+        foreach ($c['map'] as $grams=>$row) {
+            if ((int)$row['id']===$child->get_id() && (string)$row['sku']===(string)$child->get_sku()) {
+                return ((int)$grams+max(0,(int)$c['bonus']))*$quantity;
+            }
+        }
+        return null;
     }
 
     public static function shortcode($atts=[]): string {

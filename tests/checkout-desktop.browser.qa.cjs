@@ -20,7 +20,7 @@ const read=path=>readFileSync(path,'utf8');
    window.CCCheckoutTabs={WooHost:{readTotals:()=>window.fixtureTotals,readCoupons:()=>window.fixtureCoupons,getCartThumbs:async()=>{
     window.fixtureCalls++;window.fixtureMax=Math.max(window.fixtureMax,++window.fixtureActive);
     await new Promise(resolve=>setTimeout(resolve,30));window.fixtureActive--;
-    return {items:[{name:'Produto de teste',quantity:2,price:'R$ 100,00'}],subtotal:'R$ 100,00',total:'R$ 110,00'};
+    return {items:[{name:'Produto de teste',quantity:2,grams_total:24,price:'R$ 100,00'}],subtotal:'R$ 100,00',total:'R$ 110,00'};
    }}};
   });
   await page.addScriptTag({content:read('assets/js/address-ml-screens.js')});
@@ -31,6 +31,9 @@ const read=path=>readFileSync(path,'utf8');
   });
   await page.addScriptTag({content:read('assets/js/checkout-desktop.js')});
   await page.waitForSelector('.ctwpml-desktop-item');
+  assert.equal(await page.locator('.ctwpml-desktop-item small').textContent(),'Quantidade: 2 · Gr: 24 g');
+  await page.addStyleTag({content:'body.hostile small{color:white!important;-webkit-text-fill-color:white!important;opacity:.2!important}'});await page.evaluate(()=>document.body.classList.add('hostile'));
+  assert.deepEqual(await page.locator('.ctwpml-desktop-item small').evaluate(n=>{const s=getComputedStyle(n);return [s.color,s.webkitTextFillColor,s.opacity];}),['rgb(83, 104, 121)','rgb(83, 104, 121)','1']);
   assert.equal(await page.locator('.ctwpml-desktop-home').first().getAttribute('href'),'https://fixture.test/');
   assert.equal(await page.locator('.ctwpml-desktop-home img').first().evaluate(el=>getComputedStyle(el).height),'28px');
   const shape=()=>page.evaluate(()=>{const o=document.querySelector('#ctwpml-address-modal-overlay').getBoundingClientRect(),a=document.querySelector('.ctwpml-desktop-summary').getBoundingClientRect(),b=document.querySelector('.ctwpml-modal-body').getBoundingClientRect();return {x:o.x,width:o.width,asideRight:a.right,bodyX:b.x,overflow:document.documentElement.scrollWidth>innerWidth};});

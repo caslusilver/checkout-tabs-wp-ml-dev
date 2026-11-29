@@ -1,10 +1,10 @@
-# Produtos por gramagem — cadastro simplificado 3.4.38
+# Produtos por gramagem — cadastro simplificado 3.4.39
 
 Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
 ## Camada 1 — Criar a família
 
-1. Atualize o plugin de testes pelo Git Updater para 3.4.38.
+1. Atualize o plugin de testes pelo Git Updater para 3.4.39.
 2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
 3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
 4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
@@ -74,7 +74,20 @@ Para ensaiar numa página de vitrine separada, sem editar a home, use o shortcod
 
 O card nativo abre a página nativa do agrupado. Marque **Usar na página nativa** em Gramagem · ML para que essa página use a roldana no lugar do formulário agrupado padrão. O restante da página continua sob o template do tema/Elementor.
 
+Na 3.4.39, o card dos loops WooCommerce dessas famílias recebe apresentação compacta, título, preço nativo e botão Escolher gramagem. O shortcode `[products]` continua igual. A melhoria é restrita aos agrupados com Gramagem · ML ativa e aos templates que executam os hooks nativos de produto; construtores que substituem todo o loop precisam de validação específica. Outros produtos mantêm a apresentação anterior.
+
 O shortcode de página completa é independente desse card. Se quiser o layout completo também na página nativa, use o shortcode completo no template Single Product do Elementor, substituindo os widgets duplicados de título/galeria/compra. Em contexto de produto, `[checkout_ml_gramagem]` pode omitir o ID e usar o produto atual. Não é necessário substituir a home nem o tema para o primeiro teste.
+
+### Elementor — ativar somente para as famílias escolhidas
+
+Uma página de teste com ID fixo não muda os links da vitrine. Os links continuam levando ao endereço nativo do produto. Há dois caminhos:
+
+1. **Manter o template atual:** no agrupado, marque Usar na página nativa. O widget Adicionar ao carrinho precisa executar o hook nativo do agrupado. A roldana substitui somente esse formulário; título, imagens e demais widgets continuam do Elementor.
+2. **Usar o layout completo aprovado:** em Templates → Theme Builder → Single Product, prepare um template específico com widget Shortcode e `[checkout_ml_gramagem]`, sem ID fixo. Ajuste as condições de exibição para incluir somente as famílias de gramagem (produtos específicos ou categoria dedicada) e evite sobreposição com o template global. Não repita nesse template os widgets de título, foto e compra já fornecidos pelo shortcode. Selecione uma família habilitada na prévia do Elementor.
+
+O plugin não alterou templates, condições nem a instalação do site. Não aplique o shortcode completo a todos os produtos sem condições: produtos sem Gramagem · ML ativa não usam esse módulo. Referências oficiais: [Single Product](https://elementor.com/help/woocommerce-single-product-builder/) e [condições de exibição](https://elementor.com/help/conditions/).
+
+No resumo final da compra, **Qtd** continua sendo o número de unidades do SKU; **Gr** é a quantidade total entregue daquela linha, incluindo brinde. Exemplo: 10 g comprados + 2 g de brinde, Qtd 2 → Gr: 24 g. Sem brinde, Qtd 1 de 4 g → Gr: 4 g. Outros produtos não recebem um valor de gramas inventado. Em telas estreitas a linha pode quebrar para preservar leitura e o toque em Remover.
 
 ## Camada 6 — Carrinho, checkout e integração
 

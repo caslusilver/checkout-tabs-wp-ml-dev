@@ -62,6 +62,7 @@ function ctwpml_handle_get_cart_thumbs(): void {
 				'variation_id' => isset($cart_item['variation_id']) ? (int) $cart_item['variation_id'] : 0,
 				'name' => method_exists($product, 'get_name') ? (string) $product->get_name() : '',
 				'quantity' => isset($cart_item['quantity']) ? (int) $cart_item['quantity'] : 0,
+				'grams_total' => class_exists('CTWPML_Grammage') ? CTWPML_Grammage::cart_grams($product,(int)($cart_item['quantity']??0)) : null,
 				'price' => html_entity_decode(wp_strip_all_tags(wc_price($line_total)), ENT_QUOTES, 'UTF-8'),
 				'unit_price' => html_entity_decode(wp_strip_all_tags(wc_price($unit_price)), ENT_QUOTES, 'UTF-8'),
 				'thumbnail' => $url,
