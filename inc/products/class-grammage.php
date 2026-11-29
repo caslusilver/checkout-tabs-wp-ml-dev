@@ -1,0 +1,242 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/** Presentation families resolve real Woo products; cart quantity is never grams. */
+final class CTWPML_Grammage {
+    public const META = '_ctwpml_grammage';
+    private static ?array $cart_snapshot = null;
+
+    public static function init(): void {
+        add_filter('woocommerce_product_data_tabs', [__CLASS__, 'tab']);
+        add_action('woocommerce_product_data_panels', [__CLASS__, 'panel']);
+        add_action('woocommerce_admin_process_product_object', [__CLASS__, 'save']);
+        add_shortcode('checkout_ml_gramagem', [__CLASS__, 'shortcode']);
+        add_action('wp', [__CLASS__, 'product_hook']);
+        add_action('wp_ajax_ctwpml_grammage_add', [__CLASS__, 'ajax']);
+        add_action('wp_ajax_nopriv_ctwpml_grammage_add', [__CLASS__, 'ajax']);
+        add_action('woocommerce_checkout_create_order_line_item', [__CLASS__, 'order_item'], 10, 4);
+        add_action('woocommerce_load_cart_from_session', [__CLASS__, 'snapshot'], 0);
+    }
+
+    public static function snapshot(): void {
+        if (($_REQUEST['action']??'')==='ctwpml_grammage_add' && self::$cart_snapshot===null && WC()->session) {
+            self::$cart_snapshot=(array)WC()->session->get('cart',[]);
+        }
+    }
+
+    public static function tab(array $tabs): array {
+        $tabs['ctwpml_grammage'] = ['label'=>'Gramagem · ML', 'target'=>'ctwpml_grammage_data', 'class'=>['show_if_grouped'], 'priority'=>65];
+        return $tabs;
+    }
+
+    public static function config($product): array {
+        $value = $product ? $product->get_meta(self::META, true) : [];
+        return array_replace(['enabled'=>false, 'replace'=>false, 'unit'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[]], is_array($value) ? $value : []);
+    }
+
+    public static function panel(): void {
+        global $product_object;
+        $c = self::config($product_object);
+        echo '<div id="ctwpml_grammage_data" class="panel woocommerce_options_panel hidden"><div class="options_group">';
+        wp_nonce_field('ctwpml_grammage_settings', 'ctwpml_grammage_nonce');
+        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_enabled','label'=>'Ativar seleção por gramagem','value'=>$c['enabled']?'yes':'no','description'=>'Piloto por produto agrupado. Nenhum outro produto muda.']);
+        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_replace','label'=>'Usar na página nativa','value'=>$c['replace']?'yes':'no','description'=>'Substitui somente o formulário padrão do agrupado. Deixe desmarcado para testar apenas pelo shortcode.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_unit','label'=>'Preço por grama comprada','value'=>$c['unit'],'data_type'=>'price','description'=>'Mesmo critério de impostos dos preços Woo. Os filhos precisam ter esse preço × gramas; não alteramos seus preços automaticamente.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_bonus','label'=>'Brinde por embalagem (g)','value'=>$c['bonus'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'0 para nenhum. O preço usa só os gramas comprados. Configure o peso físico nos filhos.']);
+        woocommerce_wp_textarea_input(['id'=>'ctwpml_grams_rows','label'=>'Gramas = sufixo de SKU','value'=>$c['rows'],'description'=>'Um por linha. O SKU nativo deste agrupado é o prefixo. Ex.: prefixo 2104; linhas 4=006 e 10=12 resolvem 2104006 e 210412. Para SKU completo use 4=@2104006. Somente produtos simples existentes; zeros preservados. Todos os tamanhos precisam de correspondência, inclusive acima de 30 g.','style'=>'height:170px']);
+        echo '<p class="form-field">Crie os filhos como produtos simples, com seus SKUs/preços/pesos reais e visibilidade de catálogo oculta se desejar. Ao salvar, os produtos válidos são vinculados ao agrupado. Não são criados SKUs nem produtos por visitantes. Desativar preserva o catálogo e o histórico.</p>';
+        echo '<p class="form-field"><strong>Teste completo:</strong> <code>[checkout_ml_gramagem produto="'.esc_html($product_object ? $product_object->get_id() : 0).'"]</code><br>Somente seletor: <code>[checkout_ml_gramagem produto="ID" layout="seletor"]</code>. Use uma instalação de homologação para testar compras.</p></div></div>';
+    }
+
+    public static function grams($value): int {
+        if (!is_scalar($value) || !preg_match('/^[0-9]{1,9}$/D', (string)$value)) throw new DomainException('Escolha uma quantidade inteira, de 2 em 2 gramas, a partir de 4 g.', 422);
+        $g = (int)$value;
+        if ($g < 4 || $g % 2) throw new DomainException('Escolha uma quantidade de 2 em 2 gramas, a partir de 4 g.', 422);
+        return $g;
+    }
+
+    /** Explicit suffixes, never guess padding or the existing promotion's SKU grammar. */
+    public static function parse(string $rows, string $prefix, int $family): array {
+        if (strlen($rows)>16000) throw new DomainException('Mapeamento muito extenso. Divida a configuração.', 422);
+        $map=[]; $used=[];
+        foreach (preg_split('/\R/', trim($rows)) as $line) {
+            if (trim($line)==='') continue;
+            $parts=explode('=', $line, 2);
+            if (count($parts)!==2) throw new DomainException('Use uma linha por tamanho: gramas=sufixo ou gramas=@SKU completo.',422);
+            $g=self::grams(trim($parts[0])); $suffix=trim($parts[1]);
+            $sku=str_starts_with($suffix,'@')?substr($suffix,1):$prefix.$suffix;
+            if ($suffix==='' || $sku==='' || strlen($sku)>100 || preg_match('/[\x00-\x1f<>]/',$sku) || isset($map[$g])) throw new DomainException('SKU vazio, inválido ou gramagem repetida.',422);
+            $id=(int)wc_get_product_id_by_sku($sku); $child=$id?wc_get_product($id):false;
+            if (!$child || $id===$family || !$child->is_type('simple') || $child->get_status()!=='publish' || (string)$child->get_sku()!==$sku || isset($used[$id])) throw new DomainException('Cada gramagem precisa de um produto simples publicado com SKU exato e exclusivo no mapeamento: '.$g.' g.',422);
+            if (!current_user_can('edit_post',$id)) throw new DomainException('Você precisa de permissão para editar os produtos filhos desta família.',403);
+            $owner=(int)$child->get_meta('_ctwpml_grammage_family',true);
+            if ($owner && $owner!==$family) throw new DomainException('Um SKU já está associado a outra família. Não reutilize o mesmo filho entre famílias.',422);
+            $map[$g]=['id'=>$id,'sku'=>$sku]; $used[$id]=true;
+        }
+        ksort($map,SORT_NUMERIC);
+        if (!$map) throw new DomainException('Cadastre pelo menos uma gramagem e seu SKU existente.',422);
+        return $map;
+    }
+
+    private static function price_matches($child, string $unit, int $g): bool {
+        $places=wc_get_price_decimals();
+        return $unit!=='' && (float)$unit>0 && $child->get_price()!=='' &&
+            wc_format_decimal((float)$unit*$g,$places)===wc_format_decimal($child->get_price(),$places);
+    }
+
+    public static function save($product): void {
+        if (!isset($_POST['ctwpml_grammage_nonce']) || !is_string($_POST['ctwpml_grammage_nonce']) || !wp_verify_nonce(wp_unslash($_POST['ctwpml_grammage_nonce']),'ctwpml_grammage_settings') || !current_user_can('edit_post',$product->get_id())) return;
+        $old=self::config($product);
+        if (!$product->is_type('grouped')) return;
+        $enabled=isset($_POST['ctwpml_grams_enabled']);
+        if (!$enabled) { $old['enabled']=false; $product->update_meta_data(self::META,$old); return; }
+        try {
+            $unit=wc_format_decimal(is_string($_POST['ctwpml_grams_unit']??null)?wp_unslash($_POST['ctwpml_grams_unit']):'',4);
+            $raw_bonus=$_POST['ctwpml_grams_bonus']??'0';
+            if (!is_scalar($raw_bonus) || !preg_match('/^\d{1,6}$/D',(string)$raw_bonus)) throw new DomainException('Informe um brinde inteiro a partir de zero.',422);
+            $rows=is_string($_POST['ctwpml_grams_rows']??null)?sanitize_textarea_field(wp_unslash($_POST['ctwpml_grams_rows'])):'';
+            $map=self::parse($rows,(string)$product->get_sku(),$product->get_id());
+            foreach ($map as $g=>$row) if (!self::price_matches(wc_get_product($row['id']),$unit,(int)$g)) throw new DomainException('O preço nativo do SKU de '.$g.' g deve ser igual ao preço por grama × '.$g.'. Ajuste o produto filho e salve novamente.',422);
+            $new=['enabled'=>true,'replace'=>isset($_POST['ctwpml_grams_replace']),'unit'=>$unit,'bonus'=>(int)$raw_bonus,'rows'=>$rows,'map'=>$map];
+            // Ownership is only for audit metadata; native cart identity remains untouched.
+            $ids=array_column($map,'id');
+            foreach ($old['map'] as $row) if (!in_array($row['id'],$ids,true)) {
+                $p=wc_get_product($row['id']);
+                if ($p && current_user_can('edit_post',$p->get_id()) && (int)$p->get_meta('_ctwpml_grammage_family',true)===$product->get_id()) { $p->delete_meta_data('_ctwpml_grammage_family'); $p->save_meta_data(); }
+            }
+            foreach ($ids as $id) { $p=wc_get_product($id); $p->update_meta_data('_ctwpml_grammage_family',$product->get_id()); $p->save_meta_data(); }
+            $product->set_children(array_values(array_unique(array_merge($product->get_children(),$ids))));
+            $product->update_meta_data(self::META,$new);
+        } catch (DomainException $e) { WC_Admin_Meta_Boxes::add_error('Gramagem: '.$e->getMessage().' A configuração anterior foi preservada.'); }
+    }
+
+    private static function family(int $id) {
+        $p=wc_get_product($id);
+        if (!$p || !$p->is_type('grouped') || ($p->get_status()!=='publish' && !current_user_can('edit_post',$id)) || !self::config($p)['enabled']) throw new DomainException('Seleção de gramagem indisponível para este produto.',404);
+        return $p;
+    }
+
+    public static function resolve(int $family, $grams): array {
+        $parent=self::family($family); $c=self::config($parent); $g=self::grams($grams); $row=$c['map'][$g]??null;
+        $child=$row?wc_get_product((int)$row['id']):false;
+        if (!$child || !$child->is_type('simple') || $child->get_status()!=='publish' || (string)$child->get_sku()!==$row['sku'] || (int)$child->get_meta('_ctwpml_grammage_family',true)!==$family || !in_array($child->get_id(),$parent->get_children(),true)) throw new DomainException('Esta gramagem ainda não está cadastrada. Escolha outro tamanho disponível.',422);
+        if (!$child->is_purchasable() || !$child->is_in_stock() || !$child->has_enough_stock(1)) throw new DomainException('Esta gramagem está indisponível no momento.',409);
+        if (!self::price_matches($child,(string)$c['unit'],$g)) throw new DomainException('O preço mudou. A loja precisa revisar esta gramagem antes da compra.',409);
+        return [$child,$c,$g];
+    }
+
+    /** Pure Woo identity: recovery links and existing webhook SKU consumers keep working. */
+    public static function add(int $family, $grams, bool $replace=false): array {
+        [$child,$c,$g]=self::resolve($family,$grams); $cart=WC()->cart;
+        $key=$cart->generate_cart_id($child->get_id(),0,[],[]);
+        $existing=$cart->find_product_in_cart($key); $other=[];
+        foreach ($cart->get_cart() as $k=>$line) if (!$line['variation_id'] && in_array((int)$line['product_id'],array_column($c['map'],'id'),true) && $k!==$existing) $other[]=$k;
+        if ($other && !$replace) throw new DomainException('Você já tem outra gramagem deste produto no carrinho. Deseja trocar pela seleção atual?',409);
+        // Never delete a previous selection before Woo accepts the new product/extension validation.
+        if (!$existing) {
+            if (!apply_filters('woocommerce_add_to_cart_validation',true,$child->get_id(),1)) throw new DomainException('Este produto não pôde ser adicionado. Confira as opções ou fale com a loja.',409);
+            $before=$cart->get_cart();
+            $existing=$cart->add_to_cart($child->get_id(),1);
+            if (!$existing) throw new DomainException('Não foi possível adicionar. Confira a disponibilidade e tente novamente.',409);
+            $line=$cart->get_cart()[$existing]??[];
+            if ($existing!==$key || (float)($line['quantity']??0)!==1.0) {
+                if (isset($before[$existing])) $cart->set_quantity($existing,$before[$existing]['quantity'],false);
+                else $cart->remove_cart_item($existing);
+                throw new DomainException('Este produto usa opções ou quantidades adicionais incompatíveis com o seletor. Use sua página original ou fale com a loja.',409);
+            }
+        }
+        foreach ($other as $k) $cart->remove_cart_item($k);
+        $cart->calculate_totals(); $cart->set_session();
+        $qty=(float)($cart->get_cart()[$existing]['quantity']??1);
+        return ['message'=>$qty===1.0?'Seleção no carrinho.':'Este produto já está no carrinho com '.$qty.' embalagens. Confira a quantidade no carrinho.','product_id'=>$child->get_id(),'grams'=>$g,'cart_url'=>wc_get_cart_url()];
+    }
+
+    public static function ajax(): void {
+        nocache_headers();
+        if (($_SERVER['REQUEST_METHOD']??'')!=='POST' || !check_ajax_referer('ctwpml_grammage','nonce',false)) wp_send_json_error(['message'=>'Recarregue esta página para continuar.'],403);
+        $origin=$_SERVER['HTTP_ORIGIN']??($_SERVER['HTTP_REFERER']??'');
+        $same=is_string($origin);
+        foreach ([PHP_URL_SCHEME,PHP_URL_HOST,PHP_URL_PORT] as $part) if (!$same || wp_parse_url($origin,$part)!==wp_parse_url(home_url(),$part)) $same=false;
+        if (!$same) wp_send_json_error(['message'=>'Origem inválida.'],403);
+        if (!function_exists('WC')) wp_send_json_error(['message'=>'WooCommerce indisponível.'],503);
+        wc_load_cart();
+        if (!WC()->session || !WC()->cart) wp_send_json_error(['message'=>'Carrinho indisponível.'],503);
+        WC()->cart->get_cart();
+        WC()->session->set_customer_session_cookie(true);
+        global $wpdb;
+        $lock='ctwpml_grams_'.substr(hash('sha256',(string)WC()->session->get_customer_id()),0,32);
+        if ((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!==1) wp_send_json_error(['message'=>'Aguarde a inclusão anterior e tente novamente.'],409);
+        $data=[]; $status=200;
+        try {
+            // Fail closed on a stale parallel request rather than overwriting its newer cart.
+            $session=WC()->session;
+            $stored=method_exists($session,'get_session_data_from_storage')?$session->get_session_data_from_storage():$session->get_session($session->get_customer_id(),[]);
+            if (is_array($stored) && array_key_exists('cart',$stored) && maybe_unserialize($stored['cart'])!==(self::$cart_snapshot??$session->get('cart',[]))) {
+                remove_action('shutdown',[$session,'save_data'],20);
+                throw new DomainException('O carrinho mudou em outra aba. Recarregue esta página antes de adicionar.',409);
+            }
+            $bucket='ctwpml_grams_'.substr(hash('sha256',$lock.floor(time()/60)),0,32); $count=(int)get_transient($bucket);
+            if ($count>=30) throw new DomainException('Aguarde um minuto antes de tentar novamente.',429);
+            set_transient($bucket,$count+1,60);
+            $id=$_POST['product']??null;
+            if (!is_scalar($id) || !preg_match('/^[1-9]\d{0,9}$/D',(string)$id)) throw new DomainException('Produto inválido.',422);
+            $data=self::add((int)$id,$_POST['grams']??null,($_POST['replace']??'')==='1');
+            WC()->session->save_data();
+            $level=ob_get_level(); ob_start();
+            try { woocommerce_mini_cart(); $mini=ob_get_contents(); }
+            finally { while (ob_get_level()>$level) ob_end_clean(); }
+            $data['fragments']=apply_filters('woocommerce_add_to_cart_fragments',['div.widget_shopping_cart_content'=>'<div class="widget_shopping_cart_content">'.$mini.'</div>']);
+            $data['cart_hash']=WC()->cart->get_cart_hash();
+        } catch (DomainException $e) { $status=$e->getCode()?:422; $data=['message'=>$e->getMessage(),'replace_required'=>str_starts_with($e->getMessage(),'Você já tem outra gramagem')]; }
+        catch (Throwable $e) { $status=500; $data=['message'=>'Não foi possível atualizar o carrinho. Confira seu carrinho antes de tentar novamente.']; }
+        finally { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
+        if ($status!==200) wp_send_json_error($data,$status);
+        if (function_exists('ctwpml_write_isolated_debug_log')) ctwpml_write_isolated_debug_log('info','GRAMMAGE_ADDED product_id='.(int)$data['product_id'].' grams='.(int)$data['grams']);
+        wp_send_json_success($data);
+    }
+
+    public static function product_hook(): void {
+        if (!function_exists('is_product') || !is_product()) return;
+        $p=wc_get_product(get_queried_object_id()); $c=self::config($p);
+        if ($p && $p->is_type('grouped') && $c['enabled'] && $c['replace']) {
+            remove_action('woocommerce_grouped_add_to_cart','woocommerce_grouped_add_to_cart',30);
+            add_action('woocommerce_grouped_add_to_cart',static function() use ($p) { echo self::shortcode(['produto'=>$p->get_id(),'layout'=>'seletor']); },30);
+        }
+    }
+
+    public static function shortcode($atts=[]): string {
+        if (!function_exists('wc_get_product')) return '';
+        $a=shortcode_atts(['produto'=>get_queried_object_id(),'layout'=>'pagina'],$atts,'checkout_ml_gramagem');
+        try { $p=self::family(absint($a['produto'])); } catch (DomainException $e) { return '<p class="ctwpml-grams-unavailable">'.esc_html($e->getMessage()).'</p>'; }
+        $c=self::config($p); $options=[];
+        foreach ($c['map'] as $g=>$row) {
+            try { [$child]=self::resolve($p->get_id(),(string)$g); $options[$g]=['price'=>html_entity_decode(wp_strip_all_tags(wc_price(wc_get_price_to_display($child))),ENT_QUOTES,'UTF-8'),'available'=>true]; }
+            catch (DomainException $e) { $options[$g]=['available'=>false]; }
+        }
+        $version=checkout_tabs_wp_ml_get_version();
+        wp_enqueue_style('ctwpml-grammage',CHECKOUT_TABS_WP_ML_URL.'assets/css/product-grammage.css',[],$version);
+        wp_enqueue_script('ctwpml-grammage',CHECKOUT_TABS_WP_ML_URL.'assets/js/product-grammage.js',['jquery','wc-cart-fragments'],$version,true);
+        ob_start();
+        // Shortcodes can be rendered by Elementor after wp_head. Print late CSS once as well.
+        if (!wp_style_is('ctwpml-grammage','done')) wp_print_styles('ctwpml-grammage');
+        $full=$a['layout']!=='seletor';
+        $config=['product'=>$p->get_id(),'bonus'=>(int)$c['bonus'],'options'=>$options,'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_grammage')];
+        include CHECKOUT_TABS_WP_ML_DIR.'templates/product-grammage.php';
+        return ob_get_clean();
+    }
+
+    public static function order_item($item, $key, $values, $order): void {
+        $child=$values['data']??null; if (!$child) return;
+        $family=(int)$child->get_meta('_ctwpml_grammage_family',true); if (!$family) return;
+        $p=wc_get_product($family); $c=self::config($p);
+        foreach ($c['map'] as $g=>$row) if ((int)$row['id']===$child->get_id() && $row['sku']===(string)$child->get_sku()) {
+            $item->add_meta_data('Gramas comprados',(int)$g,true);
+            $item->add_meta_data('Brinde (g)',(int)$c['bonus'],true);
+            $item->add_meta_data('Gramas entregues',(int)$g+(int)$c['bonus'],true);
+            $item->add_meta_data('_ctwpml_grammage_sku',(string)$child->get_sku(),true);
+            $item->add_meta_data('_ctwpml_grammage_family',$family,true);
+            break;
+        }
+    }
+}
+CTWPML_Grammage::init();
