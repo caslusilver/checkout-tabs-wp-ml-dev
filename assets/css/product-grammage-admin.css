@@ -1,0 +1,14 @@
+#ctwpml_grammage_data#ctwpml_grammage_data [hidden]{display:none!important}
+#ctwpml_grammage_data#ctwpml_grammage_data :is(label,p,span,strong){color:#1d2327!important;-webkit-text-fill-color:#1d2327!important}
+#ctwpml_grammage_data#ctwpml_grammage_data :is(input,select,textarea,option){background:#fff!important;color:#1d2327!important;-webkit-text-fill-color:#1d2327!important}
+#ctwpml_grammage_data#ctwpml_grammage_data input::placeholder{color:#52616d!important;-webkit-text-fill-color:#52616d!important;opacity:1!important}
+#ctwpml_grammage_data#ctwpml_grammage_data .cga-preview,#ctwpml_grammage_data#ctwpml_grammage_data .cga-links{margin:20px;padding:16px;background:#f6f9fc!important;color:#1d2327!important;-webkit-text-fill-color:#1d2327!important;border:1px solid #ccd5df;border-radius:10px}
+#ctwpml_grammage_data#ctwpml_grammage_data :is(.cga-preview,.cga-links) :is(p,strong,th,td,span,label){color:#1d2327!important;-webkit-text-fill-color:#1d2327!important}
+#ctwpml_grammage_data .cga-scroll{overflow-x:auto}
+#ctwpml_grammage_data table{width:100%;border-collapse:collapse;text-align:left}
+#ctwpml_grammage_data :is(td,th){padding:10px 8px;border-bottom:1px solid #dbe3ea;vertical-align:middle}
+#ctwpml_grammage_data .cga-links .cga-grams{width:90px!important;float:none!important}
+#ctwpml_grammage_data .cga-links .cga-product,#ctwpml_grammage_data .cga-links .select2-container{width:100%!important;min-width:180px}
+#ctwpml_grammage_data#ctwpml_grammage_data .cga-links button,#ctwpml_grammage_data#ctwpml_grammage_data .cga-links button:is(:hover,:active,:focus){background:#fff!important;color:#0759bb!important;-webkit-text-fill-color:#0759bb!important;border:1px solid #0759bb!important;opacity:1!important;min-height:36px}
+#ctwpml_grammage_data#ctwpml_grammage_data .cga-links :is(input,select),#ctwpml_grammage_data#ctwpml_grammage_data .cga-links .select2-selection{background:#fff!important;color:#1d2327!important;-webkit-text-fill-color:#1d2327!important}
+@media(max-width:782px){#ctwpml_grammage_data .cga-links{overflow-x:auto}#ctwpml_grammage_data .cga-preview{margin:12px;padding:10px}#ctwpml_grammage_data :is(td,th){padding:8px 5px;font-size:12px}}

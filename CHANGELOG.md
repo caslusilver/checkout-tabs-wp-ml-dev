@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.36] - 2026-11-29
+
+- Gramagem ganha preparação automática: prefixo nativo + sufixo preenchido com zeros, prévia de comprado/brinde/entregue/SKU/preço e geração administrativa de produtos simples ocultos. Reutiliza somente filhos gerados pelo próprio módulo; colisões com outros SKUs bloqueiam sem sobrescrever o catálogo antigo. Nenhum produto é criado pelo visitante.
+- Associação manual passa a usar pesquisa visual de produto por nome, ID ou SKU, com quantidade em campo separado. Configurações legadas são preservadas e continuam usando os IDs anteriores; a tabela textual não é mais necessária na interface.
+- Brinde opcional, quantidade do SKU e critério do pedido mínimo configuráveis: 4 g sem brinde ou, considerando mínimo entregue, compre 2 g e leve 4 g. Preço usa gramas comprados, peso nativo inclui entregue/embalagem; roldana, teclado e digitação respeitam o mínimo configurado.
+- Guia de teste por camadas inclui cadastro, página completa via shortcode, vitrine nativa do WooCommerce e conferência do checkout, com validação local isolada e dados fictícios.
+
 ## [v3.4.35] - 2026-11-29
 
 - Piloto opcional por produto agrupado: aba Gramagem · ML, prefixo SKU nativo com sufixos explicitamente mapeados a produtos simples existentes, preço fixo por grama validado e brinde por embalagem. Nenhuma migração de catálogo ou reprecificação automática.

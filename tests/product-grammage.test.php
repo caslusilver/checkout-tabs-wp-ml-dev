@@ -3,8 +3,8 @@
 define('ABSPATH',__DIR__.'/'); define('CHECKOUT_TABS_WP_ML_DIR',dirname(__DIR__).'/'); define('CHECKOUT_TABS_WP_ML_URL','https://fixture.example.test/plugin/');
 $hooks=[];$products=[];$admin=true;$nonce=true;$errors=[];$transients=[];
 function add_action($tag,$cb,...$args){$GLOBALS['hooks'][$tag]=$cb;}function add_filter(...$args){}function add_shortcode($tag,$cb){$GLOBALS['hooks'][$tag]=$cb;}function remove_action(...$args){$GLOBALS['removed'][]=$args;}
-function wp_unslash($v){return $v;}function wp_verify_nonce(...$args){return $GLOBALS['nonce'];}function current_user_can(...$args){return $GLOBALS['admin'];}
-function wc_get_product($id){return $GLOBALS['products'][$id]??false;}function wc_get_product_id_by_sku($sku){foreach($GLOBALS['products'] as $p)if($p->sku===$sku)return $p->id;return 0;}
+function wp_unslash($v){return $v;}function wp_verify_nonce(...$args){return $GLOBALS['nonce'];}function current_user_can(...$args){return $GLOBALS['admin']&&!in_array($args[0],$GLOBALS['fixture_denied_caps']??[],true)&&!($args[0]==='edit_post'&&in_array($args[1]??0,$GLOBALS['fixture_denied_products']??[],true));}
+function wc_get_product($id){return $GLOBALS['products'][$id]??false;}function wc_get_product_id_by_sku($sku){foreach($GLOBALS['products'] as $p)if($p->sku===$sku&&$p->status!=='trash')return $p->id;return 0;}
 function wc_get_price_decimals(){return 2;}function wc_format_decimal($v,$n=2){return is_numeric(str_replace(',','.',(string)$v))?number_format((float)str_replace(',','.',(string)$v),$n,'.',''):'';}
 function sanitize_textarea_field($s){return strip_tags($s);}function wc_get_cart_url(){return 'https://fixture.example.test/cart/';}
 function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES);}function esc_attr($s){return esc_html($s);}function esc_url($s){return esc_html($s);}function wp_json_encode($s){return json_encode($s,JSON_UNESCAPED_UNICODE);}
@@ -28,6 +28,7 @@ class Product {
     function get_meta($k,...$args){return $this->meta[$k]??'';}function update_meta_data($k,$v){$this->meta[$k]=$v;}function delete_meta_data($k){unset($this->meta[$k]);}function save_meta_data(){}
     function get_children(){return $this->children;}function set_children($v){$this->children=$v;}function is_purchasable(){return $this->purchasable;}function is_in_stock(){return $this->stock;}function has_enough_stock($n){return $this->stock;}
     function get_name(){return $this->id===100?'Produto 1':'Filho de teste';}function get_image_id(){return 0;}function get_gallery_image_ids(){return [];}function get_image(...$args){return '<img class="cg-main-image" src="/fixture.svg" alt="Produto">';}
+    function get_tax_status(){return 'taxable';}function get_tax_class(){return '';}
     function get_short_description(){return 'Uma descrição de referência, sem alteração do catálogo.';}function get_description(){return 'Descrição completa preservada.';}function get_price_suffix(){return '';}
 }
 class Cart {

@@ -19,11 +19,11 @@
 <?php endif; ?>
     <div class="cg-purchase">
         <span class="cg-eyebrow">DO SEU JEITO</span><h2>Quanto você quer levar?</h2>
-        <p class="cg-hint">Escolha de 2 em 2 gramas, a partir de 4 g.</p>
+        <p class="cg-hint">Escolha de 2 em 2 gramas comprados, a partir de <?php echo esc_html($config['min']); ?> g.<?php if ($c['minimum_basis']==='delivered' && $c['bonus']): ?> Mínimo de <?php echo esc_html($c['minimum']); ?> g entregues com o brinde.<?php endif; ?></p>
         <div class="cg-picked" aria-live="polite"><strong data-selected>—</strong><span>gramas</span></div>
         <div class="cg-ruler-wrap"><span class="cg-pointer" aria-hidden="true"></span>
             <div class="cg-ruler" tabindex="0" role="group" aria-label="Gramagem. Deslize ou use as setas para escolher.">
-                <?php for ($g=4;$g<=30;$g+=2): ?><button type="button" data-grams="<?php echo $g; ?>" aria-pressed="false" aria-label="<?php echo $g; ?> gramas"><?php echo $g; ?><i aria-hidden="true"></i></button><?php endfor; ?>
+                <?php for ($g=$config['min'];$g<=max(30,$config['min']);$g+=2): ?><button type="button" data-grams="<?php echo $g; ?>" aria-pressed="false" aria-label="<?php echo $g; ?> gramas"><?php echo $g; ?><i aria-hidden="true"></i></button><?php endfor; ?>
             </div>
         </div>
         <div class="cg-input-row"><span>Deslize para escolher</span><button type="button" class="cg-edit" data-edit>Digitar quantidade</button></div>

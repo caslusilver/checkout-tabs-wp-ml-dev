@@ -1,40 +1,56 @@
-# Produtos por gramagem — piloto 3.4.35
+# Produtos por gramagem — cadastro simplificado 3.4.36
 
-Esta versão implementa o layout aprovado como um recurso opcional por **produto agrupado**. A família é a capa visível. Cada tamanho aponta para um produto simples real, com SKU e ID nativos. A quantidade do carrinho é uma embalagem, não gramas. O catálogo anterior não é migrado, ocultado nem reprecificado automaticamente.
+Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
-## Preparar o ambiente de teste
+## Camada 1 — Criar a família
 
-1. Instale a versão em uma cópia/homologação do WordPress com WooCommerce. Uma página separada dentro da instalação de produção ainda compartilha o carrinho, produtos, pedidos e integrações de produção. Ela não é um sandbox. No ambiente de homologação, use pagamentos de teste e desligue os envios externos reais.
-2. Crie ou confira os produtos simples que serão comprados. Cada um deve estar publicado, ter o SKU exato, preço, disponibilidade e peso físico corretos. Visibilidade **Oculto** no catálogo mantém o produto comprável. Não reutilize o mesmo SKU em uma nova variação: ele já pertence ao produto existente.
-3. Crie um novo **Produto agrupado**, chamado Produto 1 (ou seu nome final). Preencha foto, galeria, descrição curta e descrição completa normalmente. Em Inventário, o SKU desse agrupado é o prefixo, por exemplo `2104`. Esse SKU também precisa ser único.
-4. Em Dados do produto, abra **Gramagem · ML**. Ative a seleção. Deixe **Usar na página nativa** desmarcado para começar pelo shortcode.
-5. Defina o preço por grama comprada (mesmo critério de impostos dos preços nativos) e o brinde por embalagem. O padrão é zero de brinde. O brinde é somado à quantidade entregue, não ao preço. Configure o peso físico entregue/embalagem nos produtos filhos para que o frete nativo continue correto.
-6. Preencha o mapa. Os exemplos abaixo são de identificação, não de preços atuais da loja:
+1. Atualize o plugin de testes pelo Git Updater para 3.4.36.
+2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
+3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
+4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
+5. Em **Como preparar os tamanhos**, escolha **Gerar SKUs e produtos automaticamente**. A antiga caixa `4=006` deixa de ser necessária.
 
-```text
-4=006
-10=12
-```
+## Camada 2 — Preencher as regras
 
-Com prefixo `2104`, isso resolve os produtos existentes `2104006` e `210412`. O sufixo é literal: zeros e comprimentos não são padronizados. Se preferir ignorar o prefixo numa linha, escreva o SKU completo com `@`:
+| Campo | Primeiro teste sem campanha | Campanha opcional |
+| --- | --- | --- |
+| Preço por grama comprada | 10 (exemplo fictício) | 10 (exemplo fictício) |
+| Brinde por embalagem | 0 | 2 |
+| Pedido mínimo | 4 | 4 |
+| O mínimo considera | Total entregue | Total entregue |
+| Dígitos do sufixo | 4 | 4 |
+| Quantidade no SKU | Gramas entregues | Gramas entregues |
+| Outras gramagens compradas | Deixe vazio para começar | Opcional: 34, 40, 50 |
+| Peso da embalagem | 0, ou seu peso real em gramas inteiros | Mesmo critério |
+| Tamanhos disponíveis | Marcado | Marcado |
 
-```text
-4=@2104006
-10=@210412
-```
+Sem brinde, 4 g comprados = 4 g entregues. Com prefixo fictício `DEMO-`, o SKU será `DEMO-0004`, e o preço do exemplo será 40.
 
-7. O preço nativo de cada filho deve ser igual a gramas comprados × preço por grama. Exemplo fictício de R$ 12/g: 4 g = R$ 48; 10 g = R$ 120. A gravação recusa divergência e preserva a configuração anterior. Ela não muda os preços dos produtos silenciosamente. Promoções antigas com preço diferente exigem revisão consciente antes de habilitar esse piloto.
-8. Salve o agrupado. Os filhos válidos são vinculados automaticamente. Cada filho só pode pertencer a uma família deste seletor, para manter a auditoria inequívoca. Para criar Produto 2, repita com seu prefixo, mapa, preço e brinde próprios.
+Com brinde de 2 g e mínimo de 4 g **entregues**, o primeiro tamanho passa a 2 g comprados + 2 g de brinde = 4 g entregues; preço do exemplo 20 e SKU `DEMO-0004`. O título do filho fica no formato Compre 2 g e leve 4 g.
 
-## Shortcode da página completa
+Se preferir começar em 4 g **comprados** mesmo com brinde, selecione Somente gramas comprados em O mínimo considera. A primeira seleção será 4 + 2 = 6 g entregues, SKU `DEMO-0006` e preço do exemplo 40. O campo Quantidade no SKU também pode usar somente o comprado, mas o padrão novo considera o entregue.
 
-Crie uma página em branco no ambiente de teste e coloque, trocando 123 pelo ID do agrupado:
+Quatro dígitos significa completar com zeros à esquerda: 0004, 0006, 0010. Não são três zeros fixos. Quantidades maiores que a máscara não são truncadas. Se um SKU já pertencer a outro cadastro, o salvamento bloqueia antes da geração: não adota nem sobrescreve o produto antigo. Escolha outro prefixo ou outra largura do sufixo e confira a prévia.
+
+## Camada 3 — Conferir a prévia e salvar
+
+A prévia separa **Comprado / Brinde / Entregue / SKU novo / Preço**. Ela faz somente cálculos no navegador; nenhum produto é criado ao digitar ou deslizar.
+
+Ao clicar em Atualizar/Publicar no produto, o servidor valida permissões e todas as colisões. Então prepara produtos simples reais, publicados e ocultos do catálogo, vinculados a essa família. Cada um tem seu SKU, preço nativo, imagem da família, disponibilidade e peso de frete (entregue + embalagem, convertido para a unidade Woo).
+
+Salvar novamente reutiliza os mesmos IDs/SKUs pertencentes ao módulo. Alterar preço, foto, brinde ou disponibilidade sincroniza apenas os filhos gerados pelo próprio módulo. Não muda SKUs, preços ou títulos dos outros produtos antigos. Não reescreve pedidos anteriores. A lista de filhos vinculados ao agrupado passa a ser a da configuração atual; os registros anteriores não são apagados. Em falha de escrita durante a preparação, novas criações são enviadas à lixeira e atualizações desta preparação são revertidas.
+
+As sugestões da roldana até 30 g são preparadas automaticamente. Outras quantidades são informadas por números em Outras gramagens compradas antes de salvar. Não há teto comercial fixo para a quantidade, mas cada tamanho precisa estar preparado: visitantes nunca criam produtos. Há limite técnico de 100 entradas adicionais por configuração para evitar preparações administrativas excessivas.
+
+## Camada 4 — Página completa para testar
+
+Crie uma página em branco/canvas no seu ambiente de testes. Troque 123 pelo **ID do agrupado**, que aparece no endereço de edição ou no shortcode mostrado na própria aba:
 
 ```text
 [checkout_ml_gramagem produto="123"]
 ```
 
-O shortcode entrega cabeçalho com logo/nome e link para home, título do produto, imagem com selo de gramas entregues, galeria, descrição curta, roldana, digitação, preço, brinde, botão com o SVG fornecido e descrição completa recolhível. A página/tema pode continuar fornecendo cabeçalhos externos: escolha um template em branco/canvas no Elementor quando quiser só esse conteúdo.
+O número é o ID do WordPress; não é o SKU/prefixo. Este shortcode entrega cabeçalho com logo/nome e link para home, título, foto com selo da quantidade entregue, galeria, descrição curta, roldana por toque/mouse/teclado, digitação, preço, brinde, botão com o SVG fornecido, retorno do carrinho e descrição completa.
 
 Para somente o bloco de compra:
 
@@ -42,31 +58,47 @@ Para somente o bloco de compra:
 [checkout_ml_gramagem produto="123" layout="seletor"]
 ```
 
-Para usar o seletor na página nativa do agrupado, marque **Usar na página nativa**. A substituição usa o hook nativo do formulário agrupado; títulos e galerias do tema continuam. Um template Elementor que não passa pelo hook nativo deve usar o shortcode no lugar do widget de compra. Não mantenha dois formulários concorrentes no mesmo produto.
+Não mantenha dois formulários de compra concorrentes no mesmo lugar. O template em branco/canvas evita repetir o cabeçalho do tema quando quiser testar só o layout completo.
 
-## Regras da primeira versão
+## Camada 5 — Vitrine/home e página nativa
 
-- Começa sem quantidade escolhida. Adicionar orienta a escolher primeiro.
-- Roldana por toque, rolagem, arraste com mouse e setas do teclado. Encaixe de 2 em 2 entre 4 e 30 g. Blur leve nos vizinhos durante a movimentação; respeita redução de movimento.
-- Digitar aceita outros números pares a partir de 4. **Acima de 30 funciona quando há linha correspondente no mapa**, sem teto comercial fixo. Valores sem produto real são sinalizados como indisponíveis e não são adicionados. Nenhum visitante cria SKU/produto no banco.
-- A referência de 10 g + 2 g mostra 12 g no selo; o total usa 10 g comprados e o preço nativo validado pelo servidor. Não aceita preço, SKU ou ID de filho fornecido pelo navegador.
-- Preço/estoque/SKU/associação são conferidos novamente ao adicionar, inclusive quando o HTML veio do cache. Mudança incompatível bloqueia a nova inclusão e pede revisão da loja.
-- Adicionar a mesma seleção novamente não multiplica unidades. Outra gramagem da família pede **Trocar gramagem** ou **Manter atual**. Só remove a seleção anterior depois que Woo aceita o novo filho. Os demais produtos são preservados.
-- A inclusão usa a sessão Woo, validações nativas, fragments e evento `added_to_cart`, permitindo que o minicarrinho existente reaja. Não cria um novo carrinho paralelo. O link Ver meu carrinho serve como alternativa, inclusive em falha de rede.
-- Recuperação continua guardando/restaurando IDs nativos, sem adicionar identidade extra à linha do carrinho. Cupons, total do pedido e pagamento não recebem um SKU visual falso. Plugins externos com personalizações/add-ons ainda precisam ser validados no ambiente real.
-- Checkout registra no item gramas comprados, brinde e entregues por embalagem, família e snapshot do SKU. Não reescreve pedidos anteriores. Integrações existentes continuam recebendo o SKU nativo do produto real.
-- AJAX exige POST, nonce, origem da própria loja e sessão; limita chamadas, bloqueia simultaneidade do próprio módulo e recusa uma sessão que já ficou desatualizada em outra aba. Campos de configuração exigem nonce e permissão de editar o produto.
-- Debug existente recebe `GRAMMAGE_ADDED` com ID técnico e gramas; não registra contato, CPF, token ou dados de pagamento.
-- CSS fica escopado ao componente e define contraste explicitamente para prevalecer sobre estilos globais do tema/Elementor. Versão do plugin invalida o cache dos assets.
+A família é um produto WooCommerce normal. Você pode selecioná-la no widget Produtos do Elementor ou no catálogo da home. Os filhos gerados ficam ocultos da vitrine. Imagem e título vêm do agrupado; preços vêm dos filhos nativos.
 
-## Testar antes de promover
+Para ensaiar numa página de vitrine separada, sem editar a home, use o shortcode nativo do WooCommerce:
 
-Teste 4 g, 10 g, personalizado mapeado, não mapeado, ímpar, indisponível e preço alterado. Deslize a régua no celular e confira o encaixe e blur discreto. Adicione duas vezes e depois troque a gramagem mantendo outro produto no carrinho. Confira o SKU/ID real, quantity 1, total, peso/frete, cupom, recuperação, emissão/retorno Pix e PackPanel no pedido de teste.
+```text
+[products ids="123" columns="1"]
+```
 
-Os testes locais do módulo e do HTML PHP executam com adaptadores isolados; não equivalem a um WordPress/MySQL/Elementor instalado. Conferência visual em Edge móvel/desktop e cores globais conflitantes foi feita. Safari/iPhone, PWA instalado e integrações externas precisam de validação em homologação.
+O card nativo abre a página nativa do agrupado. Marque **Usar na página nativa** em Gramagem · ML para que essa página use a roldana no lugar do formulário agrupado padrão. O restante da página continua sob o template do tema/Elementor.
 
-Rollback: desmarque Ativar seleção por gramagem e remova o shortcode/página de teste. A página agrupada volta ao formulário nativo; os produtos e pedidos anteriores permanecem. Para desfazer a microcorreção de cópia de rota, reverta o commit da versão conforme o fluxo Git.
+O shortcode de página completa é independente desse card. Se quiser o layout completo também na página nativa, use o shortcode completo no template Single Product do Elementor, substituindo os widgets duplicados de título/galeria/compra. Em contexto de produto, `[checkout_ml_gramagem]` pode omitir o ID e usar o produto atual. Não é necessário substituir a home nem o tema para o primeiro teste.
 
-## PackPanel: cópia do último destino
+## Camada 6 — Carrinho, checkout e integração
 
-O botão do topo copia somente rua, número, bairro, cidade e estado, em campo estruturado. CEP e complemento continuam visíveis para consulta e nos dados completos de entrega, mas não entram nesse atalho de cópia. Nome e WhatsApp continuam com cópias próprias.
+1. Na página de teste, escolha uma quantidade e confira comprado, brinde, entregue e preço.
+2. Clique em Adicionar ao carrinho. Entra um produto simples real com **quantity 1**; gramas não viram quantidade de unidades. O minicarrinho existente recebe fragments e evento Woo padrão.
+3. Adicionar a mesma seleção novamente não aumenta unidades. Outra gramagem pede Trocar gramagem ou Manter atual. Outros produtos do carrinho são preservados.
+4. Avance pelo checkout já existente: dados/login, endereço, entrega, cupom, pagamento e conferência. Essa melhoria não troca os fluxos de autenticação, frete, cupom ou pagamento.
+5. Num pedido fictício, confira ID/SKU real do filho, preço/total, quantidade 1, peso/frete e metadados do item: gramas comprados, brinde, entregues e snapshot do SKU.
+6. Se simular pagamento, use seu provedor/fluxo de testes. O agente não realizou pedidos, pagamentos, atualizações ou alterações na instalação do site.
+
+Não considere o sufixo como preço: o preço sempre usa gramas comprados × preço por grama; o campo Quantidade no SKU escolhe o que será codificado. O peso físico sempre considera entregue + embalagem. Cupons/frete/totais continuam nativos.
+
+## Alternativa — Associar produtos existentes visualmente
+
+Escolha **Como preparar os tamanhos → Escolher produtos já cadastrados**. Para cada linha, informe a quantidade comprada e pesquise o produto por nome, ID ou SKU. Use Adicionar gramagem/Remover linha para ajustar a lista. O módulo lê o SKU do produto selecionado; não exige escrever ou completar zeros.
+
+Linhas sem produto selecionado são ignoradas. O produto precisa ser simples e publicado, ter SKU único e preço compatível com o preço por grama configurado. A disponibilidade é a do próprio produto. Esse modo não gera nem reprecifica os produtos escolhidos. Configurações da versão anterior são carregadas nesta tabela visual e continuam usando os mesmos IDs.
+
+## Validação e limites
+
+PHP/JS/diff e testes isolados do módulo verificam geração, máscaras, mínimos/brinde, ambos os critérios de SKU, conflitos antes de escrever, permissões/nonce, bloqueio de preparação concorrente, repetição sem duplicar, rollback parcial, associação visual e identidade nativa do carrinho. Edge renderiza o painel/template PHP real com adaptadores Woo, testa controles e contraste no desktop/celular, mais regressão da roldana/carrinho. A pesquisa visual foi exercitada com jQuery, SelectWoo e wc-enhanced-select oficiais da referência Woo 11.3.1, com resposta fictícia local, incluindo seleção do ID.
+
+Esses testes não substituem uma instalação WordPress/MySQL/Elementor com endpoint de busca real, Safari/iOS ou PWA instalado. Não foram executados checkout, gateway ou n8n reais. Esses aceites são a próxima etapa do teste do operador.
+
+Rollback: desative o seletor e remova o shortcode de teste. Os produtos gerados continuam ocultos, e pedidos históricos permanecem. Desativar não apaga filhos; para organização posterior, gerencie o catálogo pelo WooCommerce. O histórico do piloto manual está preservado no Git e no blueprint.
+
+## PackPanel — atalho do último destino
+
+Permanece a correção anterior: o botão do topo copia rua, número, bairro, cidade e estado, sem CEP/complemento; os detalhes completos continuam visíveis. Nenhum código de rotas foi alterado nesta versão.
