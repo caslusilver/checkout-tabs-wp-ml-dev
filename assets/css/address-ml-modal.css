@@ -2134,6 +2134,8 @@ body.ctwpml-ml-only .blockUI.blockOverlay {
 
 #ctwpml-root .ctwpml-review-product-qty{display:flex!important;align-items:center!important;gap:6px!important;white-space:nowrap!important}
 #ctwpml-root .ctwpml-review-product-qty>span{color:#536879!important;-webkit-text-fill-color:#536879!important}
+#ctwpml-root .ctwpml-review-product-qty:has(.ctwpml-review-product-grams){flex-wrap:wrap!important;white-space:normal!important;column-gap:6px!important;row-gap:0!important}
+#ctwpml-root .ctwpml-review-product-qty:has(.ctwpml-review-product-grams)>span{white-space:nowrap!important}
 #ctwpml-root .ctwpml-review-remove-item,
 #ctwpml-root .ctwpml-review-remove-item:is(:hover,:focus,:active){
   display:inline-flex!important;align-items:center!important;gap:3px!important;margin:0!important;padding:4px 6px!important;

@@ -154,3 +154,11 @@ Pedido do operador em 29/11/2026: manter o design aprovado, remover o cabeçalho
 Implementação: Voltar à loja/título/fotos preservados; mínimo configurado selecionado ao iniciar, sem incluir produto automaticamente e sem ignorar estoque/preço/SKU. Testes cobrem mínimo 4, campanha cujo mínimo comprado é 2 e mínimo sem estoque.
 
 Análise do recorte após 19h BRT encontrou falha 503 no cálculo nativo de totais e flag de atualização presa, com passkey bem-sucedida. A correção e o procedimento de reteste estão em [Recuperação do cálculo de totais](checkout-recuperacao-totais.md). O SKU não foi remapeado e nenhum produto/pedido remoto foi alterado. Esta seção registra a evolução; as decisões e versões anteriores permanecem acima.
+
+## Reteste fluido e apresentação — 3.4.39
+
+Operador validou subjetivamente a fluidez da 3.4.38 e forneceu o novo export. Recorte às 19:43–19:44 confirma passkey, avanço do frete, cálculo cancelado seguido de recuperação e uma finalização nativa bem-sucedida, sem os timeouts anteriores. Há um único ORDER_CREATED observado; isso não substitui auditoria bancária ou comprova ausência de todos os erros possíveis. Detalhes estão no diagnóstico de totais vinculado acima.
+
+Solicitou pequenas melhorias preservando a operação: card da vitrine mais alinhado ao layout aprovado e total de gramas na linha de quantidade/remover. Implementação reutiliza hooks, classes, preço e permalink do loop nativo Woo, com CSS isolado somente nos agrupados habilitados. Botão Escolher gramagem, imagem compacta, título e preço legíveis. Outros produtos não mudam. Resumo recebe grams_total do servidor, calculado pela correspondência exata família/filho/SKU, somando brinde e multiplicando unidades; também aparece na coluna desktop. Não deduz a quantidade pelo sufixo antigo nem pelo peso de frete.
+
+A discussão de Elementor é direcionamento futuro, não autorização para editar o site: página de teste separada não muda destinos. O layout completo pode entrar num Single Product dedicado com shortcode sem ID fixo e condições só para famílias habilitadas; alternativa preserva o template atual e substitui apenas o formulário nativo com Usar na página nativa. Guia atualizado com ambas as opções e referências oficiais.

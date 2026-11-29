@@ -27,3 +27,13 @@ Testes locais de falha 503, cancelamento antigo, limite, aba oculta, saída, res
 Após atualizar para 3.4.38: abrir nova sessão de teste, adicionar a gramagem mínima, autenticar, selecionar frete e avançar uma vez; escolher Pix, aceitar termos e confirmar uma vez. Exportar nova execução da Recuperação caso haja bloqueio. Em uma falha transitória simulada, esperar `FAILED → RETRY → RECOVERED`; em indisponibilidade persistente, esperar limite e recuperação manual visível. Repetição de 503 exige investigar a infraestrutura com horário e endpoint, além desta proteção da interface.
 
 Rollback: reverter o commit da correção; não há migração nem alteração remota de cadastro/pedido.
+
+## Reteste fornecido pelo operador — 3.4.38
+
+Arquivo novo: `recuperacao-14-2026-11-29 (1).json`, recorte das 19:43:21 às 19:44:43 BRT em 29/11/2026. O usuário relata experiência fluida e rápida, sem necessidade dos cliques adicionais anteriores.
+
+Login por passkey bem-sucedido às 19:43:34. Frete liberou o avanço às 19:43:54. Houve `REQUEST_CANCELLED` do cálculo às 19:43:57 (status 0), acompanhado de `CHK_WOO_REVIEW_FAILED`; às 19:44:00 apareceu `CHK_WOO_REVIEW_RECOVERED`. Não houve `CHK_WOO_REVIEW_RETRY` nesse recorte: isso é compatível com um cálculo substituto nativo concluindo antes da tentativa agendada; não é prova de que o retry chegou a ser executado. A interface se recuperou e seguiu.
+
+Há um `CHK_FINAL_SUBMIT_WAIT_READY`, um `CHK_PLACE_ORDER_NATIVE` e um `ORDER_CREATED`. Finalização nativa respondeu HTTP 200/result success às 19:44:42, com página final às 19:44:43. Nenhum `CHK_REVIEW_GATE_TIMEOUT`, `CHK_FINAL_SUBMIT_WAIT_TIMEOUT`, `CHK_FINAL_SUBMIT_WAIT_FAILED` ou esgotamento do retry no recorte. Portanto, o teste confirma o fluxo concluído e a recuperação observada, sem demonstrar que todas as causas possíveis de erro foram eliminadas. Eventos de servidor/browser são agrupados e podem ter ordem de gravação diferente; contagens não são prova de auditoria de pagamentos.
+
+Aceite funcional do operador registrado. A 3.4.39 mantém essa lógica de sincronização e ajusta somente a apresentação de vitrine/gramas no resumo.

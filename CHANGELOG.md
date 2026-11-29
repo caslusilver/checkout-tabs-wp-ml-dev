@@ -2,6 +2,12 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.39] - 2026-11-29
+
+- Card nativo das famílias com Gramagem · ML ativa recebe imagem contida, título legível, preço com contraste, orientação da quantidade e botão azul Escolher gramagem. Reutiliza os loops/links nativos do WooCommerce, sem afetar produtos comuns ou trocar o destino do template de produto.
+- Resumo final passa a mostrar Gr: com o total entregue da linha (gramagem + brinde, multiplicados pelas unidades), ao lado de Qtd/Remover quando houver espaço e com quebra em telas estreitas. A coluna desktop também mostra esse total. Dados vêm da família/filho e SKU exatos; não são deduzidos de dígitos do SKU nem do peso de frete.
+- Registra a validação do teste 3.4.38 às 19:43–19:44: cálculo cancelado seguido de recuperação, um envio nativo e um pedido, sem os timeouts anteriores. Guia explica vitrine e integração condicional no template Elementor, preservando o shortcode de teste separado.
+
 ## [v3.4.38] - 2026-11-29
 
 - Recupera falhas transitórias no cálculo nativo de totais (`update_order_review`) com até duas tentativas espaçadas, sem repetir o envio do pedido. Requisições canceladas antigas não liberam nem duplicam a atualização atual; páginas ocultas adiam a tentativa e a navegação interrompe o retry.
