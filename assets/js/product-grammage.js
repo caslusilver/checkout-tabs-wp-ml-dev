@@ -6,6 +6,7 @@
         root.dataset.ready = '1';
         let config;
         try { config = JSON.parse(root.dataset.config); } catch (_) { return; }
+        const minimum = Number(config.min) || 4, maximum = Math.max(30, minimum);
         const q = s => root.querySelector(s), ruler = q('.cg-ruler'), buttons = [...root.querySelectorAll('[data-grams]')];
         const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), feedback = q('[data-feedback]');
         let selected = 0, busy = false, moved = false, timer = 0, userScroll = false, down = null, programmatic = false;
@@ -73,8 +74,8 @@
         ruler.addEventListener('keydown', e => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
             e.preventDefault();
-            const current = selected || 4;
-            const value = e.key === 'Home' ? 4 : e.key === 'End' ? 30 : Math.min(30, Math.max(4, current + (e.key === 'ArrowRight' ? 2 : -2)));
+            const current = selected || minimum;
+            const value = e.key === 'Home' ? minimum : e.key === 'End' ? maximum : Math.min(maximum, Math.max(minimum, current + (e.key === 'ArrowRight' ? 2 : -2)));
             choose(value);
         });
         q('[data-edit]').addEventListener('click', () => {
@@ -85,8 +86,8 @@
         custom.addEventListener('submit', e => {
             e.preventDefault(); if (busy) return;
             const raw = input.value.trim(), grams = Number(raw);
-            if (!/^\d{1,9}$/.test(raw) || grams < 4 || grams % 2 !== 0) {
-                message('Escolha de 2 em 2 gramas, a partir de 4 g.', true); input.focus(); return;
+            if (!/^\d{1,9}$/.test(raw) || grams < minimum || grams % 2 !== 0) {
+                message(`Escolha de 2 em 2 gramas, a partir de ${minimum} g.`, true); input.focus(); return;
             }
             choose(grams); custom.hidden = true;
         });
@@ -124,7 +125,7 @@
         q('[data-keep]').addEventListener('click', () => { q('.cg-conflict').hidden = true; message('A seleção atual do carrinho foi mantida.'); });
         // Initial centering must never silently select an amount.
         center(buttons[0], false);
-        if (window.ResizeObserver) new ResizeObserver(() => { if (!down) { const b = buttons.find(b => Number(b.dataset.grams) === (selected || 4)); if (b) center(b, false); } }).observe(ruler);
+        if (window.ResizeObserver) new ResizeObserver(() => { if (!down) { const b = buttons.find(b => Number(b.dataset.grams) === (selected || minimum)); if (b) center(b, false); } }).observe(ruler);
     }
     const scan = () => document.querySelectorAll('.ctwpml-grams').forEach(init);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
