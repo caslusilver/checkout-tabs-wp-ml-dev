@@ -65,6 +65,7 @@ final class PPWOO_Routes {
         return [
             'id' => $id, 'number' => $order->get_order_number(),
             'name' => $name, 'address' => $destination, 'address_copy' => $street_address,
+            'address_route_copy' => implode(', ', array_filter([$address['street'], $address['number'], $address['neighborhood'], $address['city'], $address['state']], 'strlen')),
             'address_display' => $address['street'] . ($address['number'] !== '' ? ' nº ' . $address['number'] : '') .
                 ($address['neighborhood'] !== '' ? ', ' . $address['neighborhood'] : '') . ($address['city'] !== '' ? ', ' . $address['city'] : ''),
             'postcode' => $address['postcode'], 'complement' => $complement,

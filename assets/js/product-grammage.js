@@ -1,0 +1,132 @@
+/* Real native cart products; visual gestures never write a cart or create SKUs. */
+(() => {
+    'use strict';
+    function init(root) {
+        if (root.dataset.ready) return;
+        root.dataset.ready = '1';
+        let config;
+        try { config = JSON.parse(root.dataset.config); } catch (_) { return; }
+        const q = s => root.querySelector(s), ruler = q('.cg-ruler'), buttons = [...root.querySelectorAll('[data-grams]')];
+        const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), feedback = q('[data-feedback]');
+        let selected = 0, busy = false, moved = false, timer = 0, userScroll = false, down = null, programmatic = false;
+        const available = grams => config.options[String(grams)]?.available;
+        function message(text, error = false) {
+            feedback.textContent = text;
+            feedback.classList.toggle('cg-error', error);
+        }
+        function paint(grams) {
+            selected = grams;
+            const row = config.options[String(grams)];
+            q('[data-selected]').textContent = grams;
+            buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.grams) === grams)));
+            q('[data-price]').textContent = row?.available ? row.price : 'Indisponível neste tamanho';
+            q('[data-bonus]').textContent = config.bonus ? `${grams} g + ${config.bonus} g de brinde. Você recebe ${grams + config.bonus} g.` : `Você recebe ${grams} g nesta embalagem.`;
+            const badge = q('[data-weight]');
+            if (badge) { badge.hidden = false; badge.textContent = `${grams + config.bonus} g`; }
+            q('.cg-conflict').hidden = true;
+            root.classList.remove('cg-invalid');
+            message(row?.available ? '' : 'Esta quantidade não está disponível. Escolha outro tamanho cadastrado.', !row?.available);
+            add.setAttribute('aria-disabled', String(!row?.available));
+        }
+        function center(button, smooth = true) {
+            programmatic = true;
+            ruler.scrollTo({left: button.offsetLeft - ruler.clientWidth / 2 + button.offsetWidth / 2, behavior: smooth ? 'smooth' : 'instant'});
+            clearTimeout(timer);
+            timer = setTimeout(() => { programmatic = false; root.classList.remove('cg-moving'); }, 400);
+        }
+        function choose(grams, smooth = true) {
+            if (busy) return;
+            paint(grams);
+            const button = buttons.find(b => Number(b.dataset.grams) === grams);
+            if (button) center(button, smooth);
+        }
+        buttons.forEach(button => button.addEventListener('click', e => {
+            if (moved) { e.preventDefault(); return; }
+            choose(Number(button.dataset.grams));
+        }));
+        ruler.addEventListener('pointerdown', e => {
+            if (busy) return;
+            userScroll = true; programmatic = false; moved = false;
+            if (e.pointerType === 'mouse') down = {x: e.clientX, left: ruler.scrollLeft, id: e.pointerId};
+        });
+        ruler.addEventListener('pointermove', e => {
+            if (!down || busy) return;
+            const delta = e.clientX - down.x;
+            if (Math.abs(delta) > 5) { moved = true; ruler.setPointerCapture(e.pointerId); ruler.scrollLeft = down.left - delta; }
+        });
+        function release() { down = null; setTimeout(() => { moved = false; }, 50); }
+        ruler.addEventListener('pointerup', release);
+        ruler.addEventListener('pointercancel', release);
+        ruler.addEventListener('lostpointercapture', release);
+        ruler.addEventListener('wheel', () => { if (!busy) { userScroll = true; programmatic = false; } }, {passive: true});
+        function nearest() {
+            const mid = ruler.scrollLeft + ruler.clientWidth / 2;
+            return buttons.reduce((a, b) => Math.abs(b.offsetLeft + b.offsetWidth / 2 - mid) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - mid) ? b : a);
+        }
+        ruler.addEventListener('scroll', () => {
+            if (busy || programmatic || !userScroll) return;
+            root.classList.add('cg-moving');
+            paint(Number(nearest().dataset.grams));
+            clearTimeout(timer);
+            timer = setTimeout(() => { root.classList.remove('cg-moving'); userScroll = false; }, 170);
+        }, {passive: true});
+        ruler.addEventListener('keydown', e => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            const current = selected || 4;
+            const value = e.key === 'Home' ? 4 : e.key === 'End' ? 30 : Math.min(30, Math.max(4, current + (e.key === 'ArrowRight' ? 2 : -2)));
+            choose(value);
+        });
+        q('[data-edit]').addEventListener('click', () => {
+            if (busy) return;
+            custom.hidden = !custom.hidden;
+            if (!custom.hidden) { input.value = selected || ''; input.focus(); }
+        });
+        custom.addEventListener('submit', e => {
+            e.preventDefault(); if (busy) return;
+            const raw = input.value.trim(), grams = Number(raw);
+            if (!/^\d{1,9}$/.test(raw) || grams < 4 || grams % 2 !== 0) {
+                message('Escolha de 2 em 2 gramas, a partir de 4 g.', true); input.focus(); return;
+            }
+            choose(grams); custom.hidden = true;
+        });
+        root.querySelectorAll('[data-image]').forEach(button => button.addEventListener('click', () => {
+            const image = q('.cg-main-image');
+            if (!image) return;
+            image.src = button.dataset.image; image.removeAttribute('srcset'); image.removeAttribute('sizes');
+        }));
+        async function submit(replace = false) {
+            if (busy) return;
+            if (!selected) { root.classList.add('cg-invalid'); message('Selecione quantos gramas você quer levar.', true); ruler.focus(); return; }
+            if (!available(selected)) { message('Escolha um tamanho disponível.', true); return; }
+            busy = true; root.classList.add('cg-busy'); root.setAttribute('aria-busy', 'true'); add.disabled = true;
+            q('.cg-conflict').hidden = true; message('Adicionando ao carrinho…');
+            const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 20000);
+            try {
+                const body = new FormData();
+                Object.entries({action: 'ctwpml_grammage_add', nonce: config.nonce, product: config.product, grams: selected, replace: replace ? '1' : '0'}).forEach(([k, v]) => body.append(k, v));
+                const response = await fetch(config.ajax, {method: 'POST', credentials: 'same-origin', body, signal: controller.signal});
+                const result = await response.json();
+                if (!result.success) {
+                    if (result.data?.replace_required) q('.cg-conflict').hidden = false;
+                    throw new Error(result.data?.message || 'Não foi possível adicionar. Tente novamente.');
+                }
+                message(result.data.message || 'Seleção no carrinho.');
+                if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [result.data.fragments || {}, result.data.cart_hash || '', window.jQuery(add)]);
+            } catch (e) {
+                message(e.name === 'AbortError' ? 'A resposta demorou. Confira seu carrinho antes de tentar novamente.' : e.message || 'Confira a conexão e tente novamente.', true);
+            } finally {
+                clearTimeout(timeout); busy = false; add.disabled = false; root.classList.remove('cg-busy'); root.setAttribute('aria-busy', 'false'); q('.cg-cart-link').hidden = false;
+            }
+        }
+        add.addEventListener('click', () => submit());
+        q('[data-replace]').addEventListener('click', () => submit(true));
+        q('[data-keep]').addEventListener('click', () => { q('.cg-conflict').hidden = true; message('A seleção atual do carrinho foi mantida.'); });
+        // Initial centering must never silently select an amount.
+        center(buttons[0], false);
+        if (window.ResizeObserver) new ResizeObserver(() => { if (!down) { const b = buttons.find(b => Number(b.dataset.grams) === (selected || 4)); if (b) center(b, false); } }).observe(ruler);
+    }
+    const scan = () => document.querySelectorAll('.ctwpml-grams').forEach(init);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
+    if (window.jQuery) window.jQuery(window).on('elementor/frontend/init', () => window.elementorFrontend?.hooks?.addAction('frontend/element_ready/shortcode.default', scan));
+})();

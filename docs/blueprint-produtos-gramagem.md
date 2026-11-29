@@ -1,0 +1,129 @@
+# Blueprint V0 — Duas famílias, gramagem e SKU preservado
+
+Captura: 29/11/2026. Projeto: Operação sem Atrito — Checkout e Expedição 2026. Vincular ao Roadmap V2 como prioridade relevante de simplificação do catálogo/conversão, preservando a triagem P0 de riscos existentes.
+
+**Estado: diagnóstico e prévia para aprovação.** Nenhuma alteração de comportamento, produto, preço, estoque, SKU, automação ou instalação da loja foi aplicada. Plugin permanece 3.4.34. Este documento não é uma release nem garantia de compatibilidade já testada no site.
+
+## 1. Problema e intenção preservada
+
+O usuário vende produtos em diversos anúncios com quantidades fixas, embora queira apresentar somente as famílias necessárias. A multiplicidade torna diferenças pouco claras, aumenta esforço de decisão e perguntas ao atendimento. Quer duas bases visíveis, inicialmente Produto 1 e Produto 2, e gramagem escolhida dentro de cada página. Nome, espécie, foto e descrição serão definidos no site. O contexto esclarecido é juba-de-leão desidratada em pacotes; as imagens de extrato de 30 ml são somente referência visual da estrutura atual.
+
+O maior receio é quebrar a automação que interpreta o SKU. Por isso pediu estudar um pedido processado e os contratos reais, em vez de apenas mudar aparência ou inventar um campo substituto. Reaproveitar recursos WooCommerce, galeria e checkout existentes, com módulo opt-in por produto e configuração junto a Dados do produto. Não substituir pagamentos, login, webhook, CRM, obrigado ou rastreio sem necessidade demonstrada.
+
+## 2. Decisões do usuário e exemplo comercial
+
+| Item | Regra/estado |
+| --- | --- |
+| Identidade da prévia | Produto 1 e Produto 2; nomes finais ficam a cargo do operador |
+| Preço | Preço fixo por grama, confirmado na entrevista |
+| Quantidade | Somente gramagem escolhida; sem segundo multiplicador de pacotes |
+| Mínimo e passo | A partir de 4 g; avançar de 2 em 2, inteiros pares |
+| Sugestões | 4, 6, 8, ... 30 g |
+| Acima de 30 g | Usuário quer digitação personalizada e nenhum teto comercial arbitrário; disponibilidade e limites técnicos precisam ser respeitados |
+| Seleção inicial | Nenhuma; não confundir zero com uma quantidade comprável |
+| Disponibilidade | Hoje apenas disponível/indisponível, sem contagem quantitativa |
+| Promoção existente | Compre X e leve mais 2 g no exemplo informado |
+| Exemplo SKU | 4 g comprados → 6 g entregues → `2104006`; 10 g → 12 g entregues → `210412` |
+
+Há três medidas distintas: gramas comprados, gramas de brinde e gramas entregues. Proposta coerente com o preço fixo informado: preço da linha = gramas comprados × preço por grama; entrega = comprados + brinde. Brinde não é cobrado. A prévia usa R$ 12/g e R$ 10/g somente como valores fictícios para explorar a interação, não como preço consultado na loja.
+
+Não deduzir a estrutura completa do SKU pelos exemplos. Os zeros e comprimentos diferem e devem ser preservados exatamente como recebidos. Não converter SKU em número nem padronizar silenciosamente. A relação entre o prefixo, a gramagem entregue e os dígitos ainda precisa ser conferida no consumidor da automação. O exemplo não confirma que toda gramagem, ambos os produtos e toda campanha terão brinde de 2 g.
+
+## 3. Experiência proposta
+
+A vitrine mostra duas famílias com foto e título reconhecíveis. A faixa de preço corresponde às sugestões de 4–30 g; indicar esse intervalo e que há outras quantidades, sem apresentar 30 g como máximo absoluto. Alternativa aceitável: A partir de R$ X, evitando falso teto.
+
+Ao abrir, preservar título, foto principal, galeria e descrição do Woo/Elementor; reorganizar o componente de compra. Não reutilizar as fotos do extrato como se fossem pacotes desidratados. A prévia usa ilustração neutra de embalagem, sem alegações de efeito/benefício, sem avaliações ou contadores inventados.
+
+O seletor será uma régua/roldana horizontal com encaixe de 2 em 2, marca central laranja e opção Digitar com teclado numérico. O valor visual grande e o preço acompanham a escolha. Sem seleção, Adicionar mostra orientação junto ao seletor, sem inserir item nem cobrar zero. Ímpares, negativos, frações, texto e valores menores que 4 são recusados com mensagem clara; não arredondar a compra sem consentimento.
+
+Com brinde, o usuário vê por exemplo 10 g + 2 g de brinde, total a pagar calculado sobre 10 g e selo de 12 g no pacote sobre a foto, no canto superior esquerdo. Sem brinde, selecionado e entregue coincidem. A imagem original permanece intacta; o selo é sobreposição de interface.
+
+Digitar permite explorar acima de 30 g; a prévia mostra 34 g comprados, 36 g entregues se brinde 2, com preço linear. Isso é simulação, não prova de que há SKU/produto real correspondente. Produto indisponível não permite adicionar. O botão conserva nome intuitivo e abre o carrinho já existente na futura integração, sem landing/carrinho novo concorrente.
+
+Sem campo separado 1/2/3 pacotes. **Proposta a validar na implementação:** se a família já estiver no carrinho, oferecer ajuste/substituição explícita da gramagem e não somar pacotes escondidos. Preservar os demais itens do carrinho. Definir se brinde é por embalagem, linha ou pedido antes de tratar repetições e combinação de produtos.
+
+## 4. Evidência do código e da referência
+
+Base local consultada: checkout-tabs-wp-ml-dev em develop, versão 3.4.34, merge `88c67bf29b7d59db2914ac9283165f98f819026d`. Arquivos locais do usuário não rastreados de motoboy foram preservados.
+
+| Origem | O que foi observado | Consequência |
+| --- | --- | --- |
+| `packing-panel-woo-dev/inc/core/class-utils.php:112` | prepare_order_items_payload lê product_id, variation_id, quantity, total e `$item->get_product()->get_sku()` | O SKU precisa existir no produto real do item; metadado visual não basta |
+| `packing-panel-woo-dev/inc/integrations/class-webhook-client.php:302` | Normalização preserva product_id/variation_id/quantity/total/sku | Não renomear campos do contrato existente |
+| `inc/frontend/cart-api.php:61` | Carrinho expõe IDs, chave exata, quantidade e totais nativos | Reaproveitar o produto correto; não interpretar quantity como gramas sem revisão de todos os consumidores |
+| `inc/recovery/class-recovery.php:347` | Contexto de carrinho guarda ID da variação/opções e recusa identidade extra desconhecida como restorable | Dados personalizados de carrinho exigiriam adaptar restauração; produto simples existente evita essa regressão |
+| `inc/recovery/class-recovery-offers.php:297` | Resolve/restaura produtos simples ou variações específicas; evita duplicar quantidade por identidade | Manter compatibilidade com recuperação por link, cupons e variações |
+| Referência `own-gateway-clone/includes/gateway/class-pix-clone.php:151` | Invoice usa ID, quantidade, subtotal/total de linha e total do pedido; campo price lê preço atual do produto | Preservar quantidade e totais; auditoria de replay deve conferir preço atual versus valor histórico do pedido |
+| Três exports n8n da pasta INTEGRAÇÃO INTER | Encontradas referências a items/order_id; a busca não localizou o parser SKU nesses arquivos | Não afirmar que o consumidor da regra de SKU já foi auditado; exports podem não ser a versão instalada |
+
+WooCommerce 11.3.1 foi baixado do pacote oficial, versão conferida no cabeçalho. Cópia completa de código disponível em `C:/Users/Dell/.codex/visualizations/2026/11/16/01a1e5cd-82e8-7220-8261-12709f4d4886/referencias-gramagem/woocommerce-11.3.1/woocommerce/`. SHA256 do ZIP: `1502600c738840f7f9ebfa2f11e1aaff087221a5fc5a2006c51be2d874ae2a09`.
+
+É **referência de código**, não uma instalação WordPress/WooCommerce executando com banco nem atualização da loja. A versão instalada no site e overrides do tema/Elementor ainda não foram confirmados.
+
+Referências nativas lidas: templates/content-single-product.php; templates/single-product/product-image.php; templates/single-product/product-thumbnails.php; templates/single-product/price.php; templates/single-product/add-to-cart/simple.php, grouped.php e variable.php; includes/wc-template-hooks.php; includes/class-wc-product-grouped.php; includes/abstracts/abstract-wc-product.php (get_sku/set_sku e unicidade); includes/class-wc-cart.php (generate_cart_id/add_to_cart); includes/class-wc-order-item-product.php:get_product.
+
+Os hooks nativos separam imagem/galeria, título, preço, descrição e adicionar ao carrinho. Isso permite substituir só a área de compra por shortcode proposto `[checkout_ml_gramagem]` em contexto de produto, ou hook opt-in. O shortcode é **proposto e ainda não existe**. Elementor pode substituir esses hooks; identificar o template Single Product e widget Add to Cart efetivamente utilizados antes de decidir o ponto exato de inserção. Purchase Summary, já copiado em ARQUIVOS DO WC, é da página de obrigado e não é o formulário de produto.
+
+## 5. Arquitetura candidata e alternativas
+
+**Candidata de menor impacto: duas famílias visíveis, usando produto agrupado WooCommerce e filhos compráveis reais.** A família organiza a vitrine. Cada gramagem/promoção resolve um produto simples já cadastrado, preservando SKU e ID. O item do carrinho/pedido é esse produto filho com quantity 1, e não o agrupador nem uma unidade fictícia de 2 g multiplicada. A seleção é única, embora o formulário padrão de agrupados liste vários filhos; o módulo muda a seleção visual, não o significado da quantidade nativa.
+
+Exemplo, sem inventar IDs: Produto 1 → 10 g comprados + 2 g → localizar produto existente do SKU `210412` → adicionar esse ID com quantity 1 → subtotal calculado/validado no servidor → checkout, invoice e PackPanel continuam usando o item real. Exibir só duas famílias não significa apagar todos os registros internos.
+
+Filhos continuam publicados/compráveis, com visibilidade de catálogo adequada; ocultar do catálogo não é tornar privado. Não apagar produtos antigos, trocar seus SKUs nem redirecionar URLs em massa nesta fase. Preservar histórico e preparar migração de SEO/canonical/URLs separadamente. SKUs nativos são únicos: não criar variação com o mesmo SKU de um simples existente.
+
+Alternativa: dois produtos variáveis, com variações nativas por gramagem. É natural para um catálogo novo, mas muda product_id/variation_id, exige migrar mapeamentos e enfrenta a unicidade dos SKUs existentes. Não é automaticamente errado; é menos conservador antes da auditoria dos consumidores. Não converter antigos simples em variações silenciosamente.
+
+Alternativa de preço/metadado dinâmico em dois produtos simples: mantém só dois IDs, mas get_sku continuaria retornando um único SKU por produto. Exigiria adaptar e testar todos os consumidores (Woo REST/webhook, PackPanel, gateway, n8n, etiquetas e relatórios), além de identidade/restauração do carrinho. Não recomendar como atalho de aparência.
+
+**Gramagem personalizada:** nenhuma destas soluções nativas cria uma infinidade de SKUs automaticamente. Primeiro confirmar o algoritmo com a automação. Depois decidir resolver/criar um filho real para cada gramagem efetivamente aceita, com unicidade e bloqueio, ou exigir mapeamento administrativo prévio. Cotação/rolagem não devem criar registros; não permitir criação pública irrestrita. Sem regra validada, gramagem sem produto correspondente fica bloqueada na integração real, embora possa ser explorada na prévia. Não publicar uma promessa de ilimitado antes de completar esse contrato.
+
+## 6. Configuração proposta e validação no servidor
+
+Configuração opt-in junto a Dados do produto da família: ativar seletor, identificação/SKU nativo existente, preço por grama comprada, mínimo, passo, sugestões, promoção de brinde (ativação/regra/escopo) e disponibilidade disponível/indisponível. Mapeamento SKU → ID por gramagem comprada/entregue, sem renomear os campos usados pela automação. Unidade de peso física deve ser a entregue, com a embalagem se a regra de frete exigir; preço usa somente peso comprado.
+
+O servidor recebe família e gramagem escolhida, ignora total/preço/SKU arbitrários enviados pelo cliente, verifica mínimo/paridade, associação ao produto real, disponibilidade e promoção vigente. Calcula preço com precisão monetária e regras de impostos Woo, depois permite validação nativa de carrinho/cupom/frete. O preço fixo por grama da nova família pode diferir dos preços antigos: exigir prévia das diferenças e aprovação antes de sincronizar preços dos filhos. Não alterar pedidos históricos.
+
+Salvar configuração requer nonce e capacidade de editar o produto. Ação pública trabalha somente na sessão atual e em produtos permitidos, com proteção de origem/nonce ou prova de sessão, tamanho/rate limit e sem duplicar solicitações. Resolver novo SKU exige unicidade/bloqueio e política de criação delimitada. Logs só com IDs técnicos e motivos, sem contatos, tokens, order_key ou payload de pagamento.
+
+Capturar no pedido as medidas compradas/brinde/entregues, preço da venda e identificação resolvida para auditoria, mantendo os campos existentes; não usar dados mutáveis do produto para reescrever venda antiga. Eventuais novos metadados de item são complementares, não substitutos do SKU nativo. Não introduzir metadados extras de carrinho sem adaptar o contrato de Recuperação.
+
+## 7. Etapas, aceite e retorno
+
+| Etapa | Entrega e limite |
+| --- | --- |
+| Agora | Blueprint, referências e simulação visual; aprovação do usuário ainda pendente |
+| Contrato | Conferir catálogo/SKUs e um pedido concluído sanitizado, consumidor n8n/etiqueta, promoções, unidade física do frete e duplicação no carrinho |
+| Piloto | Dois produtos-base em rascunho/homologação, filhos mapeados, feature flag por família, preço/quantidade validados; não ocultar catálogo antigo ainda |
+| Integração | Carrinho nativo, cupons, oferta de recuperação, cobrança/QR Pix, confirmação, PackPanel e expedição com medidas/SKU certos |
+| Corte | Após aceite, exibir famílias e ocultar filhos do catálogo preservando histórico; tratar SEO/URLs; rollback com flag desligada e visibilidade anterior restaurada |
+
+Aceite mínimo: escolher 4/10 g retorna SKUs exatos `2104006`/`210412` dos exemplos; preço usa gramas comprados e pacote mostra brinde/total real. Quantidade nativa não é confundida com gramas. Não permite ímpar/menor que 4, manipular preço, outra família/SKU ou item indisponível. Repetição/double click e restauração de link não duplicam produto/brinde. Acima de 30 só funciona quando há correspondência válida. Valor de Pix usa total do pedido, nunca somente primeiro item. ERP/etiqueta/recovery recebem o item correto, e histórico anterior permanece legível.
+
+A prévia foi separada da loja. QA executado em Edge isolado: seleção por clique e rolagem da régua, digitação, sem seleção, rejeição de 0/3/5/fração/texto, valores acima de 30, preço por grama comprada, brinde/peso entregue, dois SKUs recebidos, troca de produto, configuração local e disponibilidade. Layout 320/390/736/1024, screenshots reais inspecionadas; ajustado min-width das colunas para impedir recorte dos controles. Código da prévia não faz chamadas de compra/loja. Teclado, Safari/iOS e PWA reais ainda precisam de aceite. Isso não comprova integração Woo/WordPress/MySQL/Elementor/gateway instalada, que será validada só após implementação autorizada.
+
+Pendências materiais: parser e prefixo exato/zeros do SKU; dois exemplos não bastam para gerar todos; identificação dos dois produtos-base; escopo do brinde por família/campanha/linha/pedido; repetição de Adicionar e eventual alteração do que já está no carrinho; formato real de peso/frete; template/widget efetivo; cópia corrente dos fluxos externos. A proposta foi salva sem resolver essas lacunas por suposição.
+
+## 8. Fontes oficiais
+
+- Versão estável consultada em 29/11/2026: https://developer.woocommerce.com/releases/ e https://developer.woocommerce.com/2026/11/19/woocommerce-11-3-1/
+- Variações e seus SKUs/preços/estoque: https://woocommerce.com/document/variable-product/
+- Tipos de produto, SKU e visibilidade de catálogo: https://woocommerce.com/document/managing-products/product-editor-settings/
+- Pacote oficial: https://downloads.wordpress.org/plugin/woocommerce.11.3.1.zip
+
+Proposta de layout interativo: `C:/Users/Dell/.codex/visualizations/2026/11/16/01a1e5cd-82e8-7220-8261-12709f4d4886/produtos-gramagem-previa.html`. Scripts e imagens de QA ficam no mesmo diretório de trabalho, fora do plugin distribuído.
+
+## 9. Implementação piloto autorizada em 29/11/2026 — 3.4.35
+
+Após aprovar a apresentação, o usuário autorizou a primeira versão: ativação por produto com prefixo de SKU, shortcode completo para testar em ambiente separado, roldana por dedo com blur sutil e SVG de adicionar ao carrinho fornecido. Pediu também que a cópia do endereço no topo da rota exclua CEP e complemento e que o CSS prevaleça sobre Elementor/tema.
+
+Implementado pela candidata de menor impacto: agrupado nativo + filhos simples reais. A aba Gramagem · ML configura preço por grama, brinde por embalagem e mapa explícito gramas=sufixo. O prefixo vem do SKU nativo do agrupado; `@SKU` aceita referência completa. Os exemplos de padding desigual continuam literais. Configuração valida preços e não modifica preços/estoque/SKUs antigos. Só campos administrativos vinculam filhos; visitantes não criam produtos. Tamanhos personalizados acima de 30 são aceitos quando já mapeados, sem prometer geração infinita de SKUs.
+
+O shortcode `[checkout_ml_gramagem produto="ID"]` renderiza a página completa; `layout="seletor"` renderiza só a compra. A opção Usar na página nativa troca somente o formulário nativo do agrupado; começa desmarcada para testar primeiro o shortcode. Guia reproduzível em `docs/produtos-gramagem.md`.
+
+Repetir a seleção não incrementa unidades; trocar pede confirmação e mantém outros produtos. Endpoint valida nonce/origem/sessão/limites/estoque/preço, chama validação nativa e preserva identidade compatível com Recuperação. Cart fragments/evento padrão permitem ao minicarrinho existente reagir. Snapshot do SKU e das medidas é anexado ao novo item de pedido, sem alterar o contrato existente de SKU/ID/quantity. Não foram alterados gateway, n8n, produtos instalados ou configurações de produção.
+
+PackPanel gera campo estruturado rua/número/bairro/cidade/estado para a cópia do último destino; CEP/complemento permanecem visíveis, fora do texto copiado.
+
+Validação local: PHP/JS/diff, módulo com adaptadores isolados (erros, permissões, IDs/preços/SKUs, replay, troca e sessão concorrente), regressões de carrinho/Recuperação/campanhas/rotas, HTML PHP real renderizado no Edge em 320/390/736/1280, gesto de toque via navegador, mouse/teclado, customizado, falha de rede, colors globais conflitantes e redução de movimento. Screenshots desktop/mobile inspecionadas. Não equivale a teste integrado em WordPress/MySQL/Elementor/Safari/PWA real: aceite em homologação continua necessário antes de promover o catálogo.

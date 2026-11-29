@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.35] - 2026-11-29
+
+- Piloto opcional por produto agrupado: aba Gramagem · ML, prefixo SKU nativo com sufixos explicitamente mapeados a produtos simples existentes, preço fixo por grama validado e brinde por embalagem. Nenhuma migração de catálogo ou reprecificação automática.
+- Shortcode `[checkout_ml_gramagem produto="ID"]` entrega a página completa para homologação, com foto/galeria/descrições reais, roldana por toque/mouse/teclado, digitação, blur discreto e ícone de carrinho fornecido. CSS escopado protege o contraste contra Elementor/tema.
+- Carrinho mantém IDs/SKUs nativos e quantity 1, com proteção de origem/nonce/sessão, inclusão repetida sem multiplicação e troca explícita de gramagem. Auditoria de pesos/SKU no pedido; itens desconhecidos ou preços divergentes não são vendidos pelo seletor.
+- Cópia do endereço do último destino no topo da rota inclui rua, número, bairro, cidade e estado, sem CEP/complemento. Dados completos de entrega continuam visíveis.
+
 ## [v3.4.34] - 2026-11-28
 
 - Entrada antecipada pergunta se o cliente já comprou. Sim abre a recuperação existente por e-mail; primeira compra segue direto para preencher os dados, sem consulta/login/cadastro de chave na entrada. Voltar permite corrigir a escolha; respostas antigas de consulta são ignoradas. Opção experimental, login final, criação de conta e convite final de acesso rápido preservados.

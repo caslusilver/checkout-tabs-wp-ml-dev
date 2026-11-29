@@ -3,7 +3,7 @@
  * Plugin Name: Checkout Tabs WP ML
  * Plugin URI: https://github.com/caslusilver/checkout-tabs-wp-ml-dev
  * Description: Abas no checkout do WooCommerce (checkout clássico) com consulta de frete via webhook e integração em WC_Session.
- * Version: 3.4.34
+ * Version: 3.4.35
  * Author: Lucas Andrade / AI
  * Author URI: https://github.com/caslusilver
  * License: GPL2
@@ -45,6 +45,7 @@ require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/login-popup.php';
 require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/addresses-api.php';
 require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/guest-checkout.php';
 require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/cart-api.php';
+require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/products/class-grammage.php';
 require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/checkout-blocks-api.php';
 require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/checkout-ml-shortcode.php';
 require_once CHECKOUT_TABS_WP_ML_DIR . 'inc/frontend/cep-shortcode.php';

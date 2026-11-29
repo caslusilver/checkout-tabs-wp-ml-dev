@@ -286,9 +286,11 @@
             const parts=[base];if(last.postcode && !base.includes(last.postcode))parts.push('CEP '+last.postcode);
             if(last.complement && !base.includes(last.complement))parts.push('Complemento: '+last.complement);
             const address=parts.filter(Boolean).join(' · ');
+            // The delivery detail remains visible; this shortcut copies only street/number/district/city/state.
+            const addressToCopy=last.address_route_copy || last.address_copy || last.address_display || '';
             section.append(el('small',{},'Pedido #'+last.number),
                 el('div',{},el('strong',{},last.name || 'Nome indisponível'),copyIcon(last.name,'Copiar nome do último destino')),
-                el('div',{},el('span',{},address || 'Endereço indisponível'),copyIcon(address,'Copiar endereço do último destino')),
+                el('div',{},el('span',{},address || 'Endereço indisponível'),copyIcon(addressToCopy,'Copiar endereço do último destino')),
                 el('div',{class:'whatsapp-to-copy'},
                     /^https:\/\/wa\.me\/\d+$/.test(last.whatsapp || '')
                         ? el('a',{class:'ppwoo-whatsapp-link',href:last.whatsapp,target:'_blank',rel:'noopener noreferrer'},last.phone || 'WhatsApp')
