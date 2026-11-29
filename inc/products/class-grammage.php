@@ -48,19 +48,19 @@ final class CTWPML_Grammage {
         $c = self::config($product_object);
         echo '<div id="ctwpml_grammage_data" class="panel woocommerce_options_panel hidden"><div class="options_group">';
         wp_nonce_field('ctwpml_grammage_settings', 'ctwpml_grammage_nonce');
-        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_enabled','label'=>'Ativar seleção por gramagem','value'=>$c['enabled']?'yes':'no','description'=>'Piloto por produto agrupado. Nenhum outro produto muda.']);
-        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_replace','label'=>'Usar na página nativa','value'=>$c['replace']?'yes':'no','description'=>'Substitui somente o formulário padrão do agrupado. Deixe desmarcado para testar apenas pelo shortcode.']);
-        woocommerce_wp_select(['id'=>'ctwpml_grams_mode','label'=>'Como preparar os tamanhos','value'=>$c['mode'],'options'=>['auto'=>'Gerar SKUs e produtos automaticamente','existing'=>'Escolher produtos já cadastrados']]);
+        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_enabled','label'=>'Ativar seleção por gramagem','value'=>$c['enabled']?'yes':'no','description'=>'Marcado: habilita a roldana e o shortcode deste produto. Desmarcado: desativa o seletor.']);
+        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_replace','label'=>'Usar na página nativa','value'=>$c['replace']?'yes':'no','description'=>'Marcado: usa a roldana na página normal do produto. Para testar somente pelo shortcode, pode deixar desmarcado.']);
+        woocommerce_wp_select(['id'=>'ctwpml_grams_mode','label'=>'Como preparar os tamanhos','value'=>$c['mode'],'options'=>['auto'=>'Criar tamanhos automaticamente','existing'=>'Usar produtos que já existem'],'description'=>'Automático prepara os tamanhos ao salvar. Produtos existentes permite pesquisar e escolher cada produto.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_unit','label'=>'Preço por grama comprada','value'=>$c['unit'],'data_type'=>'price','description'=>'Preço dos tamanhos = gramas comprados × este valor. No modo automático, salvar atualiza somente os produtos gerados por este módulo.']);
-        woocommerce_wp_text_input(['id'=>'ctwpml_grams_bonus','label'=>'Brinde por embalagem (g)','value'=>$c['bonus'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'0 para nenhum. O preço usa só os gramas comprados. Configure o peso físico nos filhos.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_bonus','label'=>'Brinde por embalagem (g)','value'=>$c['bonus'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'0 = sem brinde. Exemplo: 4 g comprados + 2 g de brinde = 6 g entregues; o cliente paga somente os 4 g.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum','label'=>'Pedido mínimo (g)','value'=>$c['minimum'],'type'=>'number','custom_attributes'=>['min'=>'2','step'=>'2']]);
-        woocommerce_wp_select(['id'=>'ctwpml_grams_minimum_basis','label'=>'O mínimo considera','value'=>$c['minimum_basis'],'options'=>['delivered'=>'Total entregue, incluindo brinde','purchased'=>'Somente gramas comprados']]);
+        woocommerce_wp_select(['id'=>'ctwpml_grams_minimum_basis','label'=>'O mínimo considera','value'=>$c['minimum_basis'],'options'=>['delivered'=>'O que o cliente recebe (compra + brinde)','purchased'=>'O que o cliente paga (sem brinde)'],'description'=>'Com mínimo 4 e brinde 2: recebe permite comprar 2 + ganhar 2; paga exige comprar 4 + ganhar 2. Sem brinde, as opções dão o mesmo resultado.']);
         echo '<div data-grams-auto>';
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_digits','label'=>'Dígitos do sufixo','value'=>$c['digits'],'type'=>'number','custom_attributes'=>['min'=>'2','max'=>'8','step'=>'1'],'description'=>'4 dígitos: 0004, 0006, 0010. Prefixo = SKU deste agrupado, no campo Inventário. Não corta quantidades maiores.']);
-        woocommerce_wp_select(['id'=>'ctwpml_grams_sku_basis','label'=>'Quantidade no SKU','value'=>$c['sku_basis'],'options'=>['delivered'=>'Gramas entregues, incluindo brinde','purchased'=>'Somente gramas comprados']]);
+        woocommerce_wp_select(['id'=>'ctwpml_grams_sku_basis','label'=>'Quantidade no SKU','value'=>$c['sku_basis'],'options'=>['delivered'=>'O que o cliente recebe (compra + brinde)','purchased'=>'O que o cliente paga (sem brinde)'],'description'=>'Define apenas o número no final do código. Exemplo: compra de 4 g com brinde 2 usa 0006 em recebe ou 0004 em paga. Não muda o preço.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_extra','label'=>'Outras gramagens compradas','value'=>$c['extra'],'description'=>'Opcional. Sugestões até 30 g são preparadas ao salvar. Para outros tamanhos: 34, 40, 50. Não é preciso escrever SKUs.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_packing','label'=>'Peso da embalagem (g)','value'=>$c['packing'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'Somado ao total entregue para o peso de frete dos produtos gerados.']);
-        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_available','label'=>'Tamanhos disponíveis','value'=>$c['available']?'yes':'no','description'=>'Aplica disponível/indisponível aos produtos gerados ao salvar.']);
+        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_available','label'=>'Liberar compra dos tamanhos','value'=>$c['available']?'yes':'no','description'=>'Marcado: salva os tamanhos gerados como disponíveis. Desmarcado: salva como FORA DE ESTOQUE e bloqueia adicionar ao carrinho. Clique Atualizar para aplicar.']);
         echo '<div class="cga-preview" aria-live="polite"><strong>Prévia antes de salvar</strong><p data-grams-preview-note></p><div class="cga-scroll"><table><thead><tr><th>Comprado</th><th>Brinde</th><th>Entregue</th><th>SKU novo</th><th>Preço</th></tr></thead><tbody data-grams-preview></tbody></table></div><p>Ao salvar, prepara produtos simples ocultos no catálogo. Reutiliza os tamanhos já gerados por este módulo; nunca sobrescreve outro produto que tenha o mesmo SKU. Os produtos antigos continuam cadastrados.</p></div></div>';
         echo '<div data-grams-existing><p class="form-field">Escolha a quantidade comprada e pesquise o produto correspondente. O SKU é lido automaticamente do produto selecionado.</p><div class="cga-links"><table><thead><tr><th>Comprado (g)</th><th>Produto existente</th><th>Ação</th></tr></thead><tbody data-grams-links>';
         $links=$c['map']?:array_fill_keys(range(4,30,2),['id'=>0]);
@@ -71,7 +71,25 @@ final class CTWPML_Grammage {
             echo '</select></td><td><button type="button" class="button" data-grams-remove>Remover linha</button></td></tr>';
         }
         echo '</tbody></table><button type="button" class="button" data-grams-link-add>Adicionar gramagem</button></div></div>';
+        echo self::saved_status($product_object);
         echo '<p class="form-field"><strong>Teste completo:</strong> <code>[checkout_ml_gramagem produto="'.esc_html($product_object ? $product_object->get_id() : 0).'"]</code><br>Somente seletor: <code>[checkout_ml_gramagem produto="ID" layout="seletor"]</code>. Use uma instalação de homologação para testar compras.</p></div></div>';
+    }
+
+    /** Read-only diagnostics: distinguish actual persisted readiness from the calculation preview. */
+    public static function saved_status($parent): string {
+        $c=self::config($parent); $ready=0; $rows='';
+        foreach ($c['map'] as $g=>$row) {
+            try { self::resolve($parent->get_id(),(string)$g); $status='Disponível para adicionar ao carrinho'; $ready++; }
+            catch (DomainException $e) { $status=$e->getMessage(); }
+            $rows.='<tr><td>'.esc_html($g).' g</td><td>'.esc_html($row['sku']).'</td><td>'.esc_html($status).'</td></tr>';
+        }
+        $total=count($c['map']);
+        $out='<div class="cga-saved" data-saved-ready="'.esc_attr($ready).'"><strong>Estado salvo no produto</strong><p>Seletor '.($c['enabled']?'ativado':'desativado').'. '.esc_html($total).' tamanhos preparados; '.esc_html($ready).' disponíveis para compra.</p>';
+        if (!$c['enabled']) $out.='<p class="cga-warning">Marque Ativar seleção por gramagem e clique Atualizar para habilitar este produto.</p>';
+        elseif (!$total) $out.='<p class="cga-warning">A prévia é apenas um cálculo. Clique Atualizar para preparar e vincular os tamanhos.</p>';
+        elseif (!$ready && $c['mode']==='auto' && !$c['available']) $out.='<p class="cga-warning">A compra foi salva como bloqueada: os tamanhos foram preparados sem disponibilidade. Marque Liberar compra dos tamanhos e clique Atualizar.</p>';
+        if ($rows) $out.='<details><summary>Conferir situação de cada tamanho</summary><div class="cga-scroll"><table><thead><tr><th>Comprado</th><th>SKU salvo</th><th>Resultado da validação</th></tr></thead><tbody>'.$rows.'</tbody></table></div></details>';
+        return $out.'<p>Esse diagnóstico lê os dados salvos. Alterar os campos acima ou visualizar a prévia não atualiza o estoque até salvar o produto.</p></div>';
     }
 
     public static function grams($value, int $minimum=4): int {
@@ -169,7 +187,8 @@ final class CTWPML_Grammage {
         $parent=self::family($family); $c=self::config($parent); $g=self::grams($grams,CTWPML_Grammage_Catalog::minimum($c)); $row=$c['map'][$g]??null;
         $child=$row?wc_get_product((int)$row['id']):false;
         if (!$child || !$child->is_type('simple') || $child->get_status()!=='publish' || (string)$child->get_sku()!==$row['sku'] || (int)$child->get_meta('_ctwpml_grammage_family',true)!==$family || !in_array($child->get_id(),$parent->get_children(),true)) throw new DomainException('Esta gramagem ainda não está cadastrada. Escolha outro tamanho disponível.',422);
-        if (!$child->is_purchasable() || !$child->is_in_stock() || !$child->has_enough_stock(1)) throw new DomainException('Esta gramagem está indisponível no momento.',409);
+        if (!$child->is_purchasable()) throw new DomainException('Este tamanho não está liberado para compra no momento.',409);
+        if (!$child->is_in_stock() || !$child->has_enough_stock(1)) throw new DomainException('Este tamanho está fora de estoque no momento.',409);
         if (!self::price_matches($child,(string)$c['unit'],$g)) throw new DomainException('O preço mudou. A loja precisa revisar esta gramagem antes da compra.',409);
         return [$child,$c,$g];
     }
@@ -260,7 +279,7 @@ final class CTWPML_Grammage {
         $c=self::config($p); $options=[];
         foreach ($c['map'] as $g=>$row) {
             try { [$child]=self::resolve($p->get_id(),(string)$g); $options[$g]=['price'=>html_entity_decode(wp_strip_all_tags(wc_price(wc_get_price_to_display($child))),ENT_QUOTES,'UTF-8'),'available'=>true]; }
-            catch (DomainException $e) { $options[$g]=['available'=>false]; }
+            catch (DomainException $e) { $options[$g]=['available'=>false,'reason'=>$e->getMessage()]; }
         }
         $version=checkout_tabs_wp_ml_get_version();
         wp_enqueue_style('ctwpml-grammage',CHECKOUT_TABS_WP_ML_URL.'assets/css/product-grammage.css',[],$version);

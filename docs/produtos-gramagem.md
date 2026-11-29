@@ -1,14 +1,14 @@
-# Produtos por gramagem — cadastro simplificado 3.4.36
+# Produtos por gramagem — cadastro simplificado 3.4.37
 
 Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
 ## Camada 1 — Criar a família
 
-1. Atualize o plugin de testes pelo Git Updater para 3.4.36.
+1. Atualize o plugin de testes pelo Git Updater para 3.4.37.
 2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
 3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
 4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
-5. Em **Como preparar os tamanhos**, escolha **Gerar SKUs e produtos automaticamente**. A antiga caixa `4=006` deixa de ser necessária.
+5. Em **Como preparar os tamanhos**, escolha **Criar tamanhos automaticamente**. A antiga caixa `4=006` deixa de ser necessária.
 
 ## Camada 2 — Preencher as regras
 
@@ -17,12 +17,12 @@ Guia de primeira configuração e teste com produtos fictícios. O módulo é ge
 | Preço por grama comprada | 10 (exemplo fictício) | 10 (exemplo fictício) |
 | Brinde por embalagem | 0 | 2 |
 | Pedido mínimo | 4 | 4 |
-| O mínimo considera | Total entregue | Total entregue |
+| O mínimo considera | O que o cliente recebe (compra + brinde) | O que o cliente recebe (compra + brinde) |
 | Dígitos do sufixo | 4 | 4 |
-| Quantidade no SKU | Gramas entregues | Gramas entregues |
+| Quantidade no SKU | O que o cliente recebe (compra + brinde) | O que o cliente recebe (compra + brinde) |
 | Outras gramagens compradas | Deixe vazio para começar | Opcional: 34, 40, 50 |
 | Peso da embalagem | 0, ou seu peso real em gramas inteiros | Mesmo critério |
-| Tamanhos disponíveis | Marcado | Marcado |
+| Liberar compra dos tamanhos | Marcado | Marcado |
 
 Sem brinde, 4 g comprados = 4 g entregues. Com prefixo fictício `DEMO-`, o SKU será `DEMO-0004`, e o preço do exemplo será 40.
 
@@ -87,11 +87,27 @@ Não considere o sufixo como preço: o preço sempre usa gramas comprados × pre
 
 ## Alternativa — Associar produtos existentes visualmente
 
-Escolha **Como preparar os tamanhos → Escolher produtos já cadastrados**. Para cada linha, informe a quantidade comprada e pesquise o produto por nome, ID ou SKU. Use Adicionar gramagem/Remover linha para ajustar a lista. O módulo lê o SKU do produto selecionado; não exige escrever ou completar zeros.
+Escolha **Como preparar os tamanhos → Usar produtos que já existem**. Para cada linha, informe a quantidade comprada e pesquise o produto por nome, ID ou SKU. Use Adicionar gramagem/Remover linha para ajustar a lista. O módulo lê o SKU do produto selecionado; não exige escrever ou completar zeros.
 
 Linhas sem produto selecionado são ignoradas. O produto precisa ser simples e publicado, ter SKU único e preço compatível com o preço por grama configurado. A disponibilidade é a do próprio produto. Esse modo não gera nem reprecifica os produtos escolhidos. Configurações da versão anterior são carregadas nesta tabela visual e continuam usando os mesmos IDs.
 
 ## Validação e limites
+
+### Se aparecer indisponível e o produto não entrar no carrinho
+
+Preço e SKU corretos não significam que o produto está disponível em estoque. A opção **Liberar compra dos tamanhos**, quando desmarcada e salva, grava os produtos gerados como fora de estoque. A prévia mostra os cálculos mesmo nesse estado; ela não é uma confirmação de compra liberada.
+
+Na 3.4.37, as marcações têm fundo azul/certinho branco e texto de estado. Foi corrigido um conflito com o CSS de formulários do WordPress, que usa certinho branco sobre fundo colorido: a regra anterior do módulo forçava fundo branco também no checkbox marcado e ocultava o indicador.
+
+Para disponibilizar um teste que foi salvo sem estoque:
+
+1. Marque Ativar seleção por gramagem e confirme o texto Ativado.
+2. No modo automático, marque Liberar compra dos tamanhos e confirme Compra liberada ao salvar.
+3. Clique Atualizar no produto. A marcação na tela ainda não altera estoque sem esse salvamento.
+4. Confira Estado salvo no produto: ele deve mostrar tamanhos disponíveis para compra. Expanda Conferir situação de cada tamanho se algum continuar bloqueado; o motivo distingue falta de estoque, preço divergente, produto não preparado ou seletor desativado.
+5. Recarregue a página do shortcode e teste adicionar. O carrinho continua validando o estoque/preço no servidor. Usar na página nativa é opcional e não é necessário para comprar pelo shortcode.
+
+Não marque disponibilidade automaticamente para esconder o erro: o controle precisa refletir a decisão do operador. O código não altera estoque remoto por conta própria.
 
 PHP/JS/diff e testes isolados do módulo verificam geração, máscaras, mínimos/brinde, ambos os critérios de SKU, conflitos antes de escrever, permissões/nonce, bloqueio de preparação concorrente, repetição sem duplicar, rollback parcial, associação visual e identidade nativa do carrinho. Edge renderiza o painel/template PHP real com adaptadores Woo, testa controles e contraste no desktop/celular, mais regressão da roldana/carrinho. A pesquisa visual foi exercitada com jQuery, SelectWoo e wc-enhanced-select oficiais da referência Woo 11.3.1, com resposta fictícia local, incluindo seleção do ID.
 

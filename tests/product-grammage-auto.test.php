@@ -37,6 +37,15 @@ $fixture_denied_products=[$oldId];rejects(fn()=>CTWPML_Grammage_Catalog::prepare
 // Full module/cart path, snapshot and normal coupon/shipping code keep native line identity.
 $woo->session->stored=null;CTWPML_Grammage::add(500,'4');expect($woo->cart->lines[md5((string)$oldId)]['quantity'],1,'generated native child cart identity');
 $beforeUnknown=count($products);rejects(fn()=>CTWPML_Grammage::add(500,'36'),422);expect(count($products),$beforeUnknown,'public unknown quantities never create products');
+// Reproduce the operator's report: valid prices/links but unchecked availability saves out-of-stock children.
+$_POST=array_replace($post,['ctwpml_grams_unit'=>'27']);unset($_POST['ctwpml_grams_available']);CTWPML_Grammage::save($parent);$unavailable=CTWPML_Grammage::config($parent);expect($unavailable['available'],false,'unchecked stock is a real saved state');
+$blockedChild=wc_get_product($unavailable['map'][4]['id']);expect($blockedChild->price,'108.00','correct price does not imply stock');expect($blockedChild->stock,false,'unchecked generated child is out of stock');rejects(fn()=>CTWPML_Grammage::add(500,'4'),409);
+expect(str_contains(CTWPML_Grammage::shortcode(['produto'=>500]),'fora de estoque'),true,'public options retain the actual reason');
+expect(str_contains(CTWPML_Grammage::saved_status($parent),'0 disponíveis'),true,'admin reports saved zero availability');
+expect(str_contains(CTWPML_Grammage::saved_status($parent),'Marque Liberar compra'),true,'admin explains how to restore availability');
+$_POST['ctwpml_grams_available']='yes';CTWPML_Grammage::save($parent);expect(CTWPML_Grammage::config($parent)['map'][4]['id'],$blockedChild->id,'stock correction does not create duplicate products');expect(CTWPML_Grammage::add(500,'4')['product_id'],$blockedChild->id,'cart allowed only after explicit stock save');
+expect(str_contains(CTWPML_Grammage::saved_status($parent),'15 disponíveis'),true,'saved status becomes ready after restock');
+$_POST=array_replace($post,['ctwpml_grams_unit'=>'12']);CTWPML_Grammage::save($parent);
 $_POST['ctwpml_grams_bonus']='2';CTWPML_Grammage::save($parent);$c=CTWPML_Grammage::config($parent);expect($c['map'][2]['sku'],'DEMO-0004','campaign total minimum 4');expect(wc_get_product($c['map'][2]['id'])->price,'24.00','pay two grams, receive four');
 $_POST['ctwpml_grams_bonus']='0';CTWPML_Grammage::save($parent);expect(CTWPML_Grammage::config($parent)['map'][4]['id'],$oldId,'returning campaign reuses owned inactive children');$_POST['ctwpml_grams_bonus']='2';CTWPML_Grammage::save($parent);
 // Visual association uses product ID; no typed suffix is necessary.

@@ -5,6 +5,16 @@
         if (!root || root.dataset.ready) return;
         root.dataset.ready = '1';
         const field = name => document.getElementById('ctwpml_grams_' + name), body = root.querySelector('[data-grams-preview]');
+        const toggles = [
+            ['enabled', 'Ativado', 'Desativado'],
+            ['replace', 'Usar também na página do produto', 'Somente shortcode'],
+            ['available', 'Compra liberada ao salvar', 'Compra bloqueada ao salvar']
+        ].map(([name, on, off]) => {
+            const input = field(name), status = document.createElement('span');
+            status.className = 'cga-toggle-state'; status.dataset.toggleState = name; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+            input.insertAdjacentElement('afterend', status);
+            return {input, status, on, off};
+        });
         const textCell = text => { const td = document.createElement('td'); td.textContent = text; return td; };
         function number(value) {
             let raw = String(value || '').trim();
@@ -12,11 +22,13 @@
             return Number(raw);
         }
         function preview() {
+            toggles.forEach(({input, status, on, off}) => { status.dataset.enabled = input.checked ? '1' : '0'; status.textContent = input.checked ? on : off; });
             root.querySelector('[data-grams-auto]').hidden = field('mode').value !== 'auto';
             root.querySelector('[data-grams-existing]').hidden = field('mode').value === 'auto';
             root.querySelectorAll('[data-grams-auto] input,[data-grams-auto] select').forEach(n => { n.disabled = field('mode').value !== 'auto'; });
             root.querySelectorAll('[data-grams-existing] input,[data-grams-existing] select').forEach(n => { n.disabled = field('mode').value === 'auto'; });
             const note = root.querySelector('[data-grams-preview-note]'), prefix = document.getElementById('_sku')?.value.trim() || '';
+            note.classList.remove('cga-warning');
             const bonus = number(field('bonus').value), min = number(field('minimum').value), digits = number(field('digits').value), unit = number(field('unit').value);
             body.replaceChildren();
             if (!prefix || !Number.isInteger(bonus) || bonus < 0 || !Number.isInteger(min) || min < 2 || min % 2 || !Number.isInteger(digits) || digits < 2 || digits > 8 || !Number.isFinite(unit) || unit <= 0) {
@@ -33,7 +45,13 @@
                 [g + ' g', bonus + ' g', delivered + ' g', sku, (unit * g).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})].forEach(text => row.append(textCell(text)));
                 body.append(row);
             });
-            note.textContent = 'Prévia de cálculo. O servidor verifica SKUs existentes e permissões ao salvar. Preços usam o mesmo critério de impostos configurado no WooCommerce.';
+            if (!field('enabled').checked) {
+                note.textContent = 'O seletor está desativado. Marque Ativar seleção por gramagem e clique Atualizar para preparar e habilitar os tamanhos.';
+                note.classList.add('cga-warning');
+            } else if (!field('available').checked) {
+                note.textContent = 'Ao Atualizar, os tamanhos serão salvos FORA DE ESTOQUE e não poderão entrar no carrinho. Marque Liberar compra dos tamanhos para disponibilizá-los.';
+                note.classList.add('cga-warning');
+            } else note.textContent = 'Ao Atualizar, os tamanhos serão preparados como disponíveis. Esta prévia é um cálculo; o servidor verifica SKUs e permissões ao salvar. Preços seguem a configuração de impostos do WooCommerce.';
         }
         root.addEventListener('input', preview); root.addEventListener('change', preview);
         document.getElementById('_sku')?.addEventListener('input', preview);

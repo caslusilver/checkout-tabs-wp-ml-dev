@@ -26,7 +26,7 @@
             if (badge) { badge.hidden = false; badge.textContent = `${grams + config.bonus} g`; }
             q('.cg-conflict').hidden = true;
             root.classList.remove('cg-invalid');
-            message(row?.available ? '' : 'Esta quantidade não está disponível. Escolha outro tamanho cadastrado.', !row?.available);
+            message(row?.available ? '' : row?.reason || 'Esta quantidade ainda não foi preparada para compra. Escolha outro tamanho cadastrado.', !row?.available);
             add.setAttribute('aria-disabled', String(!row?.available));
         }
         function center(button, smooth = true) {
@@ -99,7 +99,7 @@
         async function submit(replace = false) {
             if (busy) return;
             if (!selected) { root.classList.add('cg-invalid'); message('Selecione quantos gramas você quer levar.', true); ruler.focus(); return; }
-            if (!available(selected)) { message('Escolha um tamanho disponível.', true); return; }
+            if (!available(selected)) { message(config.options[String(selected)]?.reason || 'Escolha um tamanho disponível.', true); return; }
             busy = true; root.classList.add('cg-busy'); root.setAttribute('aria-busy', 'true'); add.disabled = true;
             q('.cg-conflict').hidden = true; message('Adicionando ao carrinho…');
             const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 20000);
