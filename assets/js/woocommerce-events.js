@@ -21,6 +21,77 @@
     var lastUpdateCheckoutTime = 0;
     var UPDATE_CHECKOUT_DEBOUNCE = 300; // 300ms
     var UPDATE_CHECKOUT_MIN_INTERVAL = 500; // Mínimo 500ms entre chamadas
+    var reviewXhr = null, reviewRetryTimer = null, reviewRetries = 0;
+    var reviewFailed = false, leaving = false;
+
+    function reviewCheckpoint(name, ok, detail) {
+      if (typeof state.checkpoint === 'function') state.checkpoint(name, ok, detail);
+    }
+
+    function isReviewRequest(settings) {
+      try {
+        var url = new URL(settings.url, window.location.href);
+        return url.origin === window.location.origin &&
+          (url.searchParams.get('wc-ajax') === 'update_order_review' || /\/wc-ajax\/update_order_review\/?$/.test(url.pathname));
+      } catch (_) { return false; }
+    }
+
+    function clearReviewRetry() {
+      if (reviewRetryTimer) clearTimeout(reviewRetryTimer);
+      reviewRetryTimer = null;
+    }
+
+    // Retry only the totals calculation, never wc-ajax=checkout (order/payment).
+    function retryReview() {
+      reviewRetryTimer = null;
+      if (leaving || reviewXhr) return;
+      if (document.hidden) return; // visibilitychange resumes the same attempt.
+      if ($('form.checkout, form.woocommerce-checkout').is('.processing')) return;
+      reviewCheckpoint('CHK_WOO_REVIEW_RETRY', true, { attempt: reviewRetries });
+      $(document.body).trigger('update_checkout');
+    }
+
+    $(document).on('ajaxSend.ctwpmlWooReview', function (_event, xhr, settings) {
+      if (!isReviewRequest(settings)) return;
+      clearReviewRetry();
+      reviewXhr = xhr;
+      updateCheckoutInProgress = true;
+    }).on('ajaxError.ctwpmlWooReview', function (_event, xhr, settings, thrown) {
+      if (!isReviewRequest(settings) || xhr !== reviewXhr || leaving) return;
+      reviewXhr = null;
+      var status = Number(xhr.status) || 0;
+      var cancelled = xhr.statusText === 'abort' || thrown === 'abort';
+      var transient = status === 0 || status === 408 || status === 429 || status >= 500;
+      reviewCheckpoint('CHK_WOO_REVIEW_FAILED', false, { status: status, cancelled: cancelled, attempt: reviewRetries });
+      if (transient && reviewRetries < 2) {
+        reviewRetries += 1;
+        // A newer native request cancels this timer. An old aborted XHR cannot clear it.
+        reviewRetryTimer = setTimeout(retryReview, reviewRetries * 750);
+        return;
+      }
+      updateCheckoutInProgress = false;
+      reviewFailed = true;
+      if (!mlOnly && typeof state.setProcessingState === 'function') state.setProcessingState(false, 'update_checkout_failed');
+      reviewCheckpoint('CHK_WOO_REVIEW_RETRY_EXHAUSTED', false, { status: status, attempts: reviewRetries });
+      $(document.body).trigger('ctwpml_woo_update_failed');
+    });
+
+    $(document).on('visibilitychange.ctwpmlWooReview', function () {
+      if (!document.hidden && updateCheckoutInProgress && !reviewXhr && !reviewRetryTimer && reviewRetries) retryReview();
+    });
+    $(document.body).on('checkout_error.ctwpmlWooReview', function () {
+      if (updateCheckoutInProgress && !reviewXhr && !reviewRetryTimer && reviewRetries) retryReview();
+    });
+    $(window).on('pagehide.ctwpmlWooReview', function () { leaving = true; clearReviewRetry(); });
+    $(window).on('pageshow.ctwpmlWooReview', function (event) {
+      leaving = false;
+      if (event.originalEvent && event.originalEvent.persisted && updateCheckoutInProgress) {
+        reviewXhr = null;
+        updateCheckoutInProgress = false;
+        $(document.body).trigger('update_checkout');
+      }
+    });
+    state.hasCheckoutUpdateFailed = function () { return reviewFailed; };
 
     /**
      * Triggera update_checkout de forma segura (com debounce)
@@ -98,6 +169,8 @@
 
     // update_checkout (antes do AJAX do WC)
     $(document.body).on('update_checkout', function () {
+      if (!updateCheckoutInProgress || reviewFailed) reviewRetries = 0;
+      reviewFailed = false;
       // Marcar que update_checkout está em progresso
       updateCheckoutInProgress = true;
       
@@ -124,6 +197,11 @@
 
     // updated_checkout (depois do AJAX do WC / depois de aplicar fragments)
     $(document.body).on('updated_checkout', function () {
+      clearReviewRetry();
+      reviewXhr = null;
+      reviewFailed = false;
+      if (reviewRetries) reviewCheckpoint('CHK_WOO_REVIEW_RECOVERED', true, { attempts: reviewRetries });
+      reviewRetries = 0;
       // Marcar que update_checkout completou
       updateCheckoutInProgress = false;
       

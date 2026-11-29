@@ -123,8 +123,8 @@
         add.addEventListener('click', () => submit());
         q('[data-replace]').addEventListener('click', () => submit(true));
         q('[data-keep]').addEventListener('click', () => { q('.cg-conflict').hidden = true; message('A seleção atual do carrinho foi mantida.'); });
-        // Initial centering must never silently select an amount.
-        center(buttons[0], false);
+        // Start at the configured minimum; availability and native SKU checks still apply.
+        choose(minimum, false);
         if (window.ResizeObserver) new ResizeObserver(() => { if (!down) { const b = buttons.find(b => Number(b.dataset.grams) === (selected || minimum)); if (b) center(b, false); } }).observe(ruler);
     }
     const scan = () => document.querySelectorAll('.ctwpml-grams').forEach(init);
