@@ -1,11 +1,6 @@
 <?php if (!defined('ABSPATH')) exit; ?>
 <section class="ctwpml-grams <?php echo $full?'cg-page':'cg-selector'; ?>" data-config="<?php echo esc_attr(wp_json_encode($config)); ?>" aria-label="Escolha a gramagem de <?php echo esc_attr($p->get_name()); ?>">
 <?php if ($full): ?>
-    <header class="cg-header"><a href="<?php echo esc_url(home_url('/')); ?>" class="cg-brand"><?php
-        $logo=(int)get_theme_mod('custom_logo');
-        if ($logo) echo wp_get_attachment_image($logo,'medium',false,['alt'=>get_bloginfo('name')]);
-        else echo esc_html(get_bloginfo('name'));
-    ?></a><span>Compra segura</span></header>
     <a class="cg-back" href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">Voltar à loja</a>
     <h1><?php echo esc_html($p->get_name()); ?></h1>
     <div class="cg-product-grid"><div class="cg-media">

@@ -147,3 +147,10 @@ O CSS público de formulários do WordPress usado no ambiente confirma certinho 
 Nova seção somente leitura Estado salvo no produto conta tamanhos prontos e apresenta motivo por SKU. A prévia avisa quando o seletor está desativado ou a compra será bloqueada ao salvar. Frontend preserva o motivo fornecido pela validação, inclusive falta de estoque, sem relaxar as validações de carrinho/preço/identidade. As opções de recebido/pago ganham exemplos claros. O guia orienta marcar, salvar, conferir o diagnóstico persistido e recarregar a página de teste.
 
 Os testes locais reproduzem salvar disponibilidade desmarcada, bloquear carrinho e depois liberar explicitamente e salvar com os mesmos IDs. Nenhum produto, estoque, carrinho ou configuração remota foi alterado pelo agente. O aceite na instalação após atualização/regravação pelo usuário permanece pendente.
+## Ajuste do teste das 19h — 3.4.38
+
+Pedido do operador em 29/11/2026: manter o design aprovado, remover o cabeçalho extra do shortcode e iniciar na gramagem mínima. O operador relata que a contagem no carrinho funcionou e verificou o SKU correto; isso é aceite parcial do operador, não auditoria do JSON da automação pelo agente.
+
+Implementação: Voltar à loja/título/fotos preservados; mínimo configurado selecionado ao iniciar, sem incluir produto automaticamente e sem ignorar estoque/preço/SKU. Testes cobrem mínimo 4, campanha cujo mínimo comprado é 2 e mínimo sem estoque.
+
+Análise do recorte após 19h BRT encontrou falha 503 no cálculo nativo de totais e flag de atualização presa, com passkey bem-sucedida. A correção e o procedimento de reteste estão em [Recuperação do cálculo de totais](checkout-recuperacao-totais.md). O SKU não foi remapeado e nenhum produto/pedido remoto foi alterado. Esta seção registra a evolução; as decisões e versões anteriores permanecem acima.

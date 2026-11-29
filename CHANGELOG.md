@@ -2,6 +2,12 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.38] - 2026-11-29
+
+- Recupera falhas transitórias no cálculo nativo de totais (`update_order_review`) com até duas tentativas espaçadas, sem repetir o envio do pedido. Requisições canceladas antigas não liberam nem duplicam a atualização atual; páginas ocultas adiam a tentativa e a navegação interrompe o retry.
+- Falha persistente encerra a espera e mantém totais antigos bloqueados para finalização. O botão Conferir dados da compra recebe contraste próprio e opacidade integral, protegido contra Elementor, para permitir recuperação manual. Logs técnicos distinguem falha, tentativa, recuperação e limite atingido sem incluir dados pessoais.
+- Shortcode de gramagem começa no mínimo configurado (normalmente 4 g), mantendo as verificações de estoque/SKU/preço. Remove somente o cabeçalho extra com logo e Compra segura; preserva Voltar à loja, título, fotos e o restante do layout.
+
 ## [v3.4.37] - 2026-11-29
 
 - Corrige o contraste de checkboxes no painel Gramagem · ML: a regra de fundo branco não apaga o estado marcado; marcação própria azul/branca, foco visível e texto Ativado/Desativado deixam o estado inequívoco.

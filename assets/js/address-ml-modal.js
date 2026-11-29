@@ -807,6 +807,7 @@
 
     function ctwpmlReviewGateIsReady() {
       if (state.__ctwpmlCartRemoving) return false;
+      if (typeof state.hasCheckoutUpdateFailed === 'function' && state.hasCheckoutUpdateFailed()) return false;
       var gate = state.__ctwpmlReviewGate;
       var shippingReady = !gate.pendingWooUpdate && !gate.pendingShipping && gate.totalsReady && gate.appliedMatch;
       if (gate.mode === 'shipping') return !!shippingReady;
@@ -3064,9 +3065,12 @@
         });
       }
       var reasons = ctwpmlReviewGateBlockingReasons();
+      var gate = state.__ctwpmlReviewGate || {};
+      var failed = typeof state.hasCheckoutUpdateFailed === 'function' && state.hasCheckoutUpdateFailed();
+      var waiting = !!(gate.active && !gate.timedOut);
       $status.toggle(!enabled);
-      $status.find('p').text(reasons.length ? 'Estamos conferindo endereço, entrega e pagamento. Se não liberar, confira os dados da compra.' : 'Marque o aceite das políticas para confirmar a compra.');
-      $status.find('button').toggle(reasons.length > 0);
+      $status.find('p').text(failed || gate.timedOut ? 'Não conseguimos atualizar a compra. Confira a conexão e tente novamente.' : (reasons.length ? 'Estamos conferindo endereço, entrega e pagamento. Aguarde um instante.' : 'Marque o aceite das políticas para confirmar a compra.'));
+      $status.find('button').toggle(reasons.length > 0 && (!waiting || reasons.indexOf('billing_incomplete') >= 0));
     }
 
     function ctwpmlSyncWooTerms(checked) {
@@ -3447,6 +3451,15 @@
         }
         ctwpmlReviewGateSchedule('woo_updated');
       } catch (e) {}
+    });
+
+    $(document.body).on('ctwpml_woo_update_failed', function () {
+      var gate = state.__ctwpmlReviewGate;
+      if (!gate) return;
+      gate.pendingWooUpdate = true; // Stale totals cannot authorize an order.
+      gate.totalsReady = false;
+      ctwpmlReviewGateTimeout('woo_update_failed');
+      if (currentView === 'review') ctwpmlSetReviewCtaEnabled(false);
     });
 
     function syncLoginBanner() {
@@ -9020,12 +9033,14 @@
           updateInProgress = typeof state.isUpdateCheckoutInProgress === 'function' && state.isUpdateCheckoutInProgress();
         } catch (eSync0) {}
         var gatePending = !!(gate.active && (gate.pendingWooUpdate || gate.pendingShipping));
+        var updateFailed = typeof state.hasCheckoutUpdateFailed === 'function' && state.hasCheckoutUpdateFailed();
         return {
+          updateFailed: !!updateFailed,
           updateInProgress: !!updateInProgress,
           gateActive: !!gate.active,
           pendingWooUpdate: !!(gate.active && gate.pendingWooUpdate),
           pendingShipping: !!(gate.active && gate.pendingShipping),
-          pending: !!(updateInProgress || gatePending),
+          pending: !!(updateInProgress || gatePending || updateFailed),
           elapsedGateMs: gate.startedAt ? Math.max(0, Date.now() - gate.startedAt) : null,
         };
       }
@@ -9047,6 +9062,11 @@
           attempts += 1;
           var current = getFinalSubmitSyncState();
           var waitedMs = Date.now() - startedAt;
+          if (current.updateFailed) {
+            if (typeof state.checkpoint === 'function') state.checkpoint('CHK_FINAL_SUBMIT_WAIT_FAILED', false, { waitedMs: waitedMs, finalState: current });
+            done(false, current);
+            return;
+          }
           if (!current.pending) {
             if (typeof state.checkpoint === 'function') {
               state.checkpoint('CHK_FINAL_SUBMIT_WAIT_READY', true, {

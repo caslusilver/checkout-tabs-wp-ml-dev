@@ -2439,6 +2439,12 @@ body.ctwpml-ml-only .blockUI.blockOverlay {
 #ctwpml-view-form .ctwpml-form-timeline button.is-complete .ctwpml-step-number{color:#fff!important;background-color:#147746!important;border-color:#147746!important}
 #ctwpml-view-form .ctwpml-form-timeline .is-complete+.ctwpml-step-line{background-color:#147746!important}
 #ctwpml-view-form .ctwpml-form-timeline button:focus-visible{outline:2px solid #0075ff!important;outline-offset:2px}
+/* Recovery remains legible under Elementor colors, without dimming the action. */
+#ctwpml-address-modal-overlay #ctwpml-review-readiness{background-color:#f0f6ff!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important;opacity:1!important;padding:12px;border-radius:8px;margin-top:12px}
+#ctwpml-address-modal-overlay #ctwpml-review-readiness p{color:#17242d!important;-webkit-text-fill-color:#17242d!important;opacity:1!important;margin:0 0 8px}
+#ctwpml-address-modal-overlay #ctwpml-review-readiness button,
+#ctwpml-address-modal-overlay #ctwpml-review-readiness button:is(:hover,:focus,:active){background-color:#005fcc!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #005fcc!important;opacity:1!important;box-shadow:none!important;padding:10px 14px;border-radius:6px;cursor:pointer}
+#ctwpml-address-modal-overlay #ctwpml-review-readiness button:focus-visible{outline:2px solid #17242d!important;outline-offset:3px}
 #ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"],
 #ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]:is(:hover,:focus,:active){border:1px solid #c5d6ea!important;border-radius:10px!important}
 #ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-chevron{animation:ctwpml-pix-hint 1.6s ease-in-out infinite}
