@@ -38,7 +38,7 @@ final class CTWPML_Grammage {
 
     public static function config($product): array {
         $value = $product ? $product->get_meta(self::META, true) : [];
-        return array_replace(['enabled'=>false, 'replace'=>false, 'unit'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[], 'mode'=>is_array($value)&&!empty($value['map'])?'existing':'auto', 'digits'=>4, 'sku_basis'=>'delivered', 'minimum'=>4, 'minimum_basis'=>is_array($value)&&!empty($value['map'])?'purchased':'delivered', 'extra'=>'', 'packing'=>0, 'available'=>true], is_array($value) ? $value : []);
+        return array_replace(['enabled'=>false, 'replace'=>false, 'unit'=>'', 'minimum_price'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[], 'mode'=>is_array($value)&&!empty($value['map'])?'existing':'auto', 'digits'=>4, 'sku_basis'=>'delivered', 'minimum'=>4, 'minimum_basis'=>is_array($value)&&!empty($value['map'])?'purchased':'delivered', 'extra'=>'', 'packing'=>0, 'available'=>true], is_array($value) ? $value : []);
     }
 
     public static function admin_assets(): void {
@@ -57,6 +57,7 @@ final class CTWPML_Grammage {
         woocommerce_wp_checkbox(['id'=>'ctwpml_grams_replace','label'=>'Usar na página nativa','value'=>$c['replace']?'yes':'no','description'=>'Marcado: usa a roldana na página normal do produto. Para testar somente pelo shortcode, pode deixar desmarcado.']);
         woocommerce_wp_select(['id'=>'ctwpml_grams_mode','label'=>'Como preparar os tamanhos','value'=>$c['mode'],'options'=>['auto'=>'Criar tamanhos automaticamente','existing'=>'Usar produtos que já existem'],'description'=>'Automático prepara os tamanhos ao salvar. Produtos existentes permite pesquisar e escolher cada produto.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_unit','label'=>'Preço por grama comprada','value'=>$c['unit'],'data_type'=>'price','description'=>'Preço dos tamanhos = gramas comprados × este valor. No modo automático, salvar atualiza somente os produtos gerados por este módulo.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum_price','label'=>'Preço fixo do tamanho mínimo','value'=>$c['minimum_price'],'data_type'=>'price','description'=>'Opcional. Ex.: 4 g custam 110,00; tamanhos maiores continuam a 27,00 por grama. Deixe vazio para usar a regra por grama também no mínimo. O multiplicador cobra esse valor por unidade. Produtos associados manualmente precisam ter o mesmo preço no cadastro.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_bonus','label'=>'Brinde por embalagem (g)','value'=>$c['bonus'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'0 = sem brinde. Exemplo: 4 g comprados + 2 g de brinde = 6 g entregues; o cliente paga somente os 4 g.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum','label'=>'Pedido mínimo (g)','value'=>$c['minimum'],'type'=>'number','custom_attributes'=>['min'=>'2','step'=>'2']]);
         woocommerce_wp_select(['id'=>'ctwpml_grams_minimum_basis','label'=>'O mínimo considera','value'=>$c['minimum_basis'],'options'=>['delivered'=>'O que o cliente recebe (compra + brinde)','purchased'=>'O que o cliente paga (sem brinde)'],'description'=>'Com mínimo 4 e brinde 2: recebe permite comprar 2 + ganhar 2; paga exige comprar 4 + ganhar 2. Sem brinde, as opções dão o mesmo resultado.']);
@@ -127,10 +128,10 @@ final class CTWPML_Grammage {
         return $map;
     }
 
-    private static function price_matches($child, string $unit, int $g): bool {
+    private static function price_matches($child, array $c, int $g): bool {
         $places=wc_get_price_decimals();
-        return $unit!=='' && (float)$unit>0 && $child->get_price()!=='' &&
-            wc_format_decimal((float)$unit*$g,$places)===wc_format_decimal($child->get_price(),$places);
+        return $c['unit']!=='' && (float)$c['unit']>0 && $child->get_price()!=='' &&
+            CTWPML_Grammage_Catalog::price($c,$g)===wc_format_decimal($child->get_price(),$places);
     }
 
     public static function save($product): void {
@@ -145,6 +146,13 @@ final class CTWPML_Grammage {
             if (!is_scalar($raw_bonus) || !preg_match('/^\d{1,6}$/D',(string)$raw_bonus)) throw new DomainException('Informe um brinde inteiro a partir de zero.',422);
             $mode=($_POST['ctwpml_grams_mode']??'existing')==='auto'?'auto':'existing';
             $new=array_replace($old,['enabled'=>true,'replace'=>isset($_POST['ctwpml_grams_replace']),'unit'=>$unit,'bonus'=>(int)$raw_bonus,'mode'=>$mode]);
+            if (array_key_exists('ctwpml_grams_minimum_price',$_POST)) {
+                if (!is_string($_POST['ctwpml_grams_minimum_price'])) throw new DomainException('Informe um preço fixo mínimo válido ou deixe vazio.',422);
+                $fixed=trim(wp_unslash($_POST['ctwpml_grams_minimum_price']));
+                if ($fixed!=='' && !preg_match('/^\d{1,12}(?:[.,]\d{1,6})?$/D',$fixed)) throw new DomainException('Informe o preço fixo mínimo sem separador de milhar, por exemplo 110,00.',422);
+                $new['minimum_price']=$fixed===''?'':wc_format_decimal(str_replace(',','.',$fixed),wc_get_price_decimals());
+                if ($fixed!=='' && (!is_finite((float)$new['minimum_price']) || (float)$new['minimum_price']<=0)) throw new DomainException('O preço fixo do tamanho mínimo precisa ser maior que zero.',422);
+            }
             if (isset($_POST['ctwpml_grams_minimum'])) {
                 $new=CTWPML_Grammage_Catalog::settings($_POST,$new); $new['mode']=$mode;
             } elseif ($mode==='existing') $new['minimum_basis']='purchased'; // Legacy map submissions used purchased grams.
@@ -168,7 +176,7 @@ final class CTWPML_Grammage {
                 $map=self::parse($rows,(string)$product->get_sku(),$product->get_id(),$minimum);
                 $new['rows']=$rows;
             }
-            foreach ($map as $g=>$row) if (!self::price_matches(wc_get_product($row['id']),$unit,(int)$g)) throw new DomainException('O preço nativo do SKU de '.$g.' g deve ser igual ao preço por grama × '.$g.'. Ajuste o produto filho e salve novamente.',422);
+            foreach ($map as $g=>$row) if (!self::price_matches(wc_get_product($row['id']),$new,(int)$g)) throw new DomainException('O preço nativo do SKU de '.$g.' g deve ser '.CTWPML_Grammage_Catalog::price($new,(int)$g).', conforme a regra configurada. Ajuste o produto filho e salve novamente.',422);
             $new['map']=$map;
             // Ownership is only for audit metadata; native cart identity remains untouched.
             $ids=array_column($map,'id');
@@ -194,7 +202,7 @@ final class CTWPML_Grammage {
         if (!$child || !$child->is_type('simple') || $child->get_status()!=='publish' || (string)$child->get_sku()!==$row['sku'] || (int)$child->get_meta('_ctwpml_grammage_family',true)!==$family || !in_array($child->get_id(),$parent->get_children(),true)) throw new DomainException('Esta gramagem ainda não está cadastrada. Escolha outro tamanho disponível.',422);
         if (!$child->is_purchasable()) throw new DomainException('Este tamanho não está liberado para compra no momento.',409);
         if (!$child->is_in_stock() || !$child->has_enough_stock(1)) throw new DomainException('Este tamanho está fora de estoque no momento.',409);
-        if (!self::price_matches($child,(string)$c['unit'],$g)) throw new DomainException('O preço mudou. A loja precisa revisar esta gramagem antes da compra.',409);
+        if (!self::price_matches($child,$c,$g)) throw new DomainException('O preço mudou. A loja precisa revisar esta gramagem antes da compra.',409);
         return [$child,$c,$g];
     }
 

@@ -4,6 +4,8 @@
 .ctwpml-grams.ctwpml-grams [hidden]{display:none!important}
 .ctwpml-grams.ctwpml-grams :is(h1,h2,p,span,strong,small,label,summary,div,i){color:#17242d!important;-webkit-text-fill-color:#17242d!important}
 .ctwpml-grams.ctwpml-grams h1{font:700 clamp(23px,3vw,34px)/1.2 system-ui;margin:20px 0 28px;letter-spacing:-.8px}
+.ctwpml-grams.ctwpml-grams.cg-page>h1{white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important;hyphens:none!important;max-width:100%!important}
+@media(min-width:681px){.ctwpml-grams.ctwpml-grams.cg-page>h1{max-width:calc((100% - 42px)/2)!important}}
 .ctwpml-grams.ctwpml-grams h2{font:700 26px/1.2 system-ui;margin:7px 0 10px;letter-spacing:-.6px}
 .ctwpml-grams.ctwpml-grams p{margin:0 0 16px}
 .ctwpml-grams.ctwpml-grams a,.ctwpml-grams.ctwpml-grams a:is(:hover,:focus,:active){color:#0759bb!important;-webkit-text-fill-color:#0759bb!important;text-decoration:none!important}

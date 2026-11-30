@@ -174,3 +174,11 @@ Comprar agora chama o mesmo endpoint de inclusão, persiste a sessão e navega p
 Filhos gerados novos/atualizados permitem múltiplas unidades; antigos gerados com venda individual recebem compatibilidade por filtro restrito à identidade família/filho/SKU. A restrição de produtos comuns e associados manualmente não é removida. O filtro também preserva carrinhos existentes se a apresentação do módulo for desativada. Nenhuma alteração de catálogo remoto foi feita pelo agente.
 
 Compatibilidade: requisição antiga sem quantity conserva unidades já existentes. Metadados de gramas do item do pedido continuam por unidade; quantity, preço/total, peso e Gr do resumo acompanham o multiplicador. O consumidor externo deve respeitar quantity nativo. Configuração do Elementor e shortcodes não mudam nesta versão; nenhuma condição/template do site foi editada.
+
+## Cards desktop, títulos e preço de entrada — 30/11/2026 | 3.4.41
+
+Usuário pediu organizar os produtos lado a lado no computador, evitar que os botões ocupem toda uma linha da página e limitar o título à largura da foto, com quebra por palavra. Implementação limita cards a 340 px e usa grid em vitrines compostas exclusivamente por famílias habilitadas; listas mistas e mobile mantêm o comportamento anterior. Título do layout completo acompanha a largura da coluna da foto; título de card e de página têm word-break/overflow-wrap normais e hyphens desativado.
+
+Nova decisão sobre preços: permitir valor fixo no tamanho de entrada, por família, por exemplo 4 g a 110 em vez de 108 calculados a 27/g; os maiores continuam pela regra normal (6 g a 162). Campo opcional Preço fixo do tamanho mínimo é aplicado pelo helper comum ao preparo, prévia e verificação do preço nativo. A cobrança é real e o multiplicador opera sobre o preço por unidade; não é um preço fictício mostrado na vitrine. Vazio restaura a regra por grama. A regra considera o mínimo comprado calculado, incluindo a influência do brinde; não cria taxa por pedido.
+
+Modo automático reprecifica somente filhos próprios ao salvar; associação manual exige ajustar o preço nativo do filho escolhido e nunca o sobrescreve. Valores inválidos/sem permissão preservam a configuração anterior. Nenhuma família, SKU, preço ou template remoto foi alterado pelo agente. O operador precisa atualizar o plugin e configurar/salvar cada produto desejado.

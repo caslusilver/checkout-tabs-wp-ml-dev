@@ -1,10 +1,10 @@
-# Produtos por gramagem — cadastro simplificado 3.4.40
+# Produtos por gramagem — cadastro simplificado 3.4.41
 
 Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
 ## Camada 1 — Criar a família
 
-1. Atualize o plugin de testes pelo Git Updater para 3.4.40.
+1. Atualize o plugin de testes pelo Git Updater para 3.4.41.
 2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
 3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
 4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
@@ -15,6 +15,7 @@ Guia de primeira configuração e teste com produtos fictícios. O módulo é ge
 | Campo | Primeiro teste sem campanha | Campanha opcional |
 | --- | --- | --- |
 | Preço por grama comprada | 10 (exemplo fictício) | 10 (exemplo fictício) |
+| Preço fixo do tamanho mínimo | Vazio para seguir o preço por grama | Opcional, por produto |
 | Brinde por embalagem | 0 | 2 |
 | Pedido mínimo | 4 | 4 |
 | O mínimo considera | O que o cliente recebe (compra + brinde) | O que o cliente recebe (compra + brinde) |
@@ -25,6 +26,14 @@ Guia de primeira configuração e teste com produtos fictícios. O módulo é ge
 | Liberar compra dos tamanhos | Marcado | Marcado |
 
 Sem brinde, 4 g comprados = 4 g entregues. Com prefixo fictício `DEMO-`, o SKU será `DEMO-0004`, e o preço do exemplo será 40.
+
+### Preço de entrada diferente — 3.4.41
+
+Em **Dados do produto → Gramagem · ML → Preço fixo do tamanho mínimo**, informe por exemplo `110,00` ou `110.00`, sem separador de milhar. Com mínimo de 4 g, sem brinde e preço por grama de 27, o menor tamanho passa a 110 e 6 g permanecem 162. Esse campo é configurado separadamente em cada família. Aplica-se ao tamanho mínimo calculado pelas regras de comprado/entregue, não aos maiores nem como taxa fixa de todo pedido.
+
+Clique **Atualizar** no produto. No modo automático, o preço nativo do filho mínimo é atualizado e os IDs/SKUs são preservados. A prévia, a página, o carrinho e o checkout usam essa mesma regra, respeitando os impostos nativos do WooCommerce. O multiplicador cobra por unidade: 6 unidades de 4 g a 110 totalizam 660 e 24 g sem brinde. Limpar o campo e salvar restaura 4 × 27 = 108. Valores inválidos bloqueiam o salvamento e preservam a configuração anterior.
+
+No modo de associação a produtos existentes, o plugin não muda o preço do produto escolhido: ajuste o preço desse filho no WooCommerce para corresponder ao valor configurado e salve novamente a família. Assim a apresentação nunca promete um preço diferente do que o Woo cobra. O mínimo com brinde pode corresponder a menos gramas comprados; confira a primeira linha da prévia antes de salvar.
 
 Com brinde de 2 g e mínimo de 4 g **entregues**, o primeiro tamanho passa a 2 g comprados + 2 g de brinde = 4 g entregues; preço do exemplo 20 e SKU `DEMO-0004`. O título do filho fica no formato Compre 2 g e leve 4 g.
 
@@ -75,6 +84,8 @@ Para ensaiar numa página de vitrine separada, sem editar a home, use o shortcod
 O card nativo abre a página nativa do agrupado. Marque **Usar na página nativa** em Gramagem · ML para que essa página use a roldana no lugar do formulário agrupado padrão. O restante da página continua sob o template do tema/Elementor.
 
 Na 3.4.39, o card dos loops WooCommerce dessas famílias recebe apresentação compacta, título e preço nativo; na 3.4.40, o botão passa a Escolher quantidade (g). O shortcode `[products]` continua igual. A melhoria é restrita aos agrupados com Gramagem · ML ativa e aos templates que executam os hooks nativos de produto; construtores que substituem todo o loop precisam de validação específica. Outros produtos mantêm a apresentação anterior.
+
+Na 3.4.41, listas formadas só por essas famílias organizam os cards lado a lado no desktop, com até 340 px por card, mesmo usando `columns="1"`. Quando falta espaço, mudam de linha. Mobile mantém o comportamento anterior; listas mistas preservam o layout do Woo. O título completo no desktop fica na largura da foto e quebra entre palavras, assim como os títulos dos cards.
 
 O shortcode de página completa é independente desse card. Se quiser o layout completo também na página nativa, use o shortcode completo no template Single Product do Elementor, substituindo os widgets duplicados de título/galeria/compra. Em contexto de produto, `[checkout_ml_gramagem]` pode omitir o ID e usar o produto atual. Não é necessário substituir a home nem o tema para o primeiro teste.
 

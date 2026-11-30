@@ -17,6 +17,12 @@ final class CTWPML_Grammage_Catalog {
         return max(2,(int)(ceil($base/2)*2));
     }
 
+    /** Native per-unit price; the optional override applies only to the first size. */
+    public static function price(array $c,int $grams): string {
+        $fixed=(string)($c['minimum_price']??'');
+        return wc_format_decimal($fixed!=='' && $grams===self::minimum($c)?$fixed:(float)$c['unit']*$grams,wc_get_price_decimals());
+    }
+
     public static function sku(string $prefix,int $g,array $c): string {
         if ($prefix==='' || strlen($prefix)>60 || preg_match('/[\x00-\x1f<>]/',$prefix)) throw new DomainException('Preencha um SKU/prefixo válido em Inventário antes de preparar os tamanhos.',422);
         $amount=$g+(($c['sku_basis']??'delivered')==='delivered'?(int)$c['bonus']:0);
@@ -50,7 +56,7 @@ final class CTWPML_Grammage_Catalog {
             $sku=self::sku((string)$parent->get_sku(),$g,$c); $id=(int)wc_get_product_id_by_sku($sku); $child=$id?wc_get_product($id):false;
             if ($id && (!$child || !$child->is_type('simple') || (int)$child->get_meta('_ctwpml_grammage_family',true)!==$parent->get_id() || $child->get_meta('_ctwpml_grammage_generated',true)!=='yes')) throw new DomainException('O SKU '.$sku.' já pertence a outro cadastro. Escolha outro prefixo ou mais dígitos; nenhum produto antigo foi alterado.',409);
             if ($id && !current_user_can('edit_post',$id)) throw new DomainException('Você não pode atualizar um dos tamanhos gerados.',403);
-            $price=wc_format_decimal((float)$c['unit']*$g,wc_get_price_decimals());
+            $price=self::price($c,$g);
             if (!is_numeric($price) || (float)$price<=0 || !is_finite((float)$price)) throw new DomainException('Preço fora do intervalo válido.',422);
             $plan[$g]=['id'=>$id,'sku'=>$sku,'price'=>$price,'delivered'=>$g+(int)$c['bonus']];
         }

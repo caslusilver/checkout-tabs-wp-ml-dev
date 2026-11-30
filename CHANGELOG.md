@@ -2,6 +2,12 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.41] - 2026-11-30
+
+- Vitrines compostas somente por famílias de gramagem usam cards lado a lado no desktop, com largura máxima de 340 px, espaçamento e quebra de linha responsiva. Mantém o layout nativo de listas mistas com outros produtos e a configuração mobile.
+- Título da página completa fica limitado à largura da foto no desktop; títulos da vitrine e da página quebram por palavras, com proteção contra regras de quebra por caractere do tema/Elementor.
+- Campo opcional Preço fixo do tamanho mínimo permite, por produto, cobrar por exemplo 110 no menor tamanho e manter os demais em gramas × preço por grama. Reutiliza a regra no preparo, prévia e validação do carrinho; preço nativo, multiplicador, impostos e checkout permanecem coerentes. Vazio restaura o cálculo normal; produtos associados manualmente precisam ter preço nativo correspondente, sem alteração automática externa.
+
 ## [v3.4.40] - 2026-11-30
 
 - Vitrine usa Escolher quantidade (g). Página e seletor recebem multiplicador nativo de 1 a 6 ao lado do preço, com totais formatados pelo WooCommerce e gramas/brinde totais atualizados sem escrever no carrinho ao selecionar.
