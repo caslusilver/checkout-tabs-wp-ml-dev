@@ -24,7 +24,9 @@
         <div class="cg-input-row"><span>Deslize para escolher</span><button type="button" class="cg-edit" data-edit>Digitar quantidade</button></div>
         <form class="cg-custom" hidden novalidate><label>Quantos gramas?<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Ex.: 34" aria-label="Quantidade em gramas"></label><button type="submit">Usar</button></form>
         <p class="cg-bonus" data-bonus aria-live="polite"><?php echo $c['bonus']?'Brinde de '.esc_html($c['bonus']).' g nesta embalagem.':'Você escolhe a gramagem total da embalagem.'; ?></p>
-        <div class="cg-checkout"><div><span>Total do produto</span><strong data-price>Selecione a quantidade</strong><small data-tax><?php echo wp_kses_post($p->get_price_suffix()); ?></small></div>
+        <div class="cg-checkout"><div class="cg-price-row"><div class="cg-price"><span>Total do produto</span><strong data-price aria-live="polite" aria-atomic="true">Selecione a quantidade</strong><small data-tax><?php echo wp_kses_post($p->get_price_suffix()); ?></small></div>
+            <label class="cg-quantity">Quantidade:<select data-quantity aria-label="Quantidade de unidades"><?php for($qty=1;$qty<=6;$qty++): ?><option value="<?php echo $qty; ?>"><?php echo $qty; ?></option><?php endfor; ?></select></label></div>
+            <button type="button" class="cg-buy" data-buy>Comprar agora</button>
             <button type="button" class="cg-add" data-add><img src="<?php echo esc_url(CHECKOUT_TABS_WP_ML_URL.'assets/images/add-shopping-cart.svg'); ?>" alt="" width="24" height="24"><span>Adicionar ao carrinho</span></button>
         </div>
         <p class="cg-feedback" role="status" aria-live="polite" data-feedback></p>

@@ -11,31 +11,33 @@ function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES);}function e
 function get_queried_object_id(){return 100;}function shortcode_atts($defaults,$atts,...$args){return array_replace($defaults,$atts);}function absint($s){return abs((int)$s);}
 function wp_enqueue_style(...$args){}function wp_enqueue_script(...$args){}function wp_style_is(...$args){return true;}function wp_print_styles(...$args){}
 function checkout_tabs_wp_ml_get_version(){return '3.4.35';}function admin_url($path){return 'https://fixture.example.test/'.$path;}function wp_create_nonce(...$args){return 'fixture-nonce';}
-function wc_get_price_to_display($p){return (float)$p->price;}function wc_price($v){return '<span class="amount">&#82;&#36;&nbsp;'.number_format((float)$v,2,',','.').'</span>';}function wp_strip_all_tags($s){return strip_tags($s);}
+function wc_get_price_to_display($p,$args=[]){return (float)$p->price*($args['qty']??1);}function wc_price($v){return '<span class="amount">&#82;&#36;&nbsp;'.number_format((float)$v,2,',','.').'</span>';}function wp_strip_all_tags($s){return strip_tags($s);}
+function wc_get_checkout_url(){return 'https://fixture.example.test/checkout/';}
 function get_theme_mod(...$args){return 0;}function get_bloginfo(...$args){return 'Loja de teste';}function home_url($p=''){return 'https://fixture.example.test'.$p;}function wc_get_page_permalink($s){return home_url('/shop/');}
 function wp_kses_post($s){return $s;}function wpautop($s){return '<p>'.$s.'</p>';}
 function check_ajax_referer(...$args){return $GLOBALS['nonce'];}function nocache_headers(){}function wp_parse_url($s,$part){return parse_url($s,$part);}function wc_load_cart(){}
 function maybe_unserialize($s){return is_string($s)&&str_starts_with($s,'a:')?unserialize($s):$s;}
 function get_transient($k){return $GLOBALS['transients'][$k]??false;}function set_transient($k,$v,...$args){$GLOBALS['transients'][$k]=$v;}
-function woocommerce_mini_cart(){echo '<div>Native cart fixture</div>';}function apply_filters($tag,$v,...$args){return $tag==='woocommerce_add_to_cart_validation'?($GLOBALS['allow_add']??true):$v;}
+function woocommerce_mini_cart(){echo '<div>Native cart fixture</div>';}function apply_filters($tag,$v,...$args){return $tag==='woocommerce_add_to_cart_validation'?($GLOBALS['allow_add']??true):($tag==='woocommerce_update_cart_validation'?($GLOBALS['allow_update']??true):$v);}
 class JsonResponse extends RuntimeException {function __construct(public $data,public $status,public $ok){parent::__construct('json');}}
 function wp_send_json_error($d,$s=400){throw new JsonResponse($d,$s,false);}function wp_send_json_success($d){throw new JsonResponse($d,200,true);}
 class WC_Admin_Meta_Boxes {static function add_error($m){$GLOBALS['errors'][]=$m;}}
 class Product {
-    public array $meta=[],$children=[];public bool $stock=true,$purchasable=true;public string $status='publish';
+    public array $meta=[],$children=[];public bool $stock=true,$purchasable=true,$sold=false;public int $stockLimit=1000;public string $status='publish';
     function __construct(public int $id,public string $type,public string $sku,public string $price=''){}
     function get_id(){return $this->id;}function is_type($type){return $this->type===$type;}function get_sku(){return $this->sku;}function get_status(){return $this->status;}function get_price(){return $this->price;}
     function get_meta($k,...$args){return $this->meta[$k]??'';}function update_meta_data($k,$v){$this->meta[$k]=$v;}function delete_meta_data($k){unset($this->meta[$k]);}function save_meta_data(){}
-    function get_children(){return $this->children;}function set_children($v){$this->children=$v;}function is_purchasable(){return $this->purchasable;}function is_in_stock(){return $this->stock;}function has_enough_stock($n){return $this->stock;}
+    function get_children(){return $this->children;}function set_children($v){$this->children=$v;}function is_purchasable(){return $this->purchasable;}function is_in_stock(){return $this->stock;}function has_enough_stock($n){return $this->stock&&$n<=$this->stockLimit;}function is_sold_individually(){return CTWPML_Grammage::generated_multiplier($this->sold,$this);}
     function get_name(){return $this->id===100?'Produto 1':'Filho de teste';}function get_image_id(){return 0;}function get_gallery_image_ids(){return [];}function get_image(...$args){return '<img class="cg-main-image" src="/fixture.svg" alt="Produto">';}
     function get_tax_status(){return 'taxable';}function get_tax_class(){return '';}
     function get_short_description(){return 'Uma descrição de referência, sem alteração do catálogo.';}function get_description(){return 'Descrição completa preservada.';}function get_price_suffix(){return '';}
 }
 class Cart {
-    public array $lines=[];public bool $reject=false;public int $writes=0;
+    public array $lines=[];public bool $reject=false,$normalize=false;public int $writes=0;
     function get_cart(){return $this->lines;}function generate_cart_id($id,...$args){return md5((string)$id);}function find_product_in_cart($key){return isset($this->lines[$key])?$key:'';}
     function add_to_cart($id,$qty){if($this->reject)return false;$k=md5((string)$id);$this->lines[$k]=['product_id'=>$id,'variation_id'=>0,'quantity'=>$qty,'data'=>wc_get_product($id)];$this->writes++;return $k;}
     function remove_cart_item($k){unset($this->lines[$k]);return true;}function calculate_totals(){}function set_session(){WC()->session->data['cart']=$this->lines;}function get_cart_hash(){return md5(serialize($this->lines));}
+    function set_quantity($key,$qty,$refresh=false){if($this->reject)return false;$this->lines[$key]['quantity']=$this->normalize?1:$qty;return true;}function set_cart_contents($lines){$this->lines=$lines;}
 }
 class Session {
     public array $data=[];public ?array $stored=null;

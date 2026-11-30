@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.40] - 2026-11-30
+
+- Vitrine usa Escolher quantidade (g). Página e seletor recebem multiplicador nativo de 1 a 6 ao lado do preço, com totais formatados pelo WooCommerce e gramas/brinde totais atualizados sem escrever no carrinho ao selecionar.
+- Comprar agora inclui a seleção, aguarda persistência da sessão e segue para o checkout configurado, sem abrir o minicarrinho nem emitir pedido/pagamento. Adicionar ao carrinho permanece na página e preserva o evento/fragments existentes, com botão azul claro e texto/ícone azul; Comprar agora usa azul forte e texto branco.
+- Endpoint valida unidades no servidor, estoque e filtros Woo; repetição define a quantidade absoluta sem somar duplicatas. Alterar gramagem ainda exige confirmação e preserva os demais produtos. Filhos gerados pelo módulo permitem múltiplas unidades, inclusive compatibilidade com os antigos marcados como venda individual; produtos comuns/manuais mantêm suas restrições.
+- Mantém SKU por tamanho e quantity nativo por unidades. Resumo Gr, peso de frete e cálculo do Woo acompanham a quantidade; não cria SKU novo para o total multiplicado. Requisições antigas sem quantidade preservam unidades já existentes. Controles são restaurados em erro e retorno de navegação.
+
 ## [v3.4.39] - 2026-11-29
 
 - Card nativo das famílias com Gramagem · ML ativa recebe imagem contida, título legível, preço com contraste, orientação da quantidade e botão azul Escolher gramagem. Reutiliza os loops/links nativos do WooCommerce, sem afetar produtos comuns ou trocar o destino do template de produto.

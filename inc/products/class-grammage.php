@@ -22,6 +22,7 @@ final class CTWPML_Grammage {
         add_filter('woocommerce_product_add_to_cart_text', [__CLASS__, 'catalog_button'], 10, 2);
         add_action('woocommerce_before_shop_loop_item', [__CLASS__, 'catalog_assets'], 5);
         add_action('woocommerce_after_shop_loop_item_title', [__CLASS__, 'catalog_hint'], 11);
+        add_filter('woocommerce_is_sold_individually', [__CLASS__, 'generated_multiplier'], 10, 2);
     }
 
     public static function snapshot(): void {
@@ -198,29 +199,54 @@ final class CTWPML_Grammage {
     }
 
     /** Pure Woo identity: recovery links and existing webhook SKU consumers keep working. */
-    public static function add(int $family, $grams, bool $replace=false): array {
+    public static function quantity($value): int {
+        if ((!is_string($value) && !is_int($value)) || !preg_match('/^[1-6]$/D',(string)$value)) throw new DomainException('Escolha uma quantidade de 1 a 6 unidades.',422);
+        return (int)$value;
+    }
+
+    public static function generated_multiplier(bool $sold, $product): bool {
+        if (!$sold || $product->get_meta('_ctwpml_grammage_generated',true)!=='yes') return $sold;
+        $parent=wc_get_product((int)$product->get_meta('_ctwpml_grammage_family',true));
+        return $parent && self::cart_grams($product,1)!==null ? false : $sold;
+    }
+
+    public static function add(int $family, $grams, bool $replace=false, $quantity=null): array {
+        $wanted=$quantity===null?null:self::quantity($quantity);
         [$child,$c,$g]=self::resolve($family,$grams); $cart=WC()->cart;
         $key=$cart->generate_cart_id($child->get_id(),0,[],[]);
         $existing=$cart->find_product_in_cart($key); $other=[];
         foreach ($cart->get_cart() as $k=>$line) if (!$line['variation_id'] && in_array((int)$line['product_id'],array_column($c['map'],'id'),true) && $k!==$existing) $other[]=$k;
         if ($other && !$replace) throw new DomainException('Você já tem outra gramagem deste produto no carrinho. Deseja trocar pela seleção atual?',409);
+        $wanted=$wanted??($existing?(int)($cart->get_cart()[$existing]['quantity']??1):1);
+        if (!$child->has_enough_stock($wanted) || ($wanted>1 && $child->is_sold_individually())) throw new DomainException('Esta quantidade de unidades não está disponível. Escolha uma quantidade menor.',409);
         // Never delete a previous selection before Woo accepts the new product/extension validation.
         if (!$existing) {
-            if (!apply_filters('woocommerce_add_to_cart_validation',true,$child->get_id(),1)) throw new DomainException('Este produto não pôde ser adicionado. Confira as opções ou fale com a loja.',409);
+            if (!apply_filters('woocommerce_add_to_cart_validation',true,$child->get_id(),$wanted)) throw new DomainException('Este produto não pôde ser adicionado. Confira as opções ou fale com a loja.',409);
             $before=$cart->get_cart();
-            $existing=$cart->add_to_cart($child->get_id(),1);
+            $existing=$cart->add_to_cart($child->get_id(),$wanted);
             if (!$existing) throw new DomainException('Não foi possível adicionar. Confira a disponibilidade e tente novamente.',409);
             $line=$cart->get_cart()[$existing]??[];
-            if ($existing!==$key || (float)($line['quantity']??0)!==1.0) {
+            if ($existing!==$key || (float)($line['quantity']??0)!==(float)$wanted) {
                 if (isset($before[$existing])) $cart->set_quantity($existing,$before[$existing]['quantity'],false);
                 else $cart->remove_cart_item($existing);
                 throw new DomainException('Este produto usa opções ou quantidades adicionais incompatíveis com o seletor. Use sua página original ou fale com a loja.',409);
+            }
+        } elseif ((int)$cart->get_cart()[$existing]['quantity']!==$wanted) {
+            $beforeCart=$cart->get_cart();$before=$beforeCart[$existing];
+            if (!apply_filters('woocommerce_update_cart_validation',true,$existing,$before,$wanted)) throw new DomainException('Não foi possível alterar a quantidade deste produto.',409);
+            try {
+                $accepted=$cart->set_quantity($existing,$wanted,false);
+                if ($accepted===false || (float)($cart->get_cart()[$existing]['quantity']??0)!==(float)$wanted) throw new RuntimeException('Quantity rejected');
+            } catch (Throwable $e) {
+                $cart->set_cart_contents($beforeCart);
+                $cart->set_session();
+                throw new DomainException('Não foi possível alterar a quantidade. A seleção anterior foi mantida.',409);
             }
         }
         foreach ($other as $k) $cart->remove_cart_item($k);
         $cart->calculate_totals(); $cart->set_session();
         $qty=(float)($cart->get_cart()[$existing]['quantity']??1);
-        return ['message'=>$qty===1.0?'Seleção no carrinho.':'Este produto já está no carrinho com '.$qty.' embalagens. Confira a quantidade no carrinho.','product_id'=>$child->get_id(),'grams'=>$g,'cart_url'=>wc_get_cart_url()];
+        return ['message'=>'Seleção no carrinho.','product_id'=>$child->get_id(),'grams'=>$g,'quantity'=>(int)$qty,'grams_total'=>($g+(int)$c['bonus'])*(int)$qty,'cart_url'=>wc_get_cart_url(),'checkout_url'=>wc_get_checkout_url()];
     }
 
     public static function ajax(): void {
@@ -252,7 +278,7 @@ final class CTWPML_Grammage {
             set_transient($bucket,$count+1,60);
             $id=$_POST['product']??null;
             if (!is_scalar($id) || !preg_match('/^[1-9]\d{0,9}$/D',(string)$id)) throw new DomainException('Produto inválido.',422);
-            $data=self::add((int)$id,$_POST['grams']??null,($_POST['replace']??'')==='1');
+            $data=self::add((int)$id,$_POST['grams']??null,($_POST['replace']??'')==='1',array_key_exists('quantity',$_POST)?self::quantity($_POST['quantity']):null);
             WC()->session->save_data();
             $level=ob_get_level(); ob_start();
             try { woocommerce_mini_cart(); $mini=ob_get_contents(); }
@@ -263,7 +289,7 @@ final class CTWPML_Grammage {
         catch (Throwable $e) { $status=500; $data=['message'=>'Não foi possível atualizar o carrinho. Confira seu carrinho antes de tentar novamente.']; }
         finally { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
         if ($status!==200) wp_send_json_error($data,$status);
-        if (function_exists('ctwpml_write_isolated_debug_log')) ctwpml_write_isolated_debug_log('info','GRAMMAGE_ADDED product_id='.(int)$data['product_id'].' grams='.(int)$data['grams']);
+        if (function_exists('ctwpml_write_isolated_debug_log')) ctwpml_write_isolated_debug_log('info','GRAMMAGE_ADDED product_id='.(int)$data['product_id'].' grams='.(int)$data['grams'].' quantity='.(int)$data['quantity']);
         wp_send_json_success($data);
     }
 
@@ -286,7 +312,7 @@ final class CTWPML_Grammage {
     }
 
     public static function catalog_button(string $text, $product): string {
-        return self::catalog_family($product)?'Escolher gramagem':$text;
+        return self::catalog_family($product)?'Escolher quantidade (g)':$text;
     }
 
     public static function catalog_assets(): void {
@@ -325,7 +351,12 @@ final class CTWPML_Grammage {
         try { $p=self::family(absint($a['produto'])); } catch (DomainException $e) { return '<p class="ctwpml-grams-unavailable">'.esc_html($e->getMessage()).'</p>'; }
         $c=self::config($p); $options=[];
         foreach ($c['map'] as $g=>$row) {
-            try { [$child]=self::resolve($p->get_id(),(string)$g); $options[$g]=['price'=>html_entity_decode(wp_strip_all_tags(wc_price(wc_get_price_to_display($child))),ENT_QUOTES,'UTF-8'),'available'=>true]; }
+            try {
+                [$child]=self::resolve($p->get_id(),(string)$g);
+                $totals=[];
+                for ($qty=1;$qty<=6;$qty++) if ($child->has_enough_stock($qty) && ($qty===1 || !$child->is_sold_individually())) $totals[$qty]=html_entity_decode(wp_strip_all_tags(wc_price(wc_get_price_to_display($child,['qty'=>$qty]))),ENT_QUOTES,'UTF-8');
+                $options[$g]=['price'=>$totals[1],'totals'=>$totals,'available'=>true];
+            }
             catch (DomainException $e) { $options[$g]=['available'=>false,'reason'=>$e->getMessage()]; }
         }
         $version=checkout_tabs_wp_ml_get_version();

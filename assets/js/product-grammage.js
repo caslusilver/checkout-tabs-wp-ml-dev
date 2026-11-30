@@ -8,9 +8,14 @@
         try { config = JSON.parse(root.dataset.config); } catch (_) { return; }
         const minimum = Number(config.min) || 4, maximum = Math.max(30, minimum);
         const q = s => root.querySelector(s), ruler = q('.cg-ruler'), buttons = [...root.querySelectorAll('[data-grams]')];
-        const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), feedback = q('[data-feedback]');
-        let selected = 0, busy = false, moved = false, timer = 0, userScroll = false, down = null, programmatic = false;
-        const available = grams => config.options[String(grams)]?.available;
+        const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), buy = q('[data-buy]'), units = q('[data-quantity]'), feedback = q('[data-feedback]');
+        let selected = 0, busy = false, moved = false, timer = 0, userScroll = false, down = null, programmatic = false, intent = 'cart', navigating = false;
+        const quantity = () => Number(units.value);
+        const available = grams => !!config.options[String(grams)]?.available && !!config.options[String(grams)]?.totals?.[quantity()];
+        function controls() {
+            units.disabled = busy;
+            [add, buy].forEach(button => { button.disabled = busy || !available(selected); button.setAttribute('aria-disabled', String(button.disabled)); });
+        }
         function message(text, error = false) {
             feedback.textContent = text;
             feedback.classList.toggle('cg-error', error);
@@ -20,14 +25,16 @@
             const row = config.options[String(grams)];
             q('[data-selected]').textContent = grams;
             buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.grams) === grams)));
-            q('[data-price]').textContent = row?.available ? row.price : 'Indisponível neste tamanho';
-            q('[data-bonus]').textContent = config.bonus ? `${grams} g + ${config.bonus} g de brinde. Você recebe ${grams + config.bonus} g.` : `Você recebe ${grams} g nesta embalagem.`;
+            [...units.options].forEach(option => { option.disabled = !row?.totals?.[option.value]; });
+            const count = quantity(), delivered = (grams + config.bonus) * count;
+            q('[data-price]').textContent = available(grams) ? row.totals[count] : 'Indisponível nesta quantidade';
+            q('[data-bonus]').textContent = count > 1 ? `${grams} g × ${count} unidades = ${grams * count} g comprados.${config.bonus ? ` Com o brinde, você recebe ${delivered} g.` : ` Você recebe ${delivered} g.`}` : (config.bonus ? `${grams} g + ${config.bonus} g de brinde. Você recebe ${grams + config.bonus} g.` : `Você recebe ${grams} g nesta embalagem.`);
             const badge = q('[data-weight]');
-            if (badge) { badge.hidden = false; badge.textContent = `${grams + config.bonus} g`; }
+            if (badge) { badge.hidden = false; badge.textContent = `${delivered} g`; }
             q('.cg-conflict').hidden = true;
             root.classList.remove('cg-invalid');
-            message(row?.available ? '' : row?.reason || 'Esta quantidade ainda não foi preparada para compra. Escolha outro tamanho cadastrado.', !row?.available);
-            add.setAttribute('aria-disabled', String(!row?.available));
+            message(available(grams) ? '' : row?.reason || 'Esta quantidade de unidades não está disponível. Escolha uma quantidade menor.', !available(grams));
+            controls();
         }
         function center(button, smooth = true) {
             programmatic = true;
@@ -96,16 +103,18 @@
             if (!image) return;
             image.src = button.dataset.image; image.removeAttribute('srcset'); image.removeAttribute('sizes');
         }));
-        async function submit(replace = false) {
+        units.addEventListener('change', () => { if (!busy) paint(selected); });
+        async function submit(replace = false, destination = 'cart') {
             if (busy) return;
             if (!selected) { root.classList.add('cg-invalid'); message('Selecione quantos gramas você quer levar.', true); ruler.focus(); return; }
             if (!available(selected)) { message(config.options[String(selected)]?.reason || 'Escolha um tamanho disponível.', true); return; }
-            busy = true; root.classList.add('cg-busy'); root.setAttribute('aria-busy', 'true'); add.disabled = true;
+            intent = destination;
+            busy = true; root.classList.add('cg-busy'); root.setAttribute('aria-busy', 'true'); controls();
             q('.cg-conflict').hidden = true; message('Adicionando ao carrinho…');
             const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 20000);
             try {
                 const body = new FormData();
-                Object.entries({action: 'ctwpml_grammage_add', nonce: config.nonce, product: config.product, grams: selected, replace: replace ? '1' : '0'}).forEach(([k, v]) => body.append(k, v));
+                Object.entries({action: 'ctwpml_grammage_add', nonce: config.nonce, product: config.product, grams: selected, quantity: quantity(), replace: replace ? '1' : '0'}).forEach(([k, v]) => body.append(k, v));
                 const response = await fetch(config.ajax, {method: 'POST', credentials: 'same-origin', body, signal: controller.signal});
                 const result = await response.json();
                 if (!result.success) {
@@ -113,18 +122,25 @@
                     throw new Error(result.data?.message || 'Não foi possível adicionar. Tente novamente.');
                 }
                 message(result.data.message || 'Seleção no carrinho.');
-                if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [result.data.fragments || {}, result.data.cart_hash || '', window.jQuery(add)]);
+                if (destination === 'checkout') {
+                    const checkout = new URL(result.data.checkout_url);
+                    if (checkout.origin !== window.location.origin || !/^https?:$/.test(checkout.protocol)) throw new Error('Abra seu carrinho para continuar a compra.');
+                    window.location.assign(checkout.href);
+                    navigating = true;
+                } else if (window.jQuery) window.jQuery(document.body).trigger('added_to_cart', [result.data.fragments || {}, result.data.cart_hash || '', window.jQuery(add)]);
             } catch (e) {
                 message(e.name === 'AbortError' ? 'A resposta demorou. Confira seu carrinho antes de tentar novamente.' : e.message || 'Confira a conexão e tente novamente.', true);
             } finally {
-                clearTimeout(timeout); busy = false; add.disabled = false; root.classList.remove('cg-busy'); root.setAttribute('aria-busy', 'false'); q('.cg-cart-link').hidden = false;
+                clearTimeout(timeout); busy = navigating; controls(); root.classList.toggle('cg-busy', busy); root.setAttribute('aria-busy', String(busy)); q('.cg-cart-link').hidden = false;
             }
         }
         add.addEventListener('click', () => submit());
-        q('[data-replace]').addEventListener('click', () => submit(true));
+        buy.addEventListener('click', () => submit(false, 'checkout'));
+        q('[data-replace]').addEventListener('click', () => submit(true, intent));
         q('[data-keep]').addEventListener('click', () => { q('.cg-conflict').hidden = true; message('A seleção atual do carrinho foi mantida.'); });
         // Start at the configured minimum; availability and native SKU checks still apply.
         choose(minimum, false);
+        window.addEventListener('pageshow', event => { if (event.persisted) { busy = false; navigating = false; root.classList.remove('cg-busy'); root.setAttribute('aria-busy', 'false'); controls(); } });
         if (window.ResizeObserver) new ResizeObserver(() => { if (!down) { const b = buttons.find(b => Number(b.dataset.grams) === (selected || minimum)); if (b) center(b, false); } }).observe(ruler);
     }
     const scan = () => document.querySelectorAll('.ctwpml-grams').forEach(init);
