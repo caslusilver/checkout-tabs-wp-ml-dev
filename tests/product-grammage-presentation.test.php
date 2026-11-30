@@ -11,7 +11,7 @@ $c['bonus']=0;$parent->meta[CTWPML_Grammage::META]=$c;expect(CTWPML_Grammage::ca
 $c['bonus']=2;$parent->meta[CTWPML_Grammage::META]=$c;
 expect(CTWPML_Grammage::catalog_classes(['product'],$parent),['product','ctwpml-grams-card'],'family scoped card');
 expect(CTWPML_Grammage::catalog_classes(['product'],$products[200]),['product'],'ordinary class unchanged');
-expect(CTWPML_Grammage::catalog_button('Ver produtos',$parent),'Escolher gramagem','clear native CTA');
+expect(CTWPML_Grammage::catalog_button('Ver produtos',$parent),'Escolher quantidade (g)','clear native CTA');
 expect(CTWPML_Grammage::catalog_button('Comprar',$products[200]),'Comprar','ordinary CTA unchanged');
 $c['enabled']=false;$parent->meta[CTWPML_Grammage::META]=$c;expect(CTWPML_Grammage::catalog_classes(['product'],$parent),['product'],'disabled family unchanged');$c['enabled']=true;$parent->meta[CTWPML_Grammage::META]=$c;
 

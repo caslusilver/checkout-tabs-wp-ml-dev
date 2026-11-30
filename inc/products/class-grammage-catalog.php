@@ -68,10 +68,11 @@ final class CTWPML_Grammage_Catalog {
             $plan=self::plan($parent,$c);$map=[];
             foreach ($plan as $g=>$row) {
                 $child=$row['id']?wc_get_product($row['id']):new WC_Product_Simple();
-                if ($row['id']) $backups[$row['id']]=array_intersect_key($child->get_data(),array_flip(['name','status','price','regular_price','sale_price','date_on_sale_from','date_on_sale_to','stock_status','weight','image_id','tax_status','tax_class']));
+                if ($row['id']) $backups[$row['id']]=array_intersect_key($child->get_data(),array_flip(['name','status','price','regular_price','sale_price','date_on_sale_from','date_on_sale_to','stock_status','weight','image_id','tax_status','tax_class','sold_individually']));
                 else {
-                    $child->set_sku($row['sku']);$child->set_status('publish');$child->set_catalog_visibility('hidden');$child->set_sold_individually(true);$child->set_manage_stock(false);
+                    $child->set_sku($row['sku']);$child->set_status('publish');$child->set_catalog_visibility('hidden');$child->set_manage_stock(false);
                 }
+                $child->set_sold_individually(false);
                 $child->set_name($parent->get_name().' — '.($c['bonus']?'Compre '.$g.' g e leve '.$row['delivered'].' g':$g.' g'));
                 $child->set_status('publish');
                 $child->set_tax_status($parent->get_tax_status());$child->set_tax_class($parent->get_tax_class());

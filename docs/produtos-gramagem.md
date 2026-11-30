@@ -1,10 +1,10 @@
-# Produtos por gramagem — cadastro simplificado 3.4.39
+# Produtos por gramagem — cadastro simplificado 3.4.40
 
 Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
 ## Camada 1 — Criar a família
 
-1. Atualize o plugin de testes pelo Git Updater para 3.4.39.
+1. Atualize o plugin de testes pelo Git Updater para 3.4.40.
 2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
 3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
 4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
@@ -74,7 +74,7 @@ Para ensaiar numa página de vitrine separada, sem editar a home, use o shortcod
 
 O card nativo abre a página nativa do agrupado. Marque **Usar na página nativa** em Gramagem · ML para que essa página use a roldana no lugar do formulário agrupado padrão. O restante da página continua sob o template do tema/Elementor.
 
-Na 3.4.39, o card dos loops WooCommerce dessas famílias recebe apresentação compacta, título, preço nativo e botão Escolher gramagem. O shortcode `[products]` continua igual. A melhoria é restrita aos agrupados com Gramagem · ML ativa e aos templates que executam os hooks nativos de produto; construtores que substituem todo o loop precisam de validação específica. Outros produtos mantêm a apresentação anterior.
+Na 3.4.39, o card dos loops WooCommerce dessas famílias recebe apresentação compacta, título e preço nativo; na 3.4.40, o botão passa a Escolher quantidade (g). O shortcode `[products]` continua igual. A melhoria é restrita aos agrupados com Gramagem · ML ativa e aos templates que executam os hooks nativos de produto; construtores que substituem todo o loop precisam de validação específica. Outros produtos mantêm a apresentação anterior.
 
 O shortcode de página completa é independente desse card. Se quiser o layout completo também na página nativa, use o shortcode completo no template Single Product do Elementor, substituindo os widgets duplicados de título/galeria/compra. Em contexto de produto, `[checkout_ml_gramagem]` pode omitir o ID e usar o produto atual. Não é necessário substituir a home nem o tema para o primeiro teste.
 
@@ -91,14 +91,16 @@ No resumo final da compra, **Qtd** continua sendo o número de unidades do SKU; 
 
 ## Camada 6 — Carrinho, checkout e integração
 
-1. Na página de teste, escolha uma quantidade e confira comprado, brinde, entregue e preço.
-2. Clique em Adicionar ao carrinho. Entra um produto simples real com **quantity 1**; gramas não viram quantidade de unidades. O minicarrinho existente recebe fragments e evento Woo padrão.
-3. Adicionar a mesma seleção novamente não aumenta unidades. Outra gramagem pede Trocar gramagem ou Manter atual. Outros produtos do carrinho são preservados.
+1. Na página de teste, escolha a gramagem por unidade e confira comprado, brinde e preço. Ao lado do preço, escolha **Quantidade de 1 a 6**. O preço total vem do WooCommerce e o selo/descrição mostram as gramas totais. Mudar a seleção não escreve no carrinho.
+2. Clique em **Adicionar ao carrinho** para permanecer na página e abrir o minicarrinho como antes, ou **Comprar agora** para incluir a seleção e ir ao checkout configurado da loja. Não conclui pedido nem pagamento automaticamente.
+3. Entra o produto simples real com **quantity igual às unidades escolhidas**: por exemplo 30 g × 6 → quantity 6 do SKU de 30 g, 180 g comprados, mais eventual brinde por unidade. Não cria SKU de 180 g. Repetir o clique define a quantidade escolhida sem somar; outra gramagem pede confirmação. Outros produtos são preservados.
 4. Avance pelo checkout já existente: dados/login, endereço, entrega, cupom, pagamento e conferência. Essa melhoria não troca os fluxos de autenticação, frete, cupom ou pagamento.
-5. Num pedido fictício, confira ID/SKU real do filho, preço/total, quantidade 1, peso/frete e metadados do item: gramas comprados, brinde, entregues e snapshot do SKU.
+5. Num pedido fictício, confira ID/SKU real do filho, preço/total, quantity de unidades, peso/frete e metadados do item: gramas comprados, brinde, entregues e snapshot do SKU. Os metadados de gramas existentes continuam por unidade; Qtd e Gr do resumo indicam unidades e total entregue da linha. O consumidor da automação deve interpretar quantity nativo, como nos produtos comuns.
 6. Se simular pagamento, use seu provedor/fluxo de testes. O agente não realizou pedidos, pagamentos, atualizações ou alterações na instalação do site.
 
 Não considere o sufixo como preço: o preço sempre usa gramas comprados × preço por grama; o campo Quantidade no SKU escolhe o que será codificado. O peso físico sempre considera entregue + embalagem. Cupons/frete/totais continuam nativos.
+
+O endpoint limita a seleção explícita a 1–6 e valida estoque/regras no servidor. O modo automático gera filhos que permitem múltiplas unidades; os filhos gerados antigos recebem compatibilidade em tempo de execução, sem exigir alteração remota pelo agente. Produtos associados manualmente conservam sua regra nativa de venda individual: se houver, somente 1 unidade fica disponível. Se a quantidade maior ficar indisponível após trocar gramagem, escolha uma quantidade menor; a interface não reduz unidades silenciosamente. Payload antigo sem campo quantity preserva uma quantidade que já exista no carrinho.
 
 ## Alternativa — Associar produtos existentes visualmente
 
