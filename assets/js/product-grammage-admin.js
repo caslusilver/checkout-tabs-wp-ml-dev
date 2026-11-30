@@ -30,7 +30,9 @@
             const note = root.querySelector('[data-grams-preview-note]'), prefix = document.getElementById('_sku')?.value.trim() || '';
             note.classList.remove('cga-warning');
             const bonus = number(field('bonus').value), min = number(field('minimum').value), digits = number(field('digits').value), unit = number(field('unit').value);
+            const fixedRaw = field('minimum_price').value.trim(), fixed = number(fixedRaw);
             body.replaceChildren();
+            if (fixedRaw && (!/^\d{1,12}(?:[.,]\d{1,6})?$/.test(fixedRaw) || !Number.isFinite(fixed) || fixed <= 0)) { note.textContent = 'Informe um preço fixo mínimo maior que zero, sem separador de milhar, ou deixe vazio.'; return; }
             if (!prefix || !Number.isInteger(bonus) || bonus < 0 || !Number.isInteger(min) || min < 2 || min % 2 || !Number.isInteger(digits) || digits < 2 || digits > 8 || !Number.isFinite(unit) || unit <= 0) {
                 note.textContent = 'Preencha o prefixo em Inventário, preço por grama, brinde e mínimo para visualizar. Nada é criado nesta prévia.'; return;
             }
@@ -42,7 +44,7 @@
             [...new Set(values)].sort((a, b) => a - b).forEach(g => {
                 const delivered = g + bonus, sku = prefix + String(field('sku_basis').value === 'delivered' ? delivered : g).padStart(digits, '0');
                 const row = document.createElement('tr');
-                [g + ' g', bonus + ' g', delivered + ' g', sku, (unit * g).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})].forEach(text => row.append(textCell(text)));
+                [g + ' g', bonus + ' g', delivered + ' g', sku, (fixedRaw && g === first ? fixed : unit * g).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})].forEach(text => row.append(textCell(text)));
                 body.append(row);
             });
             if (!field('enabled').checked) {
