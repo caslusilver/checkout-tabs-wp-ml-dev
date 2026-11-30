@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.42] - 2026-11-30
+
+- Separação na primeira aba Motoboy destaca em azul o total de gramas entregues dos itens do pedido, multiplicando cada snapshot por suas unidades. Continua visível com o cartão recolhido; itens antigos/sem gramagem não são inferidos pelo SKU ou peso de frete, e totais parciais são identificados.
+- Cards de paradas mostram rota pequena à esquerda, número da parada grande azul à direita e endereço preto, com contraste protegido contra tema/Elementor. Preserva cópia, edição, seleção, mapas e transições existentes.
+- Roldana sugere tamanhos até 12 g sem reduzir o catálogo preparado, o multiplicador 1–6 ou a digitação personalizada. Mínimos configurados acima de 12 g continuam respeitados.
+- Adicionar ao carrinho e Comprar agora pedem confirmação do total entregue, incluindo unidades e brinde. Corrigir, Escape ou fechar não alteram o carrinho; confirmação mantém os guardas contra duplicação, disponibilidade e intenção de compra, inclusive na troca de tamanho.
+
 ## [v3.4.41] - 2026-11-30
 
 - Vitrines compostas somente por famílias de gramagem usam cards lado a lado no desktop, com largura máxima de 340 px, espaçamento e quebra de linha responsiva. Mantém o layout nativo de listas mistas com outros produtos e a configuração mobile.

@@ -18,7 +18,7 @@
         <div class="cg-picked" aria-live="polite"><strong data-selected>—</strong><span>gramas</span></div>
         <div class="cg-ruler-wrap"><span class="cg-pointer" aria-hidden="true"></span>
             <div class="cg-ruler" tabindex="0" role="group" aria-label="Gramagem. Deslize ou use as setas para escolher.">
-                <?php for ($g=$config['min'];$g<=max(30,$config['min']);$g+=2): ?><button type="button" data-grams="<?php echo $g; ?>" aria-pressed="false" aria-label="<?php echo $g; ?> gramas"><?php echo $g; ?><i aria-hidden="true"></i></button><?php endfor; ?>
+                <?php for ($g=$config['min'];$g<=max(12,$config['min']);$g+=2): ?><button type="button" data-grams="<?php echo $g; ?>" aria-pressed="false" aria-label="<?php echo $g; ?> gramas"><?php echo $g; ?><i aria-hidden="true"></i></button><?php endfor; ?>
             </div>
         </div>
         <div class="cg-input-row"><span>Deslize para escolher</span><button type="button" class="cg-edit" data-edit>Digitar quantidade</button></div>
@@ -32,6 +32,12 @@
         <p class="cg-feedback" role="status" aria-live="polite" data-feedback></p>
         <div class="cg-conflict" hidden><p>Trocar a gramagem deste produto? Os outros produtos serão preservados.</p><button type="button" data-replace>Trocar gramagem</button><button type="button" data-keep>Manter atual</button></div>
         <a class="cg-cart-link" href="<?php echo esc_url(wc_get_cart_url()); ?>" hidden>Ver meu carrinho</a>
+        <dialog class="cg-confirm" aria-label="Confirmar quantidade em gramas">
+            <h2>Você selecionou a quantidade certa?</h2>
+            <p>Você vai levar, no total:</p><strong class="cg-confirm-total" data-confirm-total></strong>
+            <p data-confirm-description></p>
+            <div class="cg-confirm-actions"><button type="button" class="cg-buy" data-confirm>Sim, continuar</button><button type="button" class="cg-add" data-cancel>Corrigir quantidade</button></div>
+        </dialog>
         <noscript>Ative o JavaScript para usar este seletor.</noscript>
     </div>
 <?php if ($full): ?></div><?php if ($p->get_description()): ?><details class="cg-description"><summary>Sobre o produto</summary><div><?php echo wp_kses_post(wpautop($p->get_description())); ?></div></details><?php endif; ?><footer class="cg-footer">Confira o frete e as opções de pagamento no checkout.</footer><?php endif; ?>

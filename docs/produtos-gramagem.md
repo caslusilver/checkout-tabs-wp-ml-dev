@@ -1,10 +1,10 @@
-# Produtos por gramagem — cadastro simplificado 3.4.41
+# Produtos por gramagem — cadastro simplificado 3.4.42
 
 Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
 ## Camada 1 — Criar a família
 
-1. Atualize o plugin de testes pelo Git Updater para 3.4.41.
+1. Atualize o plugin de testes pelo Git Updater para 3.4.42.
 2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
 3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
 4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
@@ -62,6 +62,10 @@ Crie uma página em branco/canvas no seu ambiente de testes. Troque 123 pelo **I
 O número é o ID do WordPress; não é o SKU/prefixo. Este shortcode entrega Voltar à loja, título, foto com selo da quantidade entregue, galeria, descrição curta, roldana por toque/mouse/teclado, digitação, preço, brinde, botão com o SVG fornecido, retorno do carrinho e descrição completa. O cabeçalho extra com logo/Compra segura foi removido em 3.4.38.
 
 O mínimo configurado já começa selecionado e com preço calculado, normalmente 4 g. Isso não adiciona ao carrinho automaticamente. Se o mínimo estiver indisponível, o aviso e o bloqueio permanecem; o cliente pode escolher outro tamanho disponível. Campanhas respeitam o mínimo comprado calculado conforme a regra de brinde, sem forçar 4 g para todos os produtos.
+
+Desde 3.4.42, a roldana mostra sugestões até **12 g** (4, 6, 8, 10, 12 no mínimo usual). **Digitar quantidade** continua aceitando tamanhos maiores que estejam preparados, e o multiplicador permanece de 1 a 6. Não apaga os filhos acima de 12 g nem muda preço/SKU/estoque. Se o administrador definir mínimo acima de 12 g, esse mínimo ainda aparece e é respeitado.
+
+Antes de **Adicionar ao carrinho** ou **Comprar agora**, o diálogo pergunta **Você selecionou a quantidade certa?**, informa o total entregue e discrimina unidades/gramas por unidade/brinde. Exemplo: 10 g + 2 g de brinde, quantidade 6 → **72 g**. **Corrigir quantidade**, Escape ou tocar fora fecham sem escrever no carrinho; **Sim, continuar** mantém o destino escolhido e só então usa o endpoint existente. Trocar uma gramagem já no carrinho conserva sua confirmação própria de substituição.
 
 Para somente o bloco de compra:
 

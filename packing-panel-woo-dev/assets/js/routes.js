@@ -325,8 +325,10 @@
                         'aria-label': 'Copiar dados para o motoboy' }, el('span', { class: 'dashicons dashicons-admin-page', 'aria-hidden': 'true' }))));
             const details = el('details', { class: 'ppwoo-route-order', 'data-group-key': key },
                 el('summary', {},
-                    el('span', { class: 'ppwoo-stop-position' }, position ? 'Parada ' + position + ' de ' + context.total +
-                        (order.is_last ? ' · Última parada' : '') : 'Parada pendente'),
+                    el('span', { class: 'ppwoo-route-summary-slot' }, context.slot ? 'Rota ' + context.slot : 'Sem rota'),
+                    el('span', { class: 'ppwoo-stop-position' },
+                        el('small', {}, 'Parada '), el('strong', {}, position ? String(position).padStart(2, '0') : '—'),
+                        el('small', {}, position ? ' de ' + context.total + (order.is_last ? ' · Última' : '') : ' Pendente')),
                     el('span', { class: 'ppwoo-route-identity' }, '#' + order.number,
                         el('span', { class: 'ppwoo-route-private-recipient' }, order.name ? ' · ' + order.name : '')),
                     el('small', { class: 'ppwoo-route-private-recipient ppwoo-order-address-summary' }, address),
