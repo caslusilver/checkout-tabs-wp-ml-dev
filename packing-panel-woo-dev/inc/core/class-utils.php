@@ -625,12 +625,16 @@ class PPWOO_Utils {
             foreach ($order->get_items() as $item_id => $item) {
                 $product = $item->get_product();
                 $image_id = $product ? $product->get_image_id() : 0;
+                // Frozen order metadata: never infer grams from a SKU or shipping weight.
+                $grams = $item->get_meta('Gramas entregues');
+                $units = $item->get_quantity();
                 $items[] = array(
                     'item_id' => $item_id,
                     'product_id' => $item->get_product_id(),
                     'variation_id' => $item->get_variation_id(),
                     'name' => $item->get_name(),
                     'quantity' => $item->get_quantity(),
+                    'grams_total' => is_numeric($grams) && is_numeric($units) && is_finite((float)$grams) && is_finite((float)$units) && $grams > 0 && $units > 0 ? (float)$grams * (float)$units : null,
                     'total' => floatval($item->get_total()),
                     'image_url' => $image_id ? wp_get_attachment_image_url($image_id, 'thumbnail') : self::get_placeholder_image_url(),
                 );
@@ -641,6 +645,21 @@ class PPWOO_Utils {
             return $order['items'];
         }
         return array();
+    }
+
+    /** Display a truthful sum; legacy/non-gram items are explicitly unidentified. */
+    public static function order_grams_markup($items) {
+        $total = 0;
+        $unknown = 0;
+        foreach ($items as $item) {
+            $grams = $item['grams_total'] ?? null;
+            if (!is_numeric($grams) || !is_finite((float)$grams) || $grams <= 0) { $unknown++; continue; }
+            $total += (float)$grams;
+        }
+        $label = $total > 0 ? ($unknown ? 'Gramas identificados' : 'Total de gramas') : 'Gramagem não informada';
+        return '<div class="ppwoo-order-grams"><small>' . esc_html($label) . '</small>' .
+            ($total > 0 ? '<strong>' . esc_html(number_format_i18n($total, floor($total) == $total ? 0 : 2)) . ' g</strong>' : '') .
+            ($total > 0 && $unknown ? '<small>Há itens sem gramagem registrada.</small>' : '') . '</div>';
     }
     
     /**

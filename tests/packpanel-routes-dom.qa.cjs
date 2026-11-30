@@ -105,6 +105,9 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     assert.equal(firstCard.find('.order-header h3').text(), 'Pedido #101');
     assert.equal(firstCard.find('.ppwoo-route-badge').text(), 'Sem rota');
     assert.equal(firstCard.find('summary .ppwoo-order-address-summary').text(), 'Rua 101');
+    assert.equal(firstCard.find('summary .ppwoo-stop-position strong').text(), '01');
+    assert.equal(firstCard.find('summary .ppwoo-route-summary-slot').text(), 'Sem rota');
+    if (process.env.PACKPANEL_GRAMS_QA) require('node:fs').writeFileSync(process.env.PACKPANEL_GRAMS_QA, firstCard[0].outerHTML);
     assert.equal(firstCard.find('.cep').text(), 'CEP: 00000-000');
     assert.equal(firstCard.find('.billing-complemento').text(), 'Complemento: Apto 101');
     firstCard.find('.client-name-to-copy .copy-button').trigger('click');
@@ -208,7 +211,7 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     assert.equal($('[data-routes-drafts] .ppwoo-route-settled button').length,0,'completed placeholder cannot dispatch twice');
     const lastBox=$('[data-routes-active] [data-last-destination]').first();assert.match(lastBox.text(),/Pessoa 104/);
     lastBox.find('[aria-label="Copiar nome do último destino"]').trigger('click');assert.equal(clipboard.pop(),'Pessoa 104');
-    lastBox.find('[aria-label="Copiar endereço do último destino"]').trigger('click');assert.match(clipboard.pop(),/Rua 104.*CEP.*Apto 104/);
+    lastBox.find('[aria-label="Copiar endereço do último destino"]').trigger('click');assert.equal(clipboard.pop(),'Rua 104','route copy intentionally excludes CEP and complement');
     $('[data-routes-active] [data-correct-sheet]').trigger('click');
     const correction=$('.ppwoo-route-correction');assert.equal(correction.length,1);
     const paste=new window.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(paste,'clipboardData',{value:{getData:()=> 'Rastreie aqui: https://uber.example.test/trip/123 texto'}});correction.find('input')[0].dispatchEvent(paste);assert.equal(correction.find('input').first().val(),'https://uber.example.test/trip/123');
@@ -252,7 +255,7 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     assert.deepEqual(requests.find(r => r.command === 'close').input.order_ids, [101]);
     assert.equal($('[data-close-order]').length, 3);
     assert.match($('[data-routes-active] .ppwoo-route-pending').text(), /3 entregas pendentes/);
-    assert.match($('[data-routes-active] .ppwoo-route-order').last().find('summary').text(), /Parada 4 de 4/);
+    assert.match($('[data-routes-active] .ppwoo-route-order').last().find('summary').text(), /Parada 04 de 4/);
 });
 
 test('autosave serializes edits, exposes failures and preserves a loaded map and global privacy', async t => {

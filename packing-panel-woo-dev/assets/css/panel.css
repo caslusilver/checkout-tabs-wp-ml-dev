@@ -1293,3 +1293,8 @@
 .painel-empacotamento #tab-pagamentos .ppwoo-copy-pix:focus-visible{outline:3px solid #70aaff!important;outline-offset:2px}
 .painel-empacotamento #tab-pagamentos .ppwoo-copy-pix:disabled,.painel-empacotamento #tab-pagamentos .ppwoo-copy-pix:disabled :is(span,.dashicons,.dashicons::before){background-color:#eef2f7!important;color:#536476!important;border-color:#dbe3ed!important;cursor:not-allowed}
 @media(max-width:480px){.painel-empacotamento #tab-pagamentos .ppwoo-pix-copy-row{flex-wrap:wrap}.painel-empacotamento #tab-pagamentos .pix-to-copy{flex-basis:100%}.painel-empacotamento #tab-pagamentos .ppwoo-copy-pix{margin-left:auto}}
+
+/* A single visible total survives collapsing a separation card. */
+.painel-empacotamento.painel-empacotamento .ppwoo-order-grams{display:grid;gap:2px;flex:0 1 auto;max-width:100%;padding:8px 12px;border-radius:10px;background-color:#eef5ff!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.painel-empacotamento.painel-empacotamento .ppwoo-order-grams small{font-size:12px;line-height:1.4;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.painel-empacotamento.painel-empacotamento .ppwoo-order-grams strong{font-size:32px;line-height:1.1;font-weight:750;overflow-wrap:anywhere;color:#1765d8!important;-webkit-text-fill-color:#1765d8!important}

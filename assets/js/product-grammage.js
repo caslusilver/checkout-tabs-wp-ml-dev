@@ -6,7 +6,7 @@
         root.dataset.ready = '1';
         let config;
         try { config = JSON.parse(root.dataset.config); } catch (_) { return; }
-        const minimum = Number(config.min) || 4, maximum = Math.max(30, minimum);
+        const minimum = Number(config.min) || 4, maximum = Math.max(12, minimum);
         const q = s => root.querySelector(s), ruler = q('.cg-ruler'), buttons = [...root.querySelectorAll('[data-grams]')];
         const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), buy = q('[data-buy]'), units = q('[data-quantity]'), feedback = q('[data-feedback]');
         let selected = 0, busy = false, moved = false, timer = 0, userScroll = false, down = null, programmatic = false, intent = 'cart', navigating = false;
@@ -134,8 +134,36 @@
                 clearTimeout(timeout); busy = navigating; controls(); root.classList.toggle('cg-busy', busy); root.setAttribute('aria-busy', String(busy)); q('.cg-cart-link').hidden = false;
             }
         }
-        add.addEventListener('click', () => submit());
-        buy.addEventListener('click', () => submit(false, 'checkout'));
+        const confirmation = q('.cg-confirm');
+        let pendingSelection = null;
+        function confirmSelection(destination) {
+            if (busy || confirmation.open || !available(selected)) return;
+            pendingSelection = {grams: selected, units: quantity(), destination};
+            const bonus = Number(config.bonus) || 0;
+            q('[data-confirm-total]').textContent = `${(selected + bonus) * quantity()} g`;
+            q('[data-confirm-description]').textContent = `${quantity()} ${quantity() === 1 ? 'unidade' : 'unidades'} de ${selected} g${bonus ? ` + ${bonus} g de brinde por unidade` : ''}.`;
+            confirmation.showModal();
+            q('[data-cancel]').focus();
+        }
+        confirmation.addEventListener('close', () => { pendingSelection = null; });
+        q('[data-cancel]').addEventListener('click', () => confirmation.close());
+        confirmation.addEventListener('click', event => {
+            if (event.target !== confirmation) return;
+            const bounds = confirmation.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) confirmation.close();
+        });
+        q('[data-confirm]').addEventListener('click', () => {
+            const selection = pendingSelection;
+            pendingSelection = null;
+            if (!selection) return;
+            confirmation.close();
+            if (selection.grams !== selected || selection.units !== quantity()) {
+                message('A quantidade mudou. Confira sua seleção novamente.', true); return;
+            }
+            submit(false, selection.destination);
+        });
+        add.addEventListener('click', () => confirmSelection('cart'));
+        buy.addEventListener('click', () => confirmSelection('checkout'));
         q('[data-replace]').addEventListener('click', () => submit(true, intent));
         q('[data-keep]').addEventListener('click', () => { q('.cg-conflict').hidden = true; message('A seleção atual do carrinho foi mantida.'); });
         // Start at the configured minimum; availability and native SKU checks still apply.

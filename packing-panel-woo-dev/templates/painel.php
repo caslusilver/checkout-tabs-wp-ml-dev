@@ -111,6 +111,8 @@ if (PPWOO_Config::is_debug()) {
                     }
                     $delivery_message = PPWOO_Utils::delivery_message($customer_name, $customer_whatsapp_url ?: $customer_phone,
                         $address_for_search, $postcode, $complement, $maps_destination);
+                    $items = PPWOO_Utils::get_order_items($order);
+                    $grams_markup = PPWOO_Utils::order_grams_markup($items);
                     ?>
                     <div class="motoboy-order" data-order-id="<?php echo esc_attr($order_id); ?>" data-workflow-step="<?php echo esc_attr($workflow_step ? $workflow_step : 'step1'); ?>">
                         <?php if ($routes_enabled) : ?>
@@ -122,6 +124,7 @@ if (PPWOO_Config::is_debug()) {
                                     <strong>#<?php echo esc_html($order_id); ?> · <?php echo esc_html($customer_name); ?></strong>
                                     <small><?php echo esc_html($address_for_delivery); ?></small>
                                 </div>
+                                <?php echo $grams_markup; // Escaped by the helper. ?>
                                 <button type="button" class="ppwoo-routes-button ppwoo-fold-button" aria-expanded="true">Recolher</button>
                             </div>
                         <?php endif; ?>
@@ -129,6 +132,7 @@ if (PPWOO_Config::is_debug()) {
                             <h3>Pedido #<?php echo esc_html($order_id); ?></h3>
                             <span class="metodo-envio motoboy"><?php esc_html_e('Motoboy', 'painel-empacotamento'); ?></span>
                         </div>
+                        <?php if (!$routes_enabled) echo $grams_markup; ?>
                         <?php if ($routes_enabled && !$is_external) : ?>
                             <button type="button" class="ppwoo-routes-button" data-customer-access="<?php echo esc_attr($order_id); ?>">Acompanhamento do cliente ↗</button>
                         <?php endif; ?>
@@ -181,7 +185,6 @@ if (PPWOO_Config::is_debug()) {
                             <h4><?php esc_html_e('Produtos', 'painel-empacotamento'); ?>:</h4>
                             <ul class="product-list">
                                 <?php
-                                $items = PPWOO_Utils::get_order_items($order);
                                 foreach ($items as $item) :
                                     $image_url = isset($item['image_url']) ? $item['image_url'] : wc_placeholder_img_url();
                                     ?>

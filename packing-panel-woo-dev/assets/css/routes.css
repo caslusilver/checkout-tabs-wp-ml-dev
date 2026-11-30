@@ -337,6 +337,21 @@
 .painel-empacotamento .ppwoo-route-card[data-route-id] .ppwoo-route-order > summary {
     color: var(--ppwoo-route-color, #1658b8) !important;
 }
+
+.painel-empacotamento .ppwoo-route-order > summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(64px,auto);gap:4px 12px;align-items:start;list-style:none}
+.painel-empacotamento .ppwoo-route-order > summary::-webkit-details-marker{display:none}
+.painel-empacotamento .ppwoo-route-order > summary > :not(.ppwoo-stop-position){grid-column:1;min-width:0}
+.painel-empacotamento .ppwoo-route-order > summary .ppwoo-route-summary-slot{grid-row:1;font-size:12px;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.painel-empacotamento .ppwoo-route-order > summary .ppwoo-route-identity,
+.painel-empacotamento .ppwoo-route-order > summary .ppwoo-route-identity > span{color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.painel-empacotamento .ppwoo-route-order > summary > .ppwoo-stop-position{grid-column:2;grid-row:1/span 4;text-align:right;background-color:#fff!important;color:#1765d8!important;-webkit-text-fill-color:#1765d8!important;max-width:100px}
+.painel-empacotamento .ppwoo-route-order > summary .ppwoo-stop-position strong{display:block;font-size:38px;line-height:1.1;color:#1765d8!important;-webkit-text-fill-color:#1765d8!important}
+.painel-empacotamento .ppwoo-route-order > summary .ppwoo-stop-position small{display:block;font-size:11px;line-height:1.3;color:#1765d8!important;-webkit-text-fill-color:#1765d8!important}
+.painel-empacotamento .ppwoo-route-order .ppwoo-order-address-summary,
+.painel-empacotamento .ppwoo-route-order .address-to-copy,
+.painel-empacotamento .ppwoo-route-order .address-to-copy > span,
+.painel-empacotamento .ppwoo-route-destination,
+.painel-empacotamento .ppwoo-route-destination :is(span,strong){color:#000!important;-webkit-text-fill-color:#000!important}
 .painel-empacotamento .ppwoo-route-order a,
 .painel-empacotamento .ppwoo-route-order a:is(:hover,:focus,:active) {
     color: #124eaa !important;

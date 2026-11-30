@@ -1,5 +1,13 @@
 # PackPanel — experiência de rotas 3.3.6
 
+## Destaques de separação e parada — 3.4.42
+
+Na primeira aba Motoboy, cada pedido tem um bloco **Total de gramas** em azul, inclusive recolhido. A soma usa `Gramas entregues` gravado por unidade no item do pedido, multiplicado por `quantity`, somando todos os itens. Exemplo: 6 g × 3 + 12 g × 2 = **42 g**. Alterar um produto depois não muda esse snapshot. Pedidos antigos/externos sem gramagem explícita mostram **Gramagem não informada**; pedidos mistos mostram **Gramas identificados** e aviso de itens sem informação. Nunca extrai números de SKUs nem usa peso de frete.
+
+Nos cartões de paradas, a rota fica pequena no topo esquerdo e o número da parada grande azul à direita, com total de paradas/indicação da última. Pendentes mostram travessão e Pendente, sem inventar posição. Endereço e destino na descrição têm cor preta protegida contra tema/Elementor. Não muda agrupamento, despacho, navegação, cópia ou atualização de campos editáveis.
+
+Teste: atualizar pelo Git Updater para 3.4.42, conferir um pedido com múltiplos itens/unidades na separação (aberto e recolhido), abrir as rotas e comparar posição no mapa e no cartão em desktop/mobile. Testes locais usam snapshots sintéticos, classes/template reais e Edge com CSS conflitante posterior. WordPress/Elementor instalados, Safari/iOS/PWA e integrações reais ainda precisam de reteste. Rollback: retornar o código à 3.4.41; não há migração nem alteração de pedidos por essa melhoria.
+
 A revisão **3.3.6** aproxima os cartões da aba Motoboy, exibe destino final no cabeçalho e dados da viagem após despacho, acrescenta contadores de entregas e organiza a cópia com complemento e espaçamento. Veja [cartões e dados da viagem](packpanel-rotas-cartoes-viagem.md) para operação, evidências e rollback. A página do cliente por shortcode segue como próxima fase.
 
 Origem e decisões: [Blueprint V1 da entrevista](https://app.notion.com/p/41d4347fa2c281ddac19efb9e3cf4a7e). A transcrição integral está vinculada no Notion. O usuário confirmou o cálculo n8n no painel antes desta revisão. Esta versão ainda depende de aceite da interface real após atualização.
