@@ -1,13 +1,14 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{readFileSync}=require('node:fs'),{JSDOM}=require('jsdom');
 const source=readFileSync('assets/js/recovery-capture.js','utf8');
 const until=async check=>{for(let i=0;i<200&&!check();i++)await new Promise(r=>setTimeout(r,5));assert.ok(check());};
-function setup(t,{checkout=true,saved=null,offline=false,defer=false,snapshot=null,path=null,authPage=false}={}){
+function setup(t,{checkout=true,saved=null,offline=false,defer=false,snapshot=null,path=null,authPage=false,testMode=null}={}){
  const dom=new JSDOM('<form class="checkout"><input id="ctwpml-input-nome" value="Fixture"><input id="ctwpml-input-email" value="fixture@example.test"><input id="ctwpml-phone-full" value="+5511999990000"><input type="password" value="private-password"><input id="billing_cpf" value="private-cpf"><button id="ctwpml-review-confirm" type="button">Confirmar</button></form>',{url:'https://shop.example.test/'+(path??(checkout?'checkout/':'')),runScripts:'outside-only',pretendToBeVisual:true});
  t.after(()=>dom.window.close());const w=dom.window,calls=[],pending=[];const nativeTimer=w.setTimeout.bind(w);w.setTimeout=(fn,ms,...a)=>nativeTimer(fn,Math.min(ms,15),...a);
  Object.defineProperty(w.navigator,'onLine',{value:!offline,configurable:true});
  w.ctwpmlRecoveryCapture={url:'/ajax',nonce:'fixture-public',version:'3.4.22',checkout,authPage,authContext:authPage?{trace:'12345678-1234-1234-1234-123456789abc',proof:'fixture-write-only'}:{}};
  if(snapshot)w.CCCheckoutTabsState={desktopSnapshot:()=>snapshot};
  if(saved)w.sessionStorage.setItem('ctwpml_recovery_v1',JSON.stringify(saved));
+ if(testMode!==null)w.sessionStorage.setItem('ctwpml_test_mode_v1',testMode);
  w.fetch=async(url,opts)=>{
   if(opts.body?.get?.('action')==='ctwpml_recovery_capture'){
    const batch=JSON.parse(opts.body.get('batch'));calls.push(batch);
@@ -86,6 +87,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_ERROR',false,{owner:'password_recovery',reason:'missing_dialog'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_FALLBACK',true,{owner:'password_recovery',reason:'native_link',navigation:'other'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_PURCHASE_RESTORED',true,{operation,owner:'password_recovery',sameBrowser:false,autoSubmit:false,sameTotal:false,sameCart:true,termsPreserved:true,reason:'review_changed'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_MAIL_RESULT',true,{operation,mailTransport:'smtp',host:'private-mail-host'});
  await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED')));
  assert.ok(c.calls.every(b=>b.operation==='auth'&&!('contact' in b)&&!('checkout' in b)));
  const events=c.calls.flatMap(b=>b.events);const result=events.find(e=>e.name==='AUTH_REQUEST_RESULT');assert.equal(result.ok,false);assert.equal(result.detail.operation,operation);
@@ -98,6 +100,16 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  assert.equal(report.events.find(e=>e.name==='AUTH_RESET_FALLBACK').detail.reason,'native_link');
  const handoff=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED');assert.equal(handoff.detail.sameBrowser,false);assert.equal(handoff.detail.autoSubmit,false);assert.equal(handoff.detail.reason,'review_changed');assert.equal(handoff.detail.operation,operation);assert.equal(handoff.detail.sameTotal,false);assert.equal(handoff.detail.sameCart,true);assert.equal(handoff.detail.termsPreserved,true);
  assert.ok(!out.stdout.includes('private-password')&&!out.stdout.includes('private@example.test'));
+ assert.equal(report.events.find(e=>e.name==='AUTH_RESET_MAIL_RESULT').detail.mailTransport,'smtp');assert.ok(!out.stdout.includes('private-mail-host'));
+});
+
+test('private/normal browser mode is explicitly declared or unknown, never inferred from browser features',async t=>{
+ for(const [path,testMode,expected]of [['checkout/',null,'unknown'],['checkout/?ctwpml_test_mode=private',null,'private'],['checkout/?ctwpml_test_mode=normal','private','normal'],['checkout/','private','private'],['checkout/?ctwpml_test_mode=unknown','private','unknown'],['checkout/?ctwpml_test_mode=invalid','malformed','unknown']]){
+  const c=setup(t,{path,testMode});await until(()=>c.calls.length);
+  c.w.CTWPMLRecovery.checkpoint('BROWSER_MODE_FIXTURE',true,{browserMode:'forged',modeSource:'detected'});await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='BROWSER_MODE_FIXTURE')));
+  const event=c.calls.flatMap(b=>b.events).find(e=>e.name==='BROWSER_MODE_FIXTURE');assert.equal(event.detail.browserMode,expected);assert.equal(event.detail.modeSource,expected==='unknown'?'unknown':'declared');
+  const out=require('node:child_process').spawnSync(process.env.VAULT_PHP,['tests/auth-trace-export.fixture.php'],{input:JSON.stringify([{...event,name:'AUTH_BROWSER_MODE_FIXTURE'}]),encoding:'utf8'});assert.equal(out.status,0,out.stdout+out.stderr);const exported=JSON.parse(out.stdout).events[0];assert.equal(exported.detail.browserMode,expected);assert.equal(exported.detail.modeSource,event.detail.modeSource);
+ }
 });
 
 test('version attribution preserves old-page versions, stamps new server events and leaves legacy unknown',async t=>{

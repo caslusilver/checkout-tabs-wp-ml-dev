@@ -5,15 +5,24 @@
     const key='ctwpml_recovery_v1',uuid=()=>crypto.randomUUID?crypto.randomUUID():[4,2,2,2,6].map(n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('')).join('-');
     const nativeFetch=window.fetch.bind(window);
     const started=performance.now(),page=uuid();
+    // Browsers do not provide a reliable public incognito flag. This is an explicit test annotation.
+    let browserMode='unknown';
+    try{
+        const declared=new URL(location.href).searchParams.get('ctwpml_test_mode');
+        browserMode=['normal','private','unknown'].includes(declared)?declared:sessionStorage.getItem('ctwpml_test_mode_v1')||'unknown';
+        if(!['normal','private','unknown'].includes(browserMode))browserMode='unknown';
+        if(declared!==null&&['normal','private','unknown'].includes(declared))sessionStorage.setItem('ctwpml_test_mode_v1',browserMode);
+    }catch(_){}
     let saved={},events=[],busy=false,begun=false,stopped=false,timer=null,contextTimer=null,stage='initial',sequence=0,failures=0;
     try{saved=JSON.parse(sessionStorage.getItem(key)||'{}');}catch(_){}
     if(cfg.authPage&&cfg.authContext?.trace&&cfg.authContext?.proof){saved={...saved,...cfg.authContext,at:Date.now()};begun=true;}
     const technical=v=>typeof v==='string'&&/^[a-zA-Z0-9_.:/-]{1,100}$/.test(v)?v:undefined;
     function detail(input={}){
-        const out={stage,version:cfg.version,sequence:++sequence,elapsed:Math.round(performance.now()-started)};
+        const out={stage,version:cfg.version,browserMode,modeSource:browserMode==='unknown'?'unknown':'declared',sequence:++sequence,elapsed:Math.round(performance.now()-started)};
         for(const k of ['stage','action','route','result','reason','field','navigation','request','source','owner'])if(technical(input[k]))out[k]=input[k];
         if(typeof input.operation==='string'&&/^[a-f0-9-]{36}$/.test(input.operation))out.operation=input.operation;
         if(['password','passkey','create','reset','unknown'].includes(input.authMethod))out.authMethod=input.authMethod;
+        if(['smtp','mail','sendmail','qmail','unknown'].includes(input.mailTransport))out.mailTransport=input.mailTransport;
         for(const k of ['status','duration','line','column','width','height','attempt'])if(Number.isFinite(input[k]))out[k]=input[k];
         for(const k of ['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasCpf','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasActiveKeys','simulated','migrationVerified','sameBrowser','sameTotal','sameCart','termsPreserved'])if(typeof input[k]==='boolean')out[k]=input[k];
         for(const k of ['requested','applied'])if(typeof input[k]==='string'&&/^[a-zA-Z0-9_:-]{1,100}$/.test(input[k]))out[k]=input[k];
@@ -105,7 +114,7 @@
     if(!cfg.checkout&&!cfg.authPage){
         // Somente retorno de uma tentativa anterior, sem começar rastreio de visitantes da home.
         if(saved.trace&&saved.proof&&Date.now()-Number(saved.at||0)<7200000){
-            const body={operation:'append',trace:saved.trace,proof:saved.proof,page:saved.page||page,events:[{key:uuid(),name:'PAGE_LANDED',ok:true,detail:{navigation:routeKind(location.href),version:cfg.version}}]};
+            const body={operation:'append',trace:saved.trace,proof:saved.proof,page:saved.page||page,events:[{key:uuid(),name:'PAGE_LANDED',ok:true,detail:detail({navigation:routeKind(location.href)})}]};
             nativeFetch(cfg.url,{method:'POST',credentials:'same-origin',cache:'no-store',body:form(body),keepalive:true}).catch(()=>{});
         }
         return;

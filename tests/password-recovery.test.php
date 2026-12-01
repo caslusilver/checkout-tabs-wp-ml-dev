@@ -15,7 +15,7 @@ function apply_filters($name,$value,...$args){$items=$GLOBALS['hooks'][$name]??[
 
 function nocache_headers(){}function wp_parse_url($url,$part=-1){return parse_url($url,$part);}function home_url($p='/'){return 'https://shop.example.test'.$p;}function site_url($p='/'){return home_url($p);}function network_site_url($p,$scheme=null){return home_url('/'.$p);}function wc_get_checkout_url(){return home_url('/checkout/');}function wc_get_cart_url(){return home_url('/cart/');}
 function wp_salt($s){return 'fixture-salt-'.$s;}function wp_json_encode($v){return json_encode($v);}function wp_generate_uuid4(){return '12345678-1234-1234-1234-123456789abc';}
-function checkout_tabs_wp_ml_get_version(){return '3.4.48';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
+function checkout_tabs_wp_ml_get_version(){return '3.4.50';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
 function get_user_meta($id,$k,$single){return $GLOBALS['meta'][$id][$k]??'';}function update_user_meta($id,$k,$v){$GLOBALS['meta'][$id][$k]=$v;}function delete_user_meta($id,$k){unset($GLOBALS['meta'][$id][$k]);}
 function current_user_can(...$a){return $GLOBALS['admin'];}function user_can($id,$cap){return $id===1;}function absint($v){return abs((int)$v);}
 function get_user_by($field,$v){return $GLOBALS['exists']?new WP_User():false;}function is_wp_error($v){return $v instanceof WP_Error;}function check_ajax_referer(...$a){return $GLOBALS['nonce'];}
@@ -36,6 +36,9 @@ function retrieve_password($email){
  $envelope=apply_filters('retrieve_password_notification_email',['to'=>$email,'message'=>$message],$key,$user->user_login,$user);$GLOBALS['mail']=$envelope['message'];
  $short=apply_filters('pre_wp_mail',$GLOBALS['mailMode']==='delegated'?true:null,$envelope);
  if($short!==null)return $short?true:new WP_Error('mail_failed');
+ $mailer=(object)['Mailer'=>$GLOBALS['mailMethod']??'smtp','Body'=>$envelope['message'],'Host'=>'private-smtp-host','Password'=>'private-smtp-password'];
+ do_action('phpmailer_init',$mailer);if($mailer->Body!==$envelope['message']||$mailer->Mailer!==($GLOBALS['mailMethod']??'smtp'))throw new LogicException('Diagnostic changed mail transport/content');
+ do_action('phpmailer_init',(object)['Mailer'=>'qmail','Body'=>'Unrelated message']);
  if($GLOBALS['mailMode']==='failed'){do_action('wp_mail_failed',new WP_Error('wp_mail_failed','private-mail-failure',$envelope));return new WP_Error('mail_failed');}
  do_action('wp_mail_succeeded',$envelope);return true;
 }
@@ -87,6 +90,7 @@ if(in_array('--bootstrap',$argv,true))return;
 $_SERVER=['REQUEST_METHOD'=>'POST','REMOTE_ADDR'=>'127.0.0.1','HTTP_ORIGIN'=>'https://shop.example.test'];
 $r=prepareReset();yes(isset($r->data['statusNonce']),'Missing scoped status nonce');$record=current(array_filter($transients,'is_array'));yes(!str_contains(json_encode($record),'native-reset-key'),'Stored reset key');
 $mailEvent=end($events);yes($mailEvent[2]['result']==='first_request'&&is_int($mailEvent[2]['duration'])&&$mailEvent[2]['duration']>=0,'First mail duration/kind missing');
+yes($mailEvent[2]['mailTransport']==='smtp','Actual mail transport missing or unrelated message interfered');
 $r=callFlow('finish');yes($r->ok&&$r->data['loggedIn']&&$r->data['sameBrowser']&&$migrated===42&&$nativeReset===1,'Same-browser reset did not resume natively');
 $statusNonce=$record['status_nonce'];$_POST=['status_nonce'=>'wrong'];yes(callFlow('status')->status===403,'Status missing nonce accepted');
 // Recover original nonce from a fresh flow, then verify native sign-on and one-time status observation.
@@ -127,6 +131,8 @@ foreach(['accepted'=>'transport_accepted','delegated'=>'delegated_accepted','sup
  $mailMode=$mode;$transients=[];$auth=0;$_POST=['email'=>'fixture@example.test'];$r=callFlow('request');yes($r->ok,'Neutral public reply changed');
  $last=end($events);yes($last[1]==='AUTH_RESET_MAIL_RESULT'&&$last[2]['reason']===$reason,'Mail outcome is misleading');
 }$mailMode='accepted';
+foreach(['smtp','mail','sendmail','qmail','custom']as $method){$mailMethod=$method;$transients=[];$_POST=['email'=>'fixture@example.test'];callFlow('request');yes(end($events)[2]['mailTransport']===($method==='custom'?'unknown':$method),'Transport classification failed');}
+unset($mailMethod);yes(empty($actionHooks['phpmailer_init']),'Mail diagnostics stayed installed after the request');
 $blank=static fn($message)=>'';add_filter('retrieve_password_message',$blank,200,4);$transients=[];$_POST=['email'=>'fixture@example.test'];callFlow('request');yes(end($events)[2]['reason']==='message_suppressed','Empty mail message was reported as sent');remove_filter('retrieve_password_message',$blank,200);
 $bucket='ctwpml_auth_'.hash('sha256','ctwpml_password_request|127.0.0.1|'.floor(time()/60));$transients[$bucket]=5;yes(callFlow('request')->status===429,'Rate-limit cooldown not signaled');$transients=[];
 // Real core URL order, legacy order, HTML entities and notification filters all lead to one UI.
@@ -148,5 +154,5 @@ prepareReset();$_SERVER['REQUEST_METHOD']='GET';$_GET=['action'=>'rp','key'=>'na
 try{CTWPML_Password_Recovery::bridge_native_link();throw new LogicException('Valid checkout legacy link was not bridged');}catch(Reset_Redirect $r){yes(!str_contains($r->url,'native-reset-key')&&str_contains($r->url,'ctwpml_password=reset'),'Legacy bridge leaked credentials');}
 $browser=$_COOKIE['ctwpml_password_browser'];unset($_COOKIE['ctwpml_password_browser']);CTWPML_Password_Recovery::bridge_native_link();$_COOKIE['ctwpml_password_browser']=$browser;
 $_GET['key']='invalid';CTWPML_Password_Recovery::bridge_native_link();$_GET=[];$_SERVER['REQUEST_METHOD']='POST';
-$all=json_encode($events);foreach(['fixture@example.test','fixture-long-password','native-reset-key','private-mail-failure'] as $secret)yes(!str_contains($all,$secret),'Recovery diagnostics leaked a secret');
+$all=json_encode($events);foreach(['fixture@example.test','fixture-long-password','native-reset-key','private-mail-failure','private-smtp-host','private-smtp-password'] as $secret)yes(!str_contains($all,$secret),'Recovery diagnostics leaked a secret');
 echo "Password recovery: native key/policy/sign-on, same/cross-browser draft isolation, status nonce, expiry/tamper, origin, nonce, concurrency, test-user permissions and privacy passed.\n";

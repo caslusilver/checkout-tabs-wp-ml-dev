@@ -78,13 +78,14 @@ final class CTWPML_Password_Recovery {
         set_transient(self::flow_key($flow),$record,3600);
         CTWPML_Password_Purchase::forget();
         CTWPML_Password_Purchase::capture($flow,(int)$record['user'],$email);
-        self::$mail=['flow'=>$flow,'user'=>$record['user'],'transport'=>'not_observed'];
+        self::$mail=['flow'=>$flow,'user'=>$record['user'],'transport'=>'not_observed','mailTransport'=>'unknown'];
         add_filter('retrieve_password_message',[__CLASS__,'mail_message'],PHP_INT_MAX,4);
         add_filter('retrieve_password_notification_email',[__CLASS__,'notification_email'],PHP_INT_MAX,4);
         add_filter('send_retrieve_password_email',[__CLASS__,'mail_policy'],PHP_INT_MAX,3);
         add_filter('pre_wp_mail',[__CLASS__,'mail_shortcircuit'],PHP_INT_MAX,2);
         add_action('wp_mail_succeeded',[__CLASS__,'mail_accepted']);
         add_action('wp_mail_failed',[__CLASS__,'mail_failed']);
+        add_action('phpmailer_init',[__CLASS__,'mail_transport'],PHP_INT_MAX);
         $mailStarted=hrtime(true);
         try { $result=retrieve_password($email); }
         catch (Throwable $error) { $result=new WP_Error('mail_unavailable'); }
@@ -94,10 +95,11 @@ final class CTWPML_Password_Recovery {
             remove_filter('retrieve_password_notification_email',[__CLASS__,'notification_email'],PHP_INT_MAX);
             remove_filter('send_retrieve_password_email',[__CLASS__,'mail_policy'],PHP_INT_MAX);
             remove_filter('pre_wp_mail',[__CLASS__,'mail_shortcircuit'],PHP_INT_MAX);
-            remove_action('wp_mail_succeeded',[__CLASS__,'mail_accepted']);remove_action('wp_mail_failed',[__CLASS__,'mail_failed']);self::$mail=[];
+            remove_action('wp_mail_succeeded',[__CLASS__,'mail_accepted']);remove_action('wp_mail_failed',[__CLASS__,'mail_failed']);remove_action('phpmailer_init',[__CLASS__,'mail_transport'],PHP_INT_MAX);self::$mail=[];
         }
         $reason=$mail['transport']!=='not_observed'?$mail['transport']:(is_wp_error($result)?'request_failed':(($mail['allowed']??true)===false?'suppressed_by_policy':(!empty($mail['message_empty'])?'message_suppressed':'request_completed')));
-        CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>$reason,'result'=>$reuse?'resend':'first_request','duration'=>(int)round((hrtime(true)-$mailStarted)/1000000)],null,!is_wp_error($result));
+        CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>$reason,'result'=>$reuse?'resend':'first_request','mailTransport'=>$mail['mailTransport'],
+            'duration'=>(int)round((hrtime(true)-$mailStarted)/1000000)],null,!is_wp_error($result));
         wp_send_json_success($answer+['statusNonce'=>$status_nonce,'retryAfter'=>10]);
     }
     public static function mail_policy($send,$login,$user) {
@@ -106,6 +108,12 @@ final class CTWPML_Password_Recovery {
     }
     private static function own_mail($data): bool {
         return !empty(self::$mail['flow'])&&is_array($data)&&is_string($data['message']??null)&&strpos($data['message'],self::$mail['flow'])!==false;
+    }
+    public static function mail_transport($mailer): void {
+        // Observe only this reset message. Never log host, recipient, credentials or message content.
+        if(!is_object($mailer)||!self::own_mail(['message'=>$mailer->Body??null]))return;
+        $method=$mailer->Mailer??'';
+        self::$mail['mailTransport']=in_array($method,['smtp','mail','sendmail','qmail'],true)?$method:'unknown';
     }
     public static function mail_shortcircuit($result,$data) {
         if ($result!==null&&self::own_mail($data)) self::$mail['transport']=$result===true?'delegated_accepted':($result===false?'delegated_failed':'delegated_unknown');
@@ -194,10 +202,10 @@ final class CTWPML_Password_Recovery {
         echo '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Definir senha · '.esc_html(get_bloginfo('name')).'</title>';
         $logo=esc_url_raw((string)get_option('ctwpml_thankyou_logo',''));$height=max(20,min(44,(int)get_option('ctwpml_logo_height',28)));
         wp_head();echo '</head><body class="ctwpml-password-document"><main class="ctwpml-password-page"><div class="ctwpml-password-shell"><header class="ctwpml-password-brand" style="--ctwpml-password-logo-height:'.$height.'px"><a href="'.esc_url(home_url('/')).'">'.($logo?'<img src="'.esc_url($logo).'" alt="'.esc_attr(get_bloginfo('name')).'" height="'.$height.'">':esc_html(get_bloginfo('name'))).'</a><span><img src="'.esc_url(CHECKOUT_TABS_WP_ML_URL.'assets/shield-lock.svg').'" width="18" height="18" alt=""> Compra segura</span></header><section class="ctwpml-password-card"><h1 data-password-title>'.($handoff?'Retomando sua compra':($valid?'Defina sua nova senha':'Vamos recuperar seu acesso')).'</h1>';
-        if ($valid) echo '<p data-password-intro>Falta pouco para concluir sua compra. Seus dados continuam salvos na aba do checkout.</p><form data-password-finish><label>Nova senha<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="4096"></label><label>Repita a nova senha<input name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="4096"></label><button type="submit">Salvar senha e continuar compra</button></form>';
+        if ($valid) echo '<p data-password-intro>Falta pouco para concluir sua compra. Seus dados continuam salvos na aba do checkout.</p><form data-password-finish><div class="ctwpml-password-fields" data-password-scroll>'.self::password_field('Nova senha','password','new-password','ctwpml-password-new').self::password_field('Repita a nova senha','confirm','new-password','ctwpml-password-confirm').'</div><div class="ctwpml-password-actions"><button type="submit">Salvar senha e continuar compra</button></div></form>';
         elseif ($handoff) echo '<p data-password-intro>Senha definida. Estamos recuperando sua compra e conferindo suas escolhas.</p><button type="button" data-password-resume>Tentar retomar a compra</button>';
         else echo '<p>O link expirou, já foi utilizado ou não é válido. Peça um novo link.</p><button type="button" data-ctwpml-password-recovery>Enviar novo link</button>';
-        echo '<p role="status" data-password-feedback></p><div id="ctwpml-view-auth" hidden><form id="ctwpml-auth-form" data-ctwpml-auth-mode="login"><label>E-mail<input type="email" id="ctwpml-login-email" autocomplete="username" value="'.esc_attr($reset_user?(string)$reset_user->user_email:'').'" readonly required></label><label>Sua nova senha<input type="password" id="ctwpml-login-password" autocomplete="current-password" required></label>';
+        echo '<p role="status" data-password-feedback></p><div id="ctwpml-view-auth" hidden><form id="ctwpml-auth-form" data-ctwpml-auth-mode="login"><label>E-mail<input type="email" id="ctwpml-login-email" autocomplete="username" value="'.esc_attr($reset_user?(string)$reset_user->user_email:'').'" readonly required></label>'.self::password_field('Sua nova senha','login-password','current-password','ctwpml-login-password');
         if (ctwpml_recaptcha_enabled()) { $keys=ctwpml_recaptcha_keys();echo '<div id="ctwpml-recaptcha-container"><div id="g-recaptcha" data-sitekey="'.esc_attr($keys['site_key']).'"></div><button type="button" id="ctwpml-recaptcha-retry" hidden>Tentar carregar a verificação</button></div>'; }
         echo '<button type="submit" id="ctwpml-auth-submit">Entrar e concluir pedido</button><p id="ctwpml-auth-msg" role="alert"></p></form></div><a href="'.esc_url(wc_get_checkout_url()).'" data-password-return>Voltar à compra</a></section></div></main>';self::dialog(true);wp_footer();echo '</body></html>';exit;
     }
@@ -282,9 +290,12 @@ final class CTWPML_Password_Recovery {
             wp_localize_script('checkout-tabs-wp-ml-auth','cc_params',['ajax_url'=>admin_url('admin-ajax.php'),'login_nonce'=>wp_create_nonce('ctwpml_login'),'recaptcha_enabled'=>ctwpml_recaptcha_enabled()?1:0,'recaptcha_site_key'=>$keys['site_key']]);
         }
     }
+    private static function password_field(string $label,string $name,string $autocomplete,string $id): string {
+        return '<label for="'.esc_attr($id).'">'.esc_html($label).'<span class="ctwpml-password-input"><input id="'.esc_attr($id).'" name="'.esc_attr($name).'" type="password" autocomplete="'.esc_attr($autocomplete).'" required '.($autocomplete==='new-password'?'minlength="8" ':'').'maxlength="4096"><button type="button" class="ctwpml-password-visibility" data-password-visibility aria-controls="'.esc_attr($id).'" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5C21.3 7.6 17 4.5 12 4.5Zm0 12a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Zm0-7.2a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4Z"/></svg></button></span></label>';
+    }
     public static function dialog(bool $force=false): void {
         if ($force!==true && (!ctwpml_is_checkout_ui_request()||ctwpml_is_visual_editor())) return;
-        echo '<dialog id="ctwpml-password-dialog" class="ctwpml-password-card" aria-labelledby="ctwpml-password-title"><h2 id="ctwpml-password-title">Recupere sua senha</h2><p>Enviaremos um link para você definir uma nova senha e continuar sua compra.</p><form data-password-request><label>Seu e-mail<input type="email" name="email" autocomplete="email" required maxlength="254"></label><button type="submit">Enviar link de recuperação</button></form><p data-password-feedback role="status"></p><button type="button" class="ctwpml-password-secondary" data-password-check hidden>Já defini minha senha</button><button type="button" class="ctwpml-password-secondary" data-password-close>Voltar à compra</button></dialog>';
+        echo '<dialog id="ctwpml-password-dialog" class="ctwpml-password-card" aria-labelledby="ctwpml-password-title"><form data-password-request><div class="ctwpml-password-request-content" data-password-scroll><h2 id="ctwpml-password-title">Recupere sua senha</h2><p>Enviaremos um link para você definir uma nova senha e continuar sua compra.</p><label>Seu e-mail<input type="email" name="email" autocomplete="email" required maxlength="254"></label><p data-password-feedback role="status"></p></div><div class="ctwpml-password-actions"><button type="submit">Enviar link de recuperação</button><button type="button" class="ctwpml-password-secondary" data-password-check hidden>Já defini minha senha</button><button type="button" class="ctwpml-password-secondary" data-password-close>Voltar à compra</button></div></form></dialog>';
     }
 }
 CTWPML_Password_Recovery::init();

@@ -4,6 +4,29 @@
     let statusBusy=false,lastCheck=0,navigating=false,waiting=null,resendTimer=null,purchaseBusy=false,purchaseRevision='';
     try{waiting=JSON.parse(sessionStorage.getItem('ctwpml_password_wait_v1')||'null');if(waiting&&Date.now()-waiting.at>3600000)waiting=null;}catch(_){}
     const trace=(name,ok=true,data={})=>{try{window.CTWPMLRecovery?.checkpoint('AUTH_'+name,ok,{...data,owner:'password_recovery'});}catch(_){}};
+    let viewportFrame=false,lastViewport='';
+    function fitViewport(){
+        viewportFrame=false;
+        const target=getDialog(),active=target?.open?target:config.resetPage?document.querySelector('.ctwpml-password-page'):null;if(!active)return;
+        const v=window.visualViewport,height=Math.max(1,v?.height||innerHeight),width=Math.max(1,v?.width||innerWidth),style=document.documentElement.style;
+        document.documentElement.classList.toggle('ctwpml-password-compact',height<500);
+        for(const [key,value]of Object.entries({vheight:height,vwidth:width,vtop:v?.offsetTop||0,vleft:v?.offsetLeft||0}))style.setProperty('--ctwpml-password-'+key,value+'px');
+        const focused=document.activeElement,scroll=focused?.closest('[data-password-scroll]');
+        if(scroll&&active.contains(focused)){
+            const label=focused.closest('label'),field=(label&&label.getBoundingClientRect().height<=scroll.clientHeight?label:focused).getBoundingClientRect(),box=scroll.getBoundingClientRect();
+            if(field.bottom>box.bottom-6)scroll.scrollTop+=field.bottom-box.bottom+6;
+            else if(field.top<box.top+6)scroll.scrollTop-=box.top-field.top+6;
+        }
+        const key=[v?'visual':'layout',Math.round(width/20),Math.round(height/20),target?.open?'dialog':'page'].join(':');
+        if(key!==lastViewport){lastViewport=key;trace('RESET_VIEWPORT',true,{width:Math.round(width),height:Math.round(height),reason:v?'visual_viewport':'layout_viewport'});}
+    }
+    function scheduleViewport(){if(viewportFrame)return;viewportFrame=true;(window.requestAnimationFrame||((fn)=>setTimeout(fn,0)))(fitViewport);}
+    function maskPasswords(root=document){
+        root.querySelectorAll('[data-password-visibility]').forEach(button=>{const input=document.getElementById(button.getAttribute('aria-controls'));if(input)input.type='password';button.setAttribute('aria-pressed','false');button.setAttribute('aria-label','Mostrar senha');});
+    }
+    window.visualViewport?.addEventListener('resize',scheduleViewport,{passive:true});window.visualViewport?.addEventListener('scroll',scheduleViewport,{passive:true});
+    window.addEventListener('resize',scheduleViewport,{passive:true});document.addEventListener('focusin',scheduleViewport);
+    document.addEventListener('reset',event=>maskPasswords(event.target));
     const operation=()=>crypto.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return(c==='x'?r:(r&3)|8).toString(16);});
     async function post(action,values={},op=operation()){
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),action.endsWith('finish')?40000:15000);
@@ -78,7 +101,7 @@
         dialog=document.getElementById('ctwpml-password-dialog');
         if(dialog&&!boundDialogs.has(dialog)){
             boundDialogs.add(dialog);
-            dialog.addEventListener('close',()=>{clearTimeout(resendTimer);trace('RESET_CLOSE',true,{reason:waiting?'waiting_email':'cancelled'});});
+            dialog.addEventListener('close',()=>{clearTimeout(resendTimer);maskPasswords(dialog);trace('RESET_CLOSE',true,{reason:waiting?'waiting_email':'cancelled'});});
             dialog.addEventListener('click',event=>{if(event.target===dialog){const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)dialog.close();}});
         }
         return dialog;
@@ -91,7 +114,7 @@
         const email=document.querySelector('#ctwpml-login-email')?.value||document.querySelector('#ctwpml-early-email')?.value||document.querySelector('#ctwpml-menu-password-form [name="email"]')?.value||document.querySelector('#ctwpml-input-email')?.value||'';
         dialog.querySelector('[name="email"]').value=email;
         try{dialog.showModal();}catch(_){trace('RESET_OPEN_ERROR',false,{reason:'dialog_open_failed'});return false;}
-        dialog.querySelector('[name="email"]').focus();trace('RESET_OPEN');
+        fitViewport();dialog.querySelector('[name="email"]').focus({preventScroll:true});scheduleViewport();trace('RESET_OPEN');
         const feedback=dialog.querySelector('[data-password-feedback]');feedback.textContent=waiting?'Se você já definiu sua senha, podemos conferir e retomar esta compra.':'';
         dialog.querySelector('[data-password-check]').hidden=!waiting?.nonce;
         updateResend();
@@ -100,6 +123,14 @@
         return true;
     }
     document.addEventListener('click',event=>{
+        const visibility=event.target.closest('[data-password-visibility]');
+        if(visibility){
+            const input=document.getElementById(visibility.getAttribute('aria-controls'));if(!input)return;
+            const start=input.selectionStart,end=input.selectionEnd,show=input.type==='password';input.type=show?'text':'password';
+            visibility.setAttribute('aria-pressed',String(show));visibility.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha');input.focus({preventScroll:true});
+            try{input.setSelectionRange(start,end);}catch(_){}
+            trace('RESET_PASSWORD_VISIBILITY',true,{field:input.name==='confirm'?'confirm_password':input.id==='ctwpml-login-password'?'login_password':'new_password',checked:show});scheduleViewport();return;
+        }
         const link=event.target.closest('[data-ctwpml-password-recovery], #ctwpml-view-auth a[href*="action=lostpassword"], #ctwpml-menu-access a[href*="action=lostpassword"], #ctwpml-early-access a[href*="action=lostpassword"]');
         // Keep the native recovery link usable if the dialog cannot be displayed.
         if(link){
@@ -131,6 +162,7 @@
                 feedback.textContent=data.message+' Confira também o spam e use o e-mail mais recente.';
                 waiting={...waiting,at:Date.now(),resendAt:Date.now()+Math.max(1,Math.min(60,Number(data.retryAfter)||10))*1000};
                 if(data.statusNonce)waiting.nonce=data.statusNonce;saveWaiting();
+                if(form.contains(document.activeElement))document.activeElement.blur();
                 dialog.querySelector('[data-password-check]').hidden=!waiting?.nonce;trace('RESET_WAIT_EMAIL');
             }else{
                 if(form.elements.password.value!==form.elements.confirm.value)throw Error('Repita a mesma senha nos dois campos.');
@@ -154,9 +186,9 @@
             feedback.textContent=error.name==='AbortError'?'A resposta demorou. Confira seu e-mail ou tente novamente.':error.message;
             if(form.matches('[data-password-request]')){waiting={...waiting,at:Date.now(),resendAt:Date.now()+Math.max(10,Math.min(60,error.retryAfter||10))*1000};saveWaiting();}
         }
-        finally{delete form.dataset.busy;if(form.matches('[data-password-request]'))updateResend();else submit.disabled=false;}
+        finally{delete form.dataset.busy;if(form.matches('[data-password-request]'))updateResend();else submit.disabled=false;scheduleViewport();}
     });
-    window.addEventListener('focus',check);document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateResend();check();}else clearTimeout(resendTimer);});
-    const ready=()=>{trace(getDialog()?'RESET_UI_READY':'RESET_UI_ERROR',!!dialog,{reason:dialog?'dialog_found':'missing_dialog'});if(config.resetPage&&config.purchaseReady)resumePurchase();};
+    window.addEventListener('focus',check);document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateResend();check();scheduleViewport();}else{clearTimeout(resendTimer);maskPasswords();}});
+    const ready=()=>{trace(getDialog()?'RESET_UI_READY':'RESET_UI_ERROR',!!dialog,{reason:dialog?'dialog_found':'missing_dialog'});scheduleViewport();if(config.resetPage&&config.purchaseReady)resumePurchase();};
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
 })();

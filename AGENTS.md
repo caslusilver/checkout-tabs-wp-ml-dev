@@ -120,6 +120,7 @@ Regra permanente para qualquer entrega: ao definir uma cor, definir também o co
 - Confirmações concluídas antes do login devem sobreviver ao retorno da autenticação durante a sessão, associadas ao valor confirmado; pedir novamente somente se o dado mudar ou expirar.
 - Distinguir visualmente “processando” de “concluído”: manter um indicador neutro e bloqueante durante o envio lento, e exibir a animação verde de sucesso apenas depois de uma resposta de sucesso do WooCommerce. Erro deve liberar a tela e permitir nova tentativa.
 - Preservar animações e feedback existentes. Antes de removê-los, rastrear seu acionamento e corrigir a integração entre estados.
+- Em telas de senha, oferecer mostrar/ocultar com botão acessível, preservando valor e foco e sem registrar o conteúdo. Validar o diálogo completo e seus botões na área visível com teclado aberto, usando VisualViewport/safe areas quando disponíveis; não presumir uma altura fixa de teclado. Simulação responsiva não substitui teste físico iOS/Android/PWA. Aplicar o padrão da seção 3.2 da Plugin Forge V2.3.
 
 ## Validação mínima
 
