@@ -155,7 +155,7 @@ final class CTWPML_Recovery {
     /** Allowlist: dados livres/PII nunca são copiados do logger para o histórico técnico. */
     public static function detail(array $data): array {
         $out=[];
-        foreach (['stage','action','route','result','reason','field','navigation','version','request','source','owner'] as $key) {
+        foreach (['stage','action','route','result','reason','field','navigation','version','serverVersion','request','source','owner'] as $key) {
             if (isset($data[$key])&&is_scalar($data[$key])) {
                 $v=(string)$data[$key];
                 // Códigos técnicos, não mensagens arbitrárias/URLs com parâmetros ou segredos.
@@ -165,7 +165,7 @@ final class CTWPML_Recovery {
         if(isset($out['request'])&&!preg_match('/^[a-f0-9-]{36}$/D',$out['request']))unset($out['request']);
         if(isset($data['operation'])&&is_string($data['operation'])&&preg_match('/^[a-f0-9-]{36}$/D',$data['operation']))$out['operation']=$data['operation'];
         if(in_array($data['authMethod']??null,['password','passkey','create','reset','unknown'],true))$out['authMethod']=$data['authMethod'];
-        if(isset($out['version'])&&!preg_match('/^\d+\.\d+\.\d+$/D',$out['version']))unset($out['version']);
+        foreach(['version','serverVersion']as $key)if(isset($out[$key])&&!preg_match('/^\d+\.\d+\.\d+$/D',$out[$key]))unset($out[$key]);
         if(isset($out['navigation'])&&!in_array($out['navigation'],['home','checkout','cart','thankyou','other','external','same','unknown'],true))unset($out['navigation']);
         if(isset($out['route'])&&!in_array($out['route'],['woo_ajax','admin_ajax'],true))unset($out['route']);
         foreach (['status','duration','line','column','width','height','sequence','elapsed','cartItems'] as $key)
@@ -176,6 +176,21 @@ final class CTWPML_Recovery {
         foreach(['requested','applied']as $key)if(isset($data[$key])&&is_string($data[$key])&&preg_match('/^[a-zA-Z0-9_:-]{1,100}$/D',$data[$key]))$out[$key]=$data[$key];
         if(isset($data['blockingReasons'])&&is_array($data['blockingReasons']))$out['blockingReasons']=array_values(array_intersect($data['blockingReasons'],['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected']));
         return $out;
+    }
+    /** Stamp on write only: an old browser page may differ from the receiving PHP version. */
+    private static function event_detail(array $data,bool $server): array {
+        $data['serverVersion']=checkout_tabs_wp_ml_get_version();
+        if($server)$data['version']=$data['serverVersion'];
+        return self::detail($data);
+    }
+    /** Historical missing versions stay unknown; exporting never applies today's version to them. */
+    private static function export_event(array $row): array {
+        $row['detail']=(array)json_decode($row['detail'],true);$row['device']=(array)json_decode($row['device'],true);
+        foreach(['plugin_version'=>'version','server_version'=>'serverVersion']as $field=>$key){
+            $value=$row['detail'][$key]??null;
+            $row[$field]=is_string($value)&&preg_match('/^\d+\.\d+\.\d+$/D',$value)?$value:null;
+        }
+        return $row;
     }
     public static function device(array $data): array {
         $out=[];
@@ -224,7 +239,7 @@ final class CTWPML_Recovery {
             if (!$signed) wp_send_json_error(['code'=>'invalid_request'],403);
             foreach (array_slice((array)($body['events']??[]),0,20) as $event) {
                 if (!is_array($event)) continue;
-                self::auth_event($body,(string)($event['name']??''),(array)($event['detail']??[]),($event['ok']??true)!==false,(string)($event['key']??''));
+                self::auth_event($body,(string)($event['name']??''),(array)($event['detail']??[]),($event['ok']??true)!==false,(string)($event['key']??''),true);
             }
             wp_send_json_success(['trace'=>$body['trace'],'proof'=>$body['proof']]);
         }
@@ -324,7 +339,7 @@ final class CTWPML_Recovery {
             $key=(string)($event['key']??'');
             if($name===''||!preg_match('/^[a-f0-9-]{20,64}$/D',$key))continue;
             $ok=($event['ok']??true)!==false;
-            $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,%d,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",$key,$name,$ok?1:0,wp_json_encode(self::detail((array)($event['detail']??[]))),$now,(int)$attempt['id']));
+            $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,%d,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",$key,$name,$ok?1:0,wp_json_encode(self::event_detail((array)($event['detail']??[]),false)),$now,(int)$attempt['id']));
             if(!$ok)$wpdb->query($wpdb->prepare("UPDATE $c SET has_error=1,state=IF(state='active','attention',state) WHERE id=%d",$case));
         }
         // Cart facts come from the server, not a claim made by a browser event.
@@ -333,7 +348,7 @@ final class CTWPML_Recovery {
             $count=0;foreach(WC()->cart->get_cart()as $item)$count+=(int)($item['quantity']??0);
             $trace=(string)$attempt['id'];
             if(!array_key_exists($trace,$counts)||(int)$counts[$trace]!==$count){
-                $facts=['source'=>'server','cartItems'=>$count,'hasPendingOrder'=>(int)WC()->session->get('order_awaiting_payment',0)>0];
+                $facts=self::event_detail(['source'=>'server','cartItems'=>$count,'hasPendingOrder'=>(int)WC()->session->get('order_awaiting_payment',0)>0],true);
                 $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) VALUES (%d,%s,%s,1,%s,%s)",(int)$attempt['id'],wp_generate_uuid4(),$count?'CART_STATE_PRESENT':'CART_STATE_EMPTY',wp_json_encode($facts),$now));
                 $counts[$trace]=$count;WC()->session->set('ctwpml_rec_cart_counts',array_slice($counts,-20,null,true));
             }
@@ -390,14 +405,14 @@ final class CTWPML_Recovery {
         if($resolved){$out['freight']=$freight;$out['shipping_source']='session_rates';}else $out['shipping']='';
         return $out;
     }
-    /** Server auth events bind only to an existing signed checkout attempt. */
-    public static function auth_event(array $context,string $name,array $detail=[],bool $ok=true,string $key=''): void {
+    /** Auth events bind only to an existing signed attempt; capture marks browser-origin events. */
+    public static function auth_event(array $context,string $name,array $detail=[],bool $ok=true,string $key='',bool $browser=false): void {
         if (!self::settings()['enabled']||get_option('ctwpml_recovery_schema')!==self::SCHEMA||
             !self::valid_proof((string)($context['trace']??''),(string)($context['proof']??''))||!preg_match('/^AUTH_[A-Z_]{1,65}$/D',$name)) return;
         global $wpdb;$a=self::table('attempts');$e=self::table('events');
         $attempt=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM $a WHERE trace_id=%s",$context['trace']));
         if (!$key || !preg_match('/^[a-f0-9-]{36}$/D',$key)) $key=wp_generate_uuid4();
-        if ($attempt) $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) VALUES (%d,%s,%s,%d,%s,%s)",$attempt,$key,$name,$ok?1:0,wp_json_encode(self::detail($detail)),self::now()));
+        if ($attempt) $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) VALUES (%d,%s,%s,%d,%s,%s)",$attempt,$key,$name,$ok?1:0,wp_json_encode(self::event_detail($detail,!$browser)),self::now()));
     }
     public static function attach_order($order,$data=[]): void {
         if(!self::settings()['enabled'])return;
@@ -417,7 +432,7 @@ final class CTWPML_Recovery {
         $case=$attempt?(int)$wpdb->get_var($wpdb->prepare("SELECT case_id FROM $a WHERE id=%d",$attempt)):0;
         if(!$case){self::reconcile_order($order);return;}
         $wpdb->query($wpdb->prepare("UPDATE $c SET state='bought',order_id=%d,updated_at=%s,revision=revision+1 WHERE id=%d AND order_id=0",$id,self::now(),$case));
-        $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,'ORDER_PROCESSING',1,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",'order-'.(int)$id,wp_json_encode(['source'=>'server']),self::now(),$attempt));
+        $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,'ORDER_PROCESSING',1,%s,%s FROM $a a JOIN $c c ON c.id=a.case_id WHERE a.id=%d",'order-'.(int)$id,wp_json_encode(self::event_detail(['source'=>'server'],true)),self::now(),$attempt));
         self::reconcile_order($order);
     }
     /** Exact email is operational correlation only, never authorization or revenue attribution. */
@@ -472,7 +487,7 @@ final class CTWPML_Recovery {
     }
     public static function server_event(int $case,string $name,array $detail=[]): void {
         global $wpdb;$a=self::table('attempts');$e=self::table('events');
-        $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT id,%s,%s,1,%s,%s FROM $a WHERE case_id=%d ORDER BY id DESC LIMIT 1",wp_generate_uuid4(),$name,wp_json_encode(self::detail($detail)),self::now(),$case));
+        $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT id,%s,%s,1,%s,%s FROM $a WHERE case_id=%d ORDER BY id DESC LIMIT 1",wp_generate_uuid4(),$name,wp_json_encode(self::event_detail($detail,true)),self::now(),$case));
     }
     /** Classic storage adapter; HPOS receives the equivalent meta_query. */
     public static function order_query($query,$vars) {
@@ -589,7 +604,7 @@ final class CTWPML_Recovery {
                 if($n){
                     $updated[]=$id;
                     if(class_exists('CTWPML_Recovery_Offers'))CTWPML_Recovery_Offers::admin_changed($id,$state);
-                    $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,1,%s,%s FROM $a a WHERE a.case_id=%d ORDER BY a.id DESC LIMIT 1",wp_generate_uuid4(),'ADMIN_'.strtoupper($state),wp_json_encode(['source'=>'server','action'=>'admin_update']),self::now(),$id));
+                    $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,%s,%s,1,%s,%s FROM $a a WHERE a.case_id=%d ORDER BY a.id DESC LIMIT 1",wp_generate_uuid4(),'ADMIN_'.strtoupper($state),wp_json_encode(self::event_detail(['source'=>'server','action'=>'admin_update'],true)),self::now(),$id));
                 }else $conflicts[]=$id;
             }
             wp_send_json_success(['updated'=>$updated,'conflicts'=>$conflicts]);
@@ -600,8 +615,8 @@ final class CTWPML_Recovery {
             if(!$upper)$upper=(int)$wpdb->get_var("SELECT MAX(e.id) FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE a.case_id IN ($in)");
             $rows=$wpdb->get_results($wpdb->prepare("SELECT e.id,e.name,e.ok,e.detail,e.created_at,a.trace_id,a.case_id,a.device FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE a.case_id IN ($in) AND e.id>%d AND e.id<=%d ORDER BY e.id LIMIT 501",$cursor,$upper),ARRAY_A);
             $more=count($rows)>500;$rows=array_slice($rows,0,500);
-            foreach($rows as &$row){$row['detail']=(array)json_decode($row['detail'],true);$row['device']=(array)json_decode($row['device'],true);}
-            wp_send_json_success(['rows'=>$rows,'upper'=>$upper,'cursor'=>$rows?(int)end($rows)['id']:$cursor,'more'=>$more]);
+            $rows=array_map([__CLASS__,'export_event'],$rows);
+            wp_send_json_success(['rows'=>$rows,'upper'=>$upper,'cursor'=>$rows?(int)end($rows)['id']:$cursor,'more'=>$more,'exporter_version'=>checkout_tabs_wp_ml_get_version()]);
         }
         wp_send_json_error(['message'=>'Operação inválida.'],400);
     }

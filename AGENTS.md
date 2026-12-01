@@ -149,6 +149,7 @@ Quando houver interface:
 - Antes de alterar uma jornada, confrontar suas ações previstas com os logs recuperáveis: sucesso, falha, cancelamento, alternativa, retorno e navegação. Mapear ação → componente → evento → evidência de teste.
 - Correlacionar navegador, endpoint, persistência e retomada por tentativa/operação opaca; distinguir intenção de resultado confirmado. Logs nunca devem bloquear a compra.
 - Validar evento emitido → coletor → listas permitidas JS/PHP → armazenamento → cópia/exportação. Ausência no arquivo abre uma lacuna de instrumentação; não prova ausência de erro ou uma causa específica.
+- Registrar a versão na emissão/gravação de cada evento e preservá-la no relatório. Distinguir versão da página, versão PHP que recebe/processa e versão que exporta; uma atualização durante a tentativa não pode reclassificar o histórico. Versão ausente em registros antigos permanece desconhecida, sem inferência pela versão instalada hoje.
 - Registrar somente estados, códigos, presença/contagens e destinos categorizados; nunca senhas, credenciais/challenges, chaves de recuperação, cookies/tokens, dados bancários ou contatos completos.
 - Informar cobertura efetivamente testada e limites de rede/navegação fora dos componentes. Este contrato acompanha a seção 3.1 da Plugin Forge V2.2.
 

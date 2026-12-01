@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{readFile
 const markup=spawnSync(process.env.VAULT_PHP,['tests/recovery.test.php','--markup'],{encoding:'utf8'});assert.equal(markup.status,0,markup.stderr+markup.stdout);
 const source=readFileSync('assets/js/recovery-admin.js','utf8');
 const until=async f=>{for(let i=0;i<200&&!f();i++)await new Promise(r=>setTimeout(r,5));assert.ok(f());};
-function setup(t,{reject=false}={}){
+function setup(t,{reject=false,logsPages=null}={}){
  const dom=new JSDOM(markup.stdout,{url:'https://shop.example.test/recuperacao/',runScripts:'outside-only',pretendToBeVisual:true});t.after(()=>dom.window.close());
  const w=dom.window,d=w.document,calls=[],state={recovered:0};w.matchMedia=()=>({matches:false});w.ctwpmlRecoveryAdmin={url:'/ajax',nonce:'admin-fixture'};
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(value){this.returnValue=value;this.open=false;this.dispatchEvent(new w.Event('close'));};
@@ -14,7 +14,7 @@ function setup(t,{reject=false}={}){
   else if(operation==='detail')data={attempts:[{id:8,trace_id:'fixture',created_at:'2026-11-27 14:00:00',device:{type:'desktop',os:'Windows',browser:'Chrome'}}]};
   else if(operation==='update'){if(reject)return{ok:false,json:async()=>({success:false})};state.recovered++;data={updated:[1],conflicts:[]};row.state='recovered';}
   else if(operation==='pix')data={available:true,payload:'000201BR.GOV.BCB.PIXabcABC6304FFFF',order_id:1052,pending:opts.body.get('id')==='1',message:'Saved gateway code'};
-  else if(operation==='logs')data={rows:[{id:1,case_id:1,name:'RUNTIME_ERROR',detail:{status:500}}],upper:1,cursor:1,more:false};
+  else if(operation==='logs')data=logsPages?logsPages.shift():{rows:[{id:1,case_id:1,name:'RUNTIME_ERROR',detail:{status:500}}],upper:1,cursor:1,more:false};
   else data={};
   return {ok:true,json:async()=>({success:true,data})};
  };
@@ -46,6 +46,24 @@ test('copy exports technical data only and offers manual copy when clipboard is 
  await until(()=>c.d.querySelector('dialog').open);const text=c.d.querySelector('dialog textarea').value;
  assert.equal(text.includes('fixture@example.test'),false);assert.equal(text.includes('RUNTIME_ERROR'),true);assert.equal(c.calls.find(x=>x.operation==='logs').body.get('ids[]'),'1');
  c.d.querySelector('dialog').close('cancel');
+});
+
+test('copy and download summarize mixed versions across pages without relabeling legacy events',async t=>{
+ for(const download of [false,true]){
+  const event=(id,trace_id,plugin_version,server_version)=>({id,case_id:1,trace_id,name:'AUTH_FIXTURE',detail:{},plugin_version,server_version});
+  const c=setup(t,{logsPages:[
+   {rows:[event(1,'attempt-a','3.4.47','3.4.49'),event(2,'attempt-b',null,null)],cursor:2,upper:4,more:true,exporter_version:'3.4.49'},
+   {rows:[event(3,'attempt-a','3.4.49','3.4.49'),event(4,'attempt-a','3.4.48','3.4.50')],cursor:4,upper:4,more:false,exporter_version:'3.4.50'}
+  ]});
+  let text='',filename='';
+  if(download){c.w.Blob=Blob;c.w.URL.createObjectURL=blob=>{blob.text().then(v=>{text=v;});return 'blob:fixture';};c.w.URL.revokeObjectURL=()=>{};c.w.HTMLAnchorElement.prototype.click=function(){filename=this.download;};}
+  else Object.defineProperty(c.w.navigator,'clipboard',{value:{writeText:async v=>{text=v;}}});
+  await until(()=>c.d.querySelector('article'));c.d.querySelector('article input').click();c.d.querySelector(download?'[data-download]':'[data-copy]').click();await until(()=>text!=='');
+  const report=JSON.parse(text);assert.equal(report.format,'ctwpml-recovery-1');assert.deepEqual(report.exporter_versions,['3.4.49','3.4.50']);assert.deepEqual(report.plugin_versions,['3.4.47','3.4.48','3.4.49']);assert.deepEqual(report.server_versions,['3.4.49','3.4.50']);
+  assert.equal(report.executions.length,2);assert.equal(report.executions[0].event_count,3);assert.deepEqual(report.executions[0].plugin_versions,['3.4.47','3.4.48','3.4.49']);assert.equal(report.executions[1].events_without_version,1);assert.deepEqual(report.executions[1].plugin_versions,[]);assert.equal(report.events[1].plugin_version,null);
+  const requests=c.calls.filter(x=>x.operation==='logs');assert.equal(requests.length,2);assert.equal(requests[1].body.get('upper'),'4');assert.equal(requests[1].body.get('cursor'),'2');
+  if(download)assert.match(filename,/^recuperacao-1-.*\.json$/);
+ }
 });
 test('kanban shows lanes, keeps bought cards non-draggable and requests bounded board data',async t=>{
  const c=setup(t);await until(()=>c.d.querySelector('article'));const select=c.d.querySelector('[data-view]');select.value='kanban';select.dispatchEvent(new c.w.Event('change'));

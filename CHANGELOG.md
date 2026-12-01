@@ -2,6 +2,12 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.49] - 2026-12-01
+
+- Relatórios copiados/baixados da Recuperação destacam a versão de cada evento, a versão PHP que o recebeu e as versões usadas na exportação; resumo por execução identifica histórico misto e eventos antigos sem versão.
+- Novos eventos do servidor, inclusive carrinho, pedido, pagamento e ações administrativas, recebem a versão na gravação. Página antiga conserva sua própria versão mesmo quando enviada após atualização; o servidor carimba separadamente sua versão real. Histórico sem versão permanece desconhecido, sem ser rotulado pela versão atual.
+- Mantém formato e campos anteriores do relatório, permissões, limites e fluxo da compra. Testes cobrem captura/autenticação, filtragem, armazenamento, exportação paginada, cópia e download.
+
 ## [v3.4.48] - 2026-12-01
 
 - Retomada após redefinir senha preserva o aceite dos termos quando a política continua igual, independentemente de precisar conferir novamente itens/valor. Política alterada ou aceite ausente não é confirmado automaticamente. Comparação de totais respeita casas decimais/moeda e logs distinguem preço, carrinho e aceite preservado.

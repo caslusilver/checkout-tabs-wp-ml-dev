@@ -93,8 +93,24 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  const out=require('node:child_process').spawnSync(php,['tests/auth-trace-export.fixture.php'],{input:JSON.stringify(events),encoding:'utf8'});
  assert.equal(out.status,0,out.stdout+out.stderr);const report=JSON.parse(out.stdout);const exported=report.events.find(e=>e.name==='AUTH_REQUEST_RESULT');
  assert.equal(exported.ok,0);assert.equal(exported.detail.operation,operation);assert.equal(exported.detail.owner,'password_recovery');assert.equal(exported.detail.sameBrowser,false);
+ assert.equal(exported.plugin_version,'3.4.22');assert.equal(exported.server_version,'3.4.49');assert.equal(report.exporter_version,'3.4.49');
  const openError=report.events.find(e=>e.name==='AUTH_RESET_OPEN_ERROR');assert.equal(openError.ok,0);assert.equal(openError.detail.reason,'missing_dialog');
  assert.equal(report.events.find(e=>e.name==='AUTH_RESET_FALLBACK').detail.reason,'native_link');
  const handoff=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED');assert.equal(handoff.detail.sameBrowser,false);assert.equal(handoff.detail.autoSubmit,false);assert.equal(handoff.detail.reason,'review_changed');assert.equal(handoff.detail.operation,operation);assert.equal(handoff.detail.sameTotal,false);assert.equal(handoff.detail.sameCart,true);assert.equal(handoff.detail.termsPreserved,true);
  assert.ok(!out.stdout.includes('private-password')&&!out.stdout.includes('private@example.test'));
+});
+
+test('version attribution preserves old-page versions, stamps new server events and leaves legacy unknown',async t=>{
+ const c=setup(t,{checkout:false,authPage:true});await until(()=>c.calls.length);
+ c.w.CTWPMLRecovery.checkpoint('AUTH_VERSION_FIXTURE',true,{version:'99.0.0',serverVersion:'99.0.1',password:'private-password'});
+ await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_VERSION_FIXTURE')));
+ const event=c.calls.flatMap(b=>b.events).find(e=>e.name==='AUTH_VERSION_FIXTURE');
+ assert.equal(event.detail.version,'3.4.22');assert.equal(event.detail.serverVersion,undefined);
+ // A forged receipt version must also be ignored by the server write boundary.
+ event.detail.serverVersion='99.0.1';
+ const out=require('node:child_process').spawnSync(process.env.VAULT_PHP,['tests/auth-trace-export.fixture.php','--versions'],{input:JSON.stringify([event]),encoding:'utf8'});
+ assert.equal(out.status,0,out.stdout+out.stderr);const report=JSON.parse(out.stdout);
+ assert.equal(report.events[0].plugin_version,'3.4.22');assert.equal(report.events[0].server_version,'3.4.49');
+ const server=report.events.find(e=>e.name==='AUTH_SERVER_FIXTURE');assert.equal(server.plugin_version,'3.4.49');assert.equal(server.server_version,'3.4.49');
+ const legacy=report.events.find(e=>e.name==='ORDER_CREATED');assert.equal(legacy.plugin_version,null);assert.equal(legacy.server_version,null);assert.equal(legacy.detail.version,undefined);
 });
