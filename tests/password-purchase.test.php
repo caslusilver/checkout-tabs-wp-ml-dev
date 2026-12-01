@@ -38,6 +38,7 @@ function purchaseFlow($same=false,$accepted=true,$intent=true){
 function purchaseCall(){try{CTWPML_Password_Purchase::resume();}catch(JSON_Result $r){return $r;}throw new LogicException('No response');}
 function pRecord($flow){return $GLOBALS['transients']['ctwpml_reset_purchase_'.hash('sha256',$flow)]??[];}
 if(in_array('--response',$argv,true)){purchaseFlow(false,true,false);echo json_encode(purchaseCall()->data);exit;}
+if(in_array('--automatic-response',$argv,true)){purchaseFlow(false);$purchaseCart->shipping=0;echo json_encode(purchaseCall()->data);exit;}
 if(in_array('--auto-review',$argv,true)||in_array('--auto-review-rejected',$argv,true)){
  purchaseFlow(false);$purchaseCart->shipping=0;purchaseCall();if(!in_array('--auto-review-rejected',$argv,true))$purchaseCart->shipping=5;$_POST['confirm_review']='1';echo json_encode(purchaseCall()->data);exit;
 }

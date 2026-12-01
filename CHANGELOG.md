@@ -2,6 +2,12 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.54] - 2026-12-01
+
+- Após recuperar a senha de uma compra já confirmada, o convite opcional de acesso rápido passa para a recuperação autenticada, antes do retorno ao checkout. Ativar/recusar continua a intenção anterior, sem outro clique em Confirmar nem repetir o convite. Login sem recuperação mantém a posição existente.
+- Processamento branco com texto/spinner azul cobre gravação, troca de sessão, restauração e revisão; bloqueia os controles de fundo e os libera em erro, conflito, mudança real ou timeout. Pedido mantém validações nativas e proteção contra duplicação; verde de sucesso existente continua separado da recuperação.
+- Rastreamento inclui início/exibição/conclusão do convite e estados da cobertura, com fallback de logs na página de senha e exportação testada. Botão Pix aprovado mantido.
+
 ## [v3.4.53] - 2026-12-01
 
 - Aplica somente ao Pix o design aprovado “Cartão com ação”: identificação no corpo branco, faixa azul “Continuar com Pix”, seta e sombra leve. Mantém o seletor/delegação, disponibilidade dos gateways, bloqueio durante carregamento, cupom e continuação existentes.

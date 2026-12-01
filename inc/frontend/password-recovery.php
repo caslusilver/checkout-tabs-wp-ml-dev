@@ -207,7 +207,9 @@ final class CTWPML_Password_Recovery {
         else echo '<p>O link expirou, já foi utilizado ou não é válido. Peça um novo link.</p><button type="button" data-ctwpml-password-recovery>Enviar novo link</button>';
         echo '<p role="status" data-password-feedback></p><div id="ctwpml-view-auth" hidden><form id="ctwpml-auth-form" data-ctwpml-auth-mode="login"><label>E-mail<input type="email" id="ctwpml-login-email" autocomplete="username" value="'.esc_attr($reset_user?(string)$reset_user->user_email:'').'" readonly required></label>'.self::password_field('Sua nova senha','login-password','current-password','ctwpml-login-password');
         if (ctwpml_recaptcha_enabled()) { $keys=ctwpml_recaptcha_keys();echo '<div id="ctwpml-recaptcha-container"><div id="g-recaptcha" data-sitekey="'.esc_attr($keys['site_key']).'"></div><button type="button" id="ctwpml-recaptcha-retry" hidden>Tentar carregar a verificação</button></div>'; }
-        echo '<button type="submit" id="ctwpml-auth-submit">Entrar e concluir pedido</button><p id="ctwpml-auth-msg" role="alert"></p></form></div><a href="'.esc_url(wc_get_checkout_url()).'" data-password-return>Voltar à compra</a></section></div></main>';self::dialog(true);wp_footer();echo '</body></html>';exit;
+        echo '<button type="submit" id="ctwpml-auth-submit">Entrar e concluir pedido</button><p id="ctwpml-auth-msg" role="alert"></p></form></div><a href="'.esc_url(wc_get_checkout_url()).'" data-password-return>Voltar à compra</a></section></div></main>';
+        if ($handoff) echo '<div id="ctwpml-preparing-overlay" class="ctwpml-preparing-overlay is-visible is-auth-recovery" role="status" aria-live="polite" aria-busy="true"><div class="ctwpml-preparing-center"><div class="ctwpml-preparing-title">Recuperando sua compra…</div><div class="ctwpml-preparing-spinner" aria-hidden="true"></div></div></div><noscript><style>#ctwpml-preparing-overlay{display:none!important}</style></noscript>';
+        self::dialog(true);wp_footer();echo '</body></html>';exit;
     }
     public static function finish(): void {
         self::guard('ctwpml_password_finish');$data=self::unpack();
@@ -278,10 +280,14 @@ final class CTWPML_Password_Recovery {
     }
     public static function assets(bool $force=false): void {
         if ($force!==true && (!ctwpml_is_checkout_ui_request()||ctwpml_is_visual_editor())) return;
+        if (self::is_page()) {
+            wp_enqueue_style('checkout-tabs-wp-ml-preparing-checkout',CHECKOUT_TABS_WP_ML_URL.'assets/css/preparing-checkout.css',[],checkout_tabs_wp_ml_get_version());
+            wp_enqueue_script('checkout-tabs-wp-ml-preparing-checkout',CHECKOUT_TABS_WP_ML_URL.'assets/js/preparing-checkout.js',['jquery'],checkout_tabs_wp_ml_get_version(),true);
+        }
         wp_enqueue_style('ctwpml-password',CHECKOUT_TABS_WP_ML_URL.'assets/css/password-recovery.css',[],checkout_tabs_wp_ml_get_version());
         wp_enqueue_style('ctwpml-email-domains',CHECKOUT_TABS_WP_ML_URL.'assets/css/email-domains.css',[],checkout_tabs_wp_ml_get_version());
         wp_enqueue_script('ctwpml-email-domains',CHECKOUT_TABS_WP_ML_URL.'assets/js/email-domains.js',[],checkout_tabs_wp_ml_get_version(),true);
-        wp_enqueue_script('ctwpml-password',CHECKOUT_TABS_WP_ML_URL.'assets/js/password-recovery.js',[],checkout_tabs_wp_ml_get_version(),true);
+        wp_enqueue_script('ctwpml-password',CHECKOUT_TABS_WP_ML_URL.'assets/js/password-recovery.js',self::is_page()?['checkout-tabs-wp-ml-preparing-checkout']:[],checkout_tabs_wp_ml_get_version(),true);
         wp_localize_script('ctwpml-password','ctwpmlPasswordConfig',['ajax'=>admin_url('admin-ajax.php'),'checkout'=>wc_get_checkout_url(),
             'requestNonce'=>wp_create_nonce('ctwpml_password_request'),'finishNonce'=>wp_create_nonce('ctwpml_password_finish'),'resetPage'=>self::is_page(),
             'purchaseReady'=>CTWPML_Password_Purchase::available(),'purchasePending'=>CTWPML_Password_Purchase::has_cookie(),

@@ -279,13 +279,16 @@
       return snapshot && snapshot.resumeAfterAuth ? snapshot : null;
     };
     function ctwpmlContinueAuthReview(snapshot) {
+      if (state.__ctwpmlAuthProcessingExpired) return;
       var token = {}; state.__ctwpmlAuthReviewContinuation = token;
       var deadline = Date.now() + 45000;
+      function releaseCover() { if (typeof window !== 'undefined') window.CTWPMLPrepare?.hidePreparingOverlay?.('auth'); }
       function attempt() {
         if (state.__ctwpmlAuthReviewContinuation !== token) return;
         var sameSelection = snapshot.selectedShipping && state.selectedShipping && snapshot.selectedShipping.methodId === state.selectedShipping.methodId && snapshot.selectedPaymentMethod === state.selectedPaymentMethod;
-        if (currentView !== 'review' || !sameSelection || !$('.ctwpml-review-terms-checkbox').first().is(':checked') || Date.now() > deadline) {
+        if (currentView !== 'review' || !sameSelection || !$('.ctwpml-review-terms-checkbox').first().is(':checked') || Date.now() > deadline || state.hasCheckoutUpdateFailed?.()) {
           state.__ctwpmlAuthReviewContinuation = null;
+          releaseCover();
           state.checkpoint?.('CHK_AUTH_RESUME_AUTO_STOPPED', true, { reason: currentView !== 'review' ? 'view_changed' : !sameSelection ? 'selection_changed' : 'manual_review' });
           return;
         }
@@ -294,22 +297,22 @@
           if(snapshot.verifyAutoSubmit){
             snapshot.verifyAutoSubmit=false;
             var config=window.ctwpmlPasswordConfig;
-            if(!config || !config.purchaseNonce){state.__ctwpmlAuthReviewContinuation=null;return;}
-            button.one('click.ctwpmlAutoReview',function(){state.__ctwpmlAuthReviewContinuation=null;});
+            if(!config || !config.purchaseNonce){state.__ctwpmlAuthReviewContinuation=null;releaseCover();return;}
+            button.one('click.ctwpmlAutoReview',function(){state.__ctwpmlAuthReviewContinuation=null;releaseCover();});
             state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATE',true,{});
             $.ajax({url:config.ajax,type:'POST',data:Object.assign({},window.CTWPMLRecovery?.authContext?.(),{action:'ctwpml_password_purchase_resume',_ajax_nonce:config.purchaseNonce,confirm_review:'1'}),timeout:12000})
               .done(function(response){
                 if(state.__ctwpmlAuthReviewContinuation!==token)return;
                 state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATED',!!(response&&response.success),{autoSubmit:!!response?.data?.autoSubmit});
-                if(response&&response.success&&response.data.autoSubmit){snapshot.autoSubmit=true;attempt();}
-                else state.__ctwpmlAuthReviewContinuation=null;
-              }).fail(function(){if(state.__ctwpmlAuthReviewContinuation===token)state.__ctwpmlAuthReviewContinuation=null;state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATED',false,{reason:'request_failed'});})
+                if(response&&response.success&&response.data.autoSubmit){button.off('click.ctwpmlAutoReview');snapshot.autoSubmit=true;attempt();}
+                else {state.__ctwpmlAuthReviewContinuation=null;releaseCover();}
+              }).fail(function(){if(state.__ctwpmlAuthReviewContinuation===token){state.__ctwpmlAuthReviewContinuation=null;releaseCover();}state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATED',false,{reason:'request_failed'});})
               .always(function(){button.off('click.ctwpmlAutoReview');});
             return;
           }
           state.__ctwpmlAuthReviewContinuation = null;
           state.checkpoint?.('CHK_AUTH_RESUME_AUTO_CONTINUE', true, {});
-          button.trigger('click');return;
+          releaseCover();button.trigger('click');return;
         }
         setTimeout(attempt, 250);
       }
@@ -8979,7 +8982,7 @@
       proceedToCheckoutSubmit();
 
       function proceedToCheckoutSubmit() {
-      if (window.CTWPMLPasskeys && window.CTWPMLPasskeys.beforeCheckout(proceedToCheckoutSubmit)) return;
+      if (!state.__ctwpmlAuthResumeInviteHandled && window.CTWPMLPasskeys && window.CTWPMLPasskeys.beforeCheckout(proceedToCheckoutSubmit)) return;
       // Tela integral de processamento; mensagem de sucesso só depois da resposta WooCommerce.
       var prep = window.CTWPMLPrepare || null;
       try {
@@ -9479,6 +9482,9 @@
         var snapshot = readAuthResumeSnapshot();
         if (!snapshot) return false;
         if (!isLoggedIn()) return false;
+        // This only suppresses a duplicate optional invitation, never the server review checks.
+        state.__ctwpmlAuthResumeInviteHandled = snapshot.passwordRecovery === true && snapshot.passkeyInviteHandled === true;
+        state.__ctwpmlPasswordRecovery = snapshot.passwordRecovery === true;
         snapshot.open = true;
         snapshot.view = (snapshot.view || 'review');
         snapshot.resumeAfterAuth = true;

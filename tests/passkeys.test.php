@@ -8,6 +8,9 @@ namespace Secure_Passkeys\Models {
 namespace {
 define('ABSPATH',__DIR__);define('SECURE_PASSKEYS_VERSION','1.3.0');define('SECURE_PASSKEYS_NONCE','engine-nonce');define('CHECKOUT_TABS_WP_ML_URL','https://shop.example.test/plugin/');
 class CTWPML_Auth_Flow { static function simulated($id){return $GLOBALS['simulated']??false;} }
+class CTWPML_Password_Recovery { static function is_page(){return $GLOBALS['resetPage']??false;} }
+class CTWPML_Password_Purchase { static function available(){return !empty($GLOBALS['signedPurchase'])&&!empty($GLOBALS['logged']);} }
+function ctwpml_is_checkout_ui_request(){return $GLOBALS['checkoutUi']??false;}
 function add_action(...$a){}function add_shortcode(...$a){}function add_filter(...$a){}function nocache_headers(){}function is_admin(){return $GLOBALS['admin']??false;}function wp_doing_ajax(){return $GLOBALS['ajax']??false;}
 function is_user_logged_in(){return $GLOBALS['logged'];}function get_current_user_id(){return $GLOBALS['logged']?42:0;}
 function get_transient($key){return $GLOBALS['count'];}function set_transient(...$args){}function wp_create_nonce($action){return 'native-'.$action;}
@@ -33,6 +36,12 @@ function add_query_arg($params,$url){return $url.'?'.http_build_query($params);}
 function wp_safe_redirect($url){throw new \RuntimeException($url);}
 require dirname(__DIR__).'/inc/frontend/passkeys.php';
 $_SERVER=['REQUEST_METHOD'=>'POST','REMOTE_ADDR'=>'127.0.0.1'];$logged=false;$excluded=false;$count=0;$keys=[];
+if(in_array('--reset-enroll-markup',$argv,true)){$logged=true;$resetPage=true;$signedPurchase=true;CTWPML_Passkeys::footer();exit;}
+// The standalone reset page is excluded from checkout UI; only its authenticated handoff gets an invitation.
+foreach([[false,true,true,false],[true,false,true,false],[true,true,false,false],[true,true,true,true]] as [$logged,$resetPage,$signedPurchase,$visible]){
+ ob_start();CTWPML_Passkeys::footer();$markup=ob_get_clean();expect(str_contains($markup,'ctwpml-passkey-enroll'),$visible);
+}
+$logged=false;$resetPage=false;$signedPurchase=false;
 $call=static function(){try{\CTWPML_Passkeys::context();}catch(\RuntimeException $e){return json_decode($e->getMessage(),true);}throw new \LogicException('No JSON');};
 expect(\CTWPML_Passkeys::available(),true);$guest=$call();expect($guest['data']['loggedIn'],false);expect($guest['data']['canRegister'],false);expect(isset($guest['data']['hasPasskeys']),true);expect(isset($GLOBALS['queried_user']),false);
 $logged=true;$keys=[(object)['id'=>999,'credential_id'=>'private-fixture']];$_POST['user_id']=1234;$member=$call();expect($GLOBALS['queried_user'],42);expect($member['data']['canRegister'],true);expect($member['data']['hasPasskeys'],true);expect(str_contains(json_encode($member),'private-fixture'),false);

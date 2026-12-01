@@ -10,6 +10,7 @@
         const state = window.CCCheckoutTabsState;
         const data = { ...extra, event, outcome: outcome || 'ok', owner:'passkey_auth', elapsedMs: Math.round(performance.now() - traceStart) };
         if (state?.checkpoint) state.checkpoint('CHK_PASSKEY_' + event, !event.endsWith('_ERROR') && event !== 'HTTP_REJECTED' && outcome !== 'error', data);
+        else window.CTWPMLRecovery?.checkpoint?.('CHK_PASSKEY_' + event, !event.endsWith('_ERROR') && event !== 'HTTP_REJECTED' && outcome !== 'error', data);
         if (config.debug || window.cc_params?.debug) console.info('[CTWPML][PASSKEY]', data);
     }
     function remembered() { try { return localStorage.getItem('ctwpml_passkey_used') === '1'; } catch (_) { return false; } }
@@ -90,9 +91,9 @@
         request: post,
         login: button => authenticate(button, false),
         isBusy: () => busy,
-        beforeCheckout(next) {
+        beforeCheckout(next, options = {}) {
             if (!config.checkout || !config.loggedIn || inviteFinished || !document.querySelector('#ctwpml-passkey-enroll')) return false;
-            afterInvite = next; openInvite(); return true;
+            afterInvite = next; openInvite(options); return true;
         },
         offer(next) {
             if (new URL(location.href).searchParams.get('ctwpml_pk_entry_skip') === '1') return false;
@@ -240,7 +241,7 @@
             const next = afterInvite; afterInvite = null; if (next) next();
         }
     }
-    async function openInvite() {
+    async function openInvite(options = {}) {
         if (inviteOpening || inviteFinished) return;
         const card = document.querySelector('#ctwpml-passkey-enroll [data-ctwpml-passkey-invite]');
         if (!card) return;
@@ -252,6 +253,7 @@
             }
             // Ter chaves na conta não prova que este aparelho ainda disponha delas.
             card.hidden = false; document.getElementById('ctwpml-passkey-enroll').hidden = false;
+            options.onShown?.();
             previousFocus = document.activeElement;
             trace('ENROLL_SHOWN', context.hasPasskeys ? 'another_device_allowed' : 'first_key'); card.querySelector('button')?.focus();
         } catch (_) {

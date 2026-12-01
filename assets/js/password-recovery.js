@@ -4,6 +4,8 @@
     let statusBusy=false,lastCheck=0,navigating=false,waiting=null,resendTimer=null,purchaseBusy=false,purchaseRevision='';
     try{waiting=JSON.parse(sessionStorage.getItem('ctwpml_password_wait_v1')||'null');if(waiting&&Date.now()-waiting.at>3600000)waiting=null;}catch(_){}
     const trace=(name,ok=true,data={})=>{try{window.CTWPMLRecovery?.checkpoint('AUTH_'+name,ok,{...data,owner:'password_recovery'});}catch(_){}};
+    const processing=message=>{if(config.resetPage)window.CTWPMLPrepare?.showPreparingOverlay?.(message,'auth');};
+    const releaseProcessing=()=>{if(config.resetPage)window.CTWPMLPrepare?.hidePreparingOverlay?.('auth');};
     let viewportFrame=false,lastViewport='';
     function fitViewport(){
         viewportFrame=false;
@@ -66,20 +68,33 @@
         if(purchaseBusy||navigating)return;purchaseBusy=true;
         const feedback=document.querySelector('main [data-password-feedback]'),button=document.querySelector('[data-password-resume]');
         if(button)button.disabled=true;if(feedback)feedback.textContent='Recuperando sua compra…';
+        processing('Recuperando sua compra…');
         trace('RESET_PURCHASE_RESUME_START');
         try{
             const result=await post('ctwpml_password_purchase_resume',{_ajax_nonce:config.purchaseNonce,replace_cart:replace?'1':'0',cart_revision:purchaseRevision});
             if(result.conflict){purchaseRevision=result.cartRevision;if(feedback)feedback.textContent=result.message;if(button){button.textContent='Retomar a compra deste link';button.dataset.replace='1';}trace('RESET_PURCHASE_CONFLICT',true,{reason:'different_cart'});return;}
             if(result.snapshot){
-                sessionStorage.setItem('ctwpml_password_purchase_snapshot_v1',JSON.stringify(result.snapshot));
                 sessionStorage.removeItem('ctwpml_password_wait_v1');
                 if(result.context?.trace&&result.context?.proof)sessionStorage.setItem('ctwpml_recovery_v1',JSON.stringify({...result.context,at:Date.now()}));
+                const snapshot=result.snapshot;
+                if(snapshot.termsChecked&&(snapshot.autoSubmit||snapshot.verifyAutoSubmit)&&window.CTWPMLPasskeys?.beforeCheckout){
+                    trace('RESET_PURCHASE_INVITE_START');
+                    const handled=await new Promise(resolve=>{
+                        const claimed=window.CTWPMLPasskeys.beforeCheckout(()=>resolve(true),{onShown:()=>{releaseProcessing();trace('RESET_PURCHASE_INVITE_SHOWN');}});
+                        if(!claimed)resolve(false);
+                    });
+                    // Presentation-only acknowledgement; never authenticates or authorizes an order.
+                    snapshot.passkeyInviteHandled=handled;trace('RESET_PURCHASE_INVITE_COMPLETE',true,{checked:handled});
+                }
+                snapshot.passwordRecovery=true;
+                sessionStorage.setItem('ctwpml_password_purchase_snapshot_v1',JSON.stringify(snapshot));
+                processing('Conferindo os dados da sua compra…');
             }
             const target=new URL(result.redirect,location.href);if(target.origin!==location.origin)throw Error('Não foi possível retomar agora.');
             navigating=true;trace('RESET_PURCHASE_NAVIGATION',true,{navigation:result.completed?'thankyou':'checkout',autoSubmit:!!result.autoSubmit});window.CTWPMLRecovery?.flush?.();
             location.replace(target.href);
         }catch(error){if(feedback)feedback.textContent=error.name==='AbortError'?'A retomada está demorando. Aguarde e tente retomar novamente.':error.message;trace('RESET_PURCHASE_RESUME_ERROR',false,{reason:error.name==='AbortError'?'timeout':'resume_failed'});}
-        finally{purchaseBusy=false;if(button)button.disabled=false;}
+        finally{purchaseBusy=false;if(!navigating){releaseProcessing();if(button)button.disabled=false;}}
     }
     function updateResend(){
         clearTimeout(resendTimer);const target=getDialog();if(!target)return;
@@ -181,6 +196,7 @@
                 dialog.querySelector('[data-password-check]').hidden=!waiting?.nonce;trace('RESET_WAIT_EMAIL');
             }else{
                 if(form.elements.password.value!==form.elements.confirm.value)throw Error('Repita a mesma senha nos dois campos.');
+                processing('Salvando sua senha…');
                 const data=await post('ctwpml_password_finish',{_ajax_nonce:config.finishNonce,password:form.elements.password.value,confirm:form.elements.confirm.value});
                 config.purchasePending=!!data.purchasePending;
                 form.reset();feedback.textContent=data.message;trace('RESET_FINISHED',true,{isLoggedIn:!!data.loggedIn,sameBrowser:!!data.sameBrowser});
@@ -188,6 +204,7 @@
                     try{channel?.postMessage({type:'reset_completed'});}catch(_){}
                     if(data.purchasePending){
                         form.hidden=true;feedback.textContent='Senha definida. Retomando sua compra…';
+                        processing('Senha definida. Recuperando sua compra…');
                         const target=new URL(config.checkout,location.href);target.searchParams.set('ctwpml_password','reset');
                         if(target.origin===location.origin){navigating=true;trace('RESET_PURCHASE_SESSION_REFRESH',true,{navigation:'checkout'});location.replace(target.href);return;}
                     }
@@ -198,10 +215,11 @@
                 }else showLogin();
             }
         }catch(error){
+            releaseProcessing();
             feedback.textContent=error.name==='AbortError'?'A resposta demorou. Confira seu e-mail ou tente novamente.':error.message;
             if(form.matches('[data-password-request]')){waiting={...waiting,at:Date.now(),resendAt:Date.now()+Math.max(10,Math.min(60,error.retryAfter||10))*1000};saveWaiting();}
         }
-        finally{delete form.dataset.busy;if(form.matches('[data-password-request]'))updateResend();else submit.disabled=false;scheduleViewport();}
+        finally{delete form.dataset.busy;if(form.matches('[data-password-request]'))updateResend();else{submit.disabled=false;if(!navigating)releaseProcessing();}scheduleViewport();}
     });
     window.addEventListener('focus',check);document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateResend();check();scheduleViewport();}else{clearTimeout(resendTimer);maskPasswords();}});
     const ready=()=>{trace(getDialog()?'RESET_UI_READY':'RESET_UI_ERROR',!!dialog,{reason:dialog?'dialog_found':'missing_dialog'});scheduleViewport();if(config.resetPage&&config.purchaseReady)resumePurchase();};

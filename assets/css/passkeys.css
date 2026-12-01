@@ -15,6 +15,16 @@
 .ctwpml-passkey-card .ctwpml-passkey-message{font-size:13px!important;color:#334b62!important;overflow-wrap:anywhere}
 .ctwpml-passkey-message:empty{display:none}
 .ctwpml-passkey-card.ctwpml-passkey-success h2{color:#147746!important;-webkit-text-fill-color:#147746!important;background:transparent!important}
+/* Authenticated password recovery reuses the invitation on an opaque, isolated surface. */
+.ctwpml-password-document #ctwpml-passkey-enroll{background:#fff!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.ctwpml-password-document #ctwpml-passkey-enroll .ctwpml-passkey-card{background:#fff!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.ctwpml-password-document #ctwpml-passkey-enroll h2{background:transparent!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+.ctwpml-password-document #ctwpml-passkey-enroll p{background:transparent!important;color:#536879!important;-webkit-text-fill-color:#536879!important}
+.ctwpml-password-document #ctwpml-passkey-enroll .ctwpml-passkey-primary,
+.ctwpml-password-document #ctwpml-passkey-enroll .ctwpml-passkey-primary:is(:hover,:focus,:active,:disabled){background:#0075ff!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+.ctwpml-password-document #ctwpml-passkey-enroll .ctwpml-passkey-other,
+.ctwpml-password-document #ctwpml-passkey-enroll .ctwpml-passkey-other:is(:hover,:focus,:active,:disabled){background:transparent!important;color:#0063ce!important;-webkit-text-fill-color:#0063ce!important;opacity:1!important}
+.ctwpml-password-document #ctwpml-passkey-enroll .ctwpml-passkey-success h2{color:#147746!important;-webkit-text-fill-color:#147746!important}
 .ctwpml-login-popup.ctwpml-passkey-first #ctwpml-auth-form{display:none!important}
 #ctwpml-address-modal-overlay #ctwpml-view-auth .ctwpml-login-popup.ctwpml-passkey-first{position:fixed!important;inset:0!important;z-index:2147483100!important;width:100%!important;max-width:none!important;height:100dvh!important;overflow-y:auto!important;box-sizing:border-box!important;padding:28px 18px calc(28px + env(safe-area-inset-bottom,0px))!important;background-color:#f1f5f9!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
 #ctwpml-view-auth .ctwpml-passkey-first>.ctwpml-passkey-card,#ctwpml-view-auth .ctwpml-passkey-first>[data-ctwpml-passkey-password]{width:100%!important;max-width:440px!important}
