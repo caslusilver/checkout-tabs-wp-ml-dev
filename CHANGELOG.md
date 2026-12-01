@@ -2,6 +2,11 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.53] - 2026-12-01
+
+- Aplica somente ao Pix o design aprovado “Cartão com ação”: identificação no corpo branco, faixa azul “Continuar com Pix”, seta e sombra leve. Mantém o seletor/delegação, disponibilidade dos gateways, bloqueio durante carregamento, cupom e continuação existentes.
+- Botão nativo sem envio de formulário, foco visível e contraste escopado contra tema/Elementor, incluindo estados e texto/ícone internos. Demais meios de pagamento preservados.
+
 ## [v3.4.52] - 2026-12-01
 
 - Corrige a revalidação após recuperar a senha: o pagamento original e o atual são comparados pelos identificadores nativos do WooCommerce, sem confundir o alias visual `pix` com o ID do gateway. Mantém a exigência de seleção existente, valores/frete/cupons/termos iguais e intenção prévia, consumida uma única vez.

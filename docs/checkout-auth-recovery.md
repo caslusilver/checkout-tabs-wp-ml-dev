@@ -1,4 +1,12 @@
-# Autenticação e recuperação no checkout — 3.4.52
+# Autenticação e recuperação no checkout — 3.4.53
+
+## Pix aprovado — Cartão com ação, 3.4.53
+
+Após a prévia, o operador autorizou explicitamente “Pode implementar o cartão com ação”, limitando a alteração ao design do botão Pix e pedindo uma sombra muito leve. Essa decisão substitui a pendência visual registrada nas versões anteriores; não autoriza alterar regras de pagamento.
+
+O renderer mantém `.ctwpml-payment-option[data-method="pix"]` e o handler delegado atual. O botão nativo `type="button"` contém corpo branco com o ícone Pix existente e faixa azul “Continuar com Pix”/seta. Sombra `0 2px 8px rgba(18,43,74,.10)` destaca sem mudar a composição do checkout. Disponibilidade, bloqueio/reentrada, escolha do gateway, preparo da revisão, cupom e demais meios permanecem no mesmo fluxo. O grupo permite desenhar a sombra, sem recortar o foco. CSS qualificado pelo overlay define fundo, texto, preenchimento WebKit e ícone também sob hover/foco/ativo/desabilitado; foco visível e movimento reduzido existentes preservados.
+
+Validação local: renderer e CSS reais em viewport mobile/desktop, teclado Enter/Espaço e toque, handler de Pix extraído do código atual com dependências isoladas, bloqueio de duplo acionamento e retorno de falha, cupom/visibilidade e substituição de DOM. CSS conflitante carregado depois do asset e inspeção por screenshot. Não faz pedido real nem testa gateway/site/iOS/Android/PWA físicos. Atualizar pelo Git Updater para 3.4.53 e conferir a etapa Pagamento; todo o cartão deve avançar uma vez para a revisão com Pix, mantendo a opção de cupom. Rollback 3.4.52, sem migração.
 
 ## Execução 58 — correção 3.4.52
 
