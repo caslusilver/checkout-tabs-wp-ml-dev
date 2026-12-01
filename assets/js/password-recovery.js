@@ -11,10 +11,13 @@
         const v=window.visualViewport,height=Math.max(1,v?.height||innerHeight),width=Math.max(1,v?.width||innerWidth),style=document.documentElement.style;
         document.documentElement.classList.toggle('ctwpml-password-compact',height<500);
         for(const [key,value]of Object.entries({vheight:height,vwidth:width,vtop:v?.offsetTop||0,vleft:v?.offsetLeft||0}))style.setProperty('--ctwpml-password-'+key,value+'px');
-        const focused=document.activeElement,scroll=focused?.closest('[data-password-scroll]');
+        const focused=document.activeElement,fields=focused?.closest('[data-password-scroll]');
+        const scroll=fields&&(getComputedStyle(fields).overflowY==='visible'?fields.closest('.ctwpml-password-card'):fields);
         if(scroll&&active.contains(focused)){
             const label=focused.closest('label'),field=(label&&label.getBoundingClientRect().height<=scroll.clientHeight?label:focused).getBoundingClientRect(),box=scroll.getBoundingClientRect();
-            if(field.bottom>box.bottom-6)scroll.scrollTop+=field.bottom-box.bottom+6;
+            const actions=focused.closest('form')?.querySelector('.ctwpml-password-actions');if(actions)box.height=Math.min(box.height,actions.getBoundingClientRect().top-box.top);
+            const bottom=box.top+box.height;
+            if(field.bottom>bottom-6)scroll.scrollTop+=field.bottom-bottom+6;
             else if(field.top<box.top+6)scroll.scrollTop-=box.top-field.top+6;
         }
         const key=[v?'visual':'layout',Math.round(width/20),Math.round(height/20),target?.open?'dialog':'page'].join(':');
@@ -24,9 +27,21 @@
     function maskPasswords(root=document){
         root.querySelectorAll('[data-password-visibility]').forEach(button=>{const input=document.getElementById(button.getAttribute('aria-controls'));if(input)input.type='password';button.setAttribute('aria-pressed','false');button.setAttribute('aria-label','Mostrar senha');});
     }
+    function passwordMatch(form,finished=false){
+        const password=form.elements.password,confirm=form.elements.confirm,note=form.querySelector('[data-password-match]');if(!password||!confirm||!note)return;
+        const same=!!confirm.value&&confirm.value===password.value&&password.value.length>=8;
+        const invalid=!!confirm.value&&!same&&(finished||!!confirm.dataset.passwordMatchState||confirm.value.length>=password.value.length);
+        const value=same?'valid':invalid?'invalid':'';
+        if(confirm.dataset.passwordMatchState!==value&&value)trace('RESET_PASSWORD_MATCH',true,{field:'confirm_password',result:same?'matching':'different'});
+        confirm.dataset.passwordMatchState=value;confirm.setAttribute('aria-invalid',String(invalid));
+        note.hidden=!value;note.dataset.state=value;note.textContent=same?'As senhas são iguais.':password.value.length<8?'Use pelo menos 8 caracteres.':'As senhas ainda não são iguais.';
+        scheduleViewport();
+    }
+    document.addEventListener('input',event=>{const form=event.target.closest('[data-password-finish]');if(form)passwordMatch(form);});
+    document.addEventListener('focusout',event=>{if(event.target.matches('[data-password-finish] [name=confirm]'))passwordMatch(event.target.form,true);});
     window.visualViewport?.addEventListener('resize',scheduleViewport,{passive:true});window.visualViewport?.addEventListener('scroll',scheduleViewport,{passive:true});
     window.addEventListener('resize',scheduleViewport,{passive:true});document.addEventListener('focusin',scheduleViewport);
-    document.addEventListener('reset',event=>maskPasswords(event.target));
+    document.addEventListener('reset',event=>{maskPasswords(event.target);const input=event.target.querySelector('[name=confirm]'),note=event.target.querySelector('[data-password-match]');if(input){delete input.dataset.passwordMatchState;input.removeAttribute('aria-invalid');}if(note){note.hidden=true;note.textContent='';}});
     const operation=()=>crypto.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return(c==='x'?r:(r&3)|8).toString(16);});
     async function post(action,values={},op=operation()){
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),action.endsWith('finish')?40000:15000);

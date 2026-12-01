@@ -15,18 +15,19 @@ class PurchaseCart {
  public $items=[],$coupons=[],$badProduct=false,$price=10;
  function get_cart(){return $this->items;}function get_shipping_total(){return 5;}function get_applied_coupons(){return $this->coupons;}
  function get_total($context){return number_format(array_sum(array_column($this->items,'quantity'))*$this->price+5,2,'.','');}
+ function get_cart_contents_total(){return array_sum(array_column($this->items,'quantity'))*$this->price;}
  function set_session(){$GLOBALS['session']->set('cart',$this->items);}function set_cart_contents($v){$this->items=$v;}function set_applied_coupons($v){$this->coupons=$v;}
  function apply_coupon($c){$this->coupons[]=$c;}function calculate_totals(){}
  function add_to_cart($id,$qty,$vid,$var,$extra){if($this->badProduct)return false;$this->items['item']=['product_id'=>$id,'quantity'=>$qty,'variation_id'=>$vid,'variation'=>$var,'key'=>'item']+$extra;return 'item';}
 }
 class PurchaseCustomer {public $props=[];function get_data(){return ['billing'=>['first_name'=>'Fixture','phone'=>'fixture-phone'],'shipping'=>['address_1'=>'Test street'],'password'=>'do-not-store'];}function set_props($v){$this->props=$v;}}
-function purchaseFlow($same=false,$accepted=true){
+function purchaseFlow($same=false,$accepted=true,$intent=true){
  $GLOBALS['purchaseOptions']=[];$GLOBALS['transients']=[];$GLOBALS['auth']=0;$GLOBALS['nonce']=true;$GLOBALS['locked']=true;$_COOKIE=[];
  $_SERVER=['REQUEST_METHOD'=>'POST','HTTP_ORIGIN'=>'https://shop.example.test'];
  $GLOBALS['session']=new PurchaseSession();$GLOBALS['purchaseCart']=new PurchaseCart();$GLOBALS['purchaseCustomer']=new PurchaseCustomer();
  $c=$GLOBALS['purchaseCart'];$c->items=['item'=>['product_id'=>7,'quantity'=>2,'variation_id'=>0,'variation'=>[],'key'=>'item','ctwpml_grams'=>12]];
- $s=$GLOBALS['session'];$s->set('chosen_shipping_methods',['flat_rate:3']);$s->set('ctwpml_guest_address_payload_by_address',['addr'=>['rates'=>['flat_rate:3']]]);$s->set('ctwpml_guest_contact_meta',['cpf'=>'fixture-cpf']);
- $snapshot=['view'=>'review','resumeAfterAuth'=>true,'authEmail'=>'fixture@example.test','termsChecked'=>$accepted,'autoSubmit'=>true,'selectedAddressId'=>'addr','selectedPaymentMethod'=>'pix',
+ $s=$GLOBALS['session'];$s->set('chosen_shipping_methods',['flat_rate:3']);$s->set('chosen_payment_method','pix');$s->set('ctwpml_guest_address_payload_by_address',['addr'=>['rates'=>['flat_rate:3']]]);$s->set('ctwpml_guest_contact_meta',['cpf'=>'fixture-cpf']);
+ $snapshot=['view'=>'review','resumeAfterAuth'=>true,'authEmail'=>'fixture@example.test','termsChecked'=>$accepted,'autoSubmit'=>$intent,'selectedAddressId'=>'addr','selectedPaymentMethod'=>'pix',
   'addressSnapshot'=>['id'=>'addr','number'=>'12','complement'=>'A'],'billingSnapshot'=>['phone'=>'fixture-phone'],'formSnapshot'=>['nome'=>'Fixture','comp'=>'A'],
   'selectedShipping'=>['methodId'=>'flat_rate:3','label'=>'Delivery','cost'=>0],'cart'=>['forged-product'=>999]];
  $GLOBALS['purchaseSnapshot']=$snapshot;$_POST=['checkout_snapshot'=>json_encode($snapshot),'ctwpml_recovery_trace'=>'trace','ctwpml_recovery_proof'=>'proof'];$flow=str_repeat('d',64);CTWPML_Password_Purchase::capture($flow,42,'fixture@example.test');
@@ -35,12 +36,15 @@ function purchaseFlow($same=false,$accepted=true){
 }
 function purchaseCall(){try{CTWPML_Password_Purchase::resume();}catch(JSON_Result $r){return $r;}throw new LogicException('No response');}
 function pRecord($flow){return $GLOBALS['transients']['ctwpml_reset_purchase_'.hash('sha256',$flow)]??[];}
-if(in_array('--response',$argv,true)){purchaseFlow();echo json_encode(purchaseCall()->data);exit;}
+if(in_array('--response',$argv,true)){purchaseFlow(false,true,false);echo json_encode(purchaseCall()->data);exit;}
+if(in_array('--auto-review',$argv,true)||in_array('--auto-review-rejected',$argv,true)){
+ purchaseFlow(false);$purchaseCart->price=12;purchaseCall();if(!in_array('--auto-review-rejected',$argv,true))$purchaseCart->price=10;$_POST['confirm_review']='1';echo json_encode(purchaseCall()->data);exit;
+}
 if(in_array('--purchase-markup',$argv,true)){
  function wp_enqueue_style(...$a){}function wp_enqueue_script(...$a){}function wp_localize_script(...$a){}function wp_create_nonce($s){return 'fixture';}function admin_url($s){return home_url('/wp-admin/'.$s);}function esc_attr($s){return htmlspecialchars($s,ENT_QUOTES);}function esc_html($s){return htmlspecialchars($s,ENT_QUOTES);}function esc_url($s){return $s;}function get_bloginfo($s){return 'Fixture';}function wp_head(){}function wp_footer(){}
  purchaseFlow();$_GET=['ctwpml_password'=>'reset'];CTWPML_Password_Recovery::page();exit;
 }
-$flow=purchaseFlow();$r=purchaseCall();yes($r->ok&&$r->data['snapshot']['view']==='review'&&!$r->data['autoSubmit'],'Isolated mail browser did not restore a manual final review');
+$flow=purchaseFlow();$r=purchaseCall();yes($r->ok&&$r->data['snapshot']['view']==='review'&&$r->data['autoSubmit'],'Verified isolated mail browser lost a prior unchanged submit intent');
 yes($r->data['context']===['trace'=>'trace','proof'=>'proof']&&CTWPML_Password_Recovery::capture_context()===['trace'=>'trace','proof'=>'proof'],'Continuation lost diagnostic correlation after reset key consumption');
 yes($purchaseCart->items['item']['quantity']===2&&!isset($purchaseCart->items['forged-product']),'Browser supplied cart trusted');
 yes($session->get('ctwpml_guest_address_payload_by_address')!==null&&$r->data['snapshot']['selectedShipping']['cost']===5.0,'Real shipping/session data lost');
@@ -58,6 +62,12 @@ $flow=purchaseFlow();$purchaseCart->items=['other'=>['product_id'=>8,'quantity'=
 $flow=purchaseFlow();$session->stored['guest']['cart']=[];yes(!purchaseCall()->ok&&!$purchaseCart->items,'Removed source product resurrected');
 $flow=purchaseFlow();$purchaseCart->badProduct=true;yes(!purchaseCall()->ok&&!$purchaseCart->items,'Unavailable product bypassed native validation');
 $flow=purchaseFlow(true);$purchaseCart->price=12;$r=purchaseCall();yes($r->ok&&!$r->data['autoSubmit']&&$r->data['snapshot']['termsChecked'],'Changed price was auto-confirmed or policy acceptance lost');
+yes($r->data['snapshot']['verifyAutoSubmit'],'Provisional difference cannot be rechecked after native review');
+$purchaseCart->price=10;$_POST['confirm_review']='1';yes(purchaseCall()->data['autoSubmit'],'Restored native review did not recover the prior intent');yes(!purchaseCall()->data['autoSubmit'],'Automatic intent was reused');
+$flow=purchaseFlow(false);$purchaseCart->price=12;purchaseCall();$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Real price change bypassed consent');
+$comparison=end($events)[2];yes($comparison['sameProductsTotal']===false&&$comparison['sameShippingTotal']===true,'Price comparison has no component evidence');
+$flow=purchaseFlow(false);$purchaseCart->price=12;purchaseCall();$purchaseCart->price=10;$session->set('chosen_payment_method','another');$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Changed payment reused intent');
+$flow=purchaseFlow(false,true,false);$r=purchaseCall();yes(!$r->data['autoSubmit']&&!$r->data['snapshot']['verifyAutoSubmit'],'Opening recovery without submit manufactured intent');
 $flow=purchaseFlow(true,false);$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Policy acceptance was fabricated');
 $flow=purchaseFlow(true);$purchaseOptions['checkout_tabs_wp_ml_privacy_policy_url']='https://shop.example.test/new-policy/';$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Changed policy reused an old acceptance');yes(!purchaseCall()->data['snapshot']['termsChecked'],'Replay restored superseded policy acceptance');
 $flow=purchaseFlow(true);$record=pRecord($flow);$record['total']='25.0';$transients['ctwpml_reset_purchase_'.hash('sha256',$flow)]=$record;$r=purchaseCall();yes($r->ok&&$r->data['autoSubmit']&&$r->data['snapshot']['termsChecked'],'Money formatting alone invalidated a matching review');

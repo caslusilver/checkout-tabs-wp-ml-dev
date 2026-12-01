@@ -1,4 +1,36 @@
-# Autenticação e recuperação no checkout — 3.4.50
+# Autenticação e recuperação no checkout — 3.4.51
+
+## Refinamento após execução 53 — 3.4.51
+
+Fontes: `53  recuperacao-14-2026-12-01.json` e transcrição anexada em `2ab7971b-1448-4030-b6b5-ebfa3fd0328a/Texto colado.txt`. O relatório confirma os dois testes em 3.4.50 e exportador 3.4.50. Android terminou no pedido #7071 às 16:50:42; iOS no #7072 às 17:00:35 (Brasília). Primeiro envio aceito em ambos, transporte **mail** (envio da hospedagem), consistente com chegada de primeira relatada pelo operador. Os olhos e os termos preservados têm eventos recuperáveis. `browserMode=unknown/modeSource=unknown` indica ausência de declaração; não é falha nem inferência de modo privado. O relato de link inválido ao encaminhar pelo WhatsApp não basta para atribuir ao destinatário a invalidação: links válidos e redefinição concluída foram observados depois.
+
+### Continuação após recuperar acesso
+
+As duas execuções tinham `sameCart=true`, `termsPreserved=true`, mas `sameTotal=false`. A regra anterior bloqueava a continuação antes que o checkout terminasse de reconstruir a revisão. O valor exato e a origem dessa diferença não estão no export antigo; não tratar a causa como demonstrada.
+
+Agora o fluxo preserva somente a intenção explícita de **Confirmar compra** já registrada. A prova nativa de redefinição/autenticação vincula a mesma conta/rascunho, inclusive em outro contexto de navegador. Não cria pedido por abrir o link ou entrar pela área de conta sem intenção anterior. Se a reconstrução já conferir, a continuação existente espera endereço, frete, pagamento e totais prontos. Se o total inicial estiver diferente, aguarda o mesmo gate e pede uma revalidação ao endpoint protegido existente: POST, nonce autenticado, origem, cookie assinado, conta, dono da transferência, assinatura do carrinho, revisão da política, moeda/total, frete, pagamento e cupons. O servidor consome a intenção automática uma vez. Replay não duplica envio; clicar manualmente enquanto a resposta está em andamento cancela a automação.
+
+Quando os dados continuam iguais, o clique é encaminhado ao handler atual de confirmação, preservando o convite opcional de chave e a tela verde somente após sucesso do WooCommerce. Mudança real de preço/seleção/política/carrinho, ausência de aceite/intenção, outra sessão/dono, timeout ou recusa mantêm a alternativa manual. Não forçar o valor antigo nem ignorar o gate. A espera local é limitada a 45 segundos, sem polling HTTP de autorização; a revalidação é única quando a revisão fica pronta.
+
+`AUTH_RESET_PURCHASE_REVIEW_CHECKED`, `CHK_AUTH_RESUME_REVALIDATE/REVALIDATED` e `CHK_AUTH_RESUME_AUTO_CONTINUE/STOPPED` distinguem cada fase. Comparações `sameShippingTotal`, `sameProductsTotal`, `sameDiscountTotal`, `sameTaxTotal`, `sameFeeTotal` complementam total/itens/termos nas duas listas permitidas. São booleanos; componente desconhecido fica ausente. Não exportar os valores pessoais do carrinho nem o rascunho privado. Isso permitirá saber se a diferença persiste após a reidratação e qual componente mudou, sem adivinhar pela ordem dos cliques.
+
+### Campos e e-mail
+
+Retirada a rolagem própria da faixa de senhas: a área completa rola quando necessário e o envio permanece acessível. Os campos têm 5 px de respiro para o contorno não ficar colado/cortado. Confirmação vazia/em preenchimento fica neutra; igualdade válida fica verde, diferença concluída fica vermelha com texto e aria-invalid. Alterar a primeira senha revalida a confirmação. Cor não é o único sinal. Logs registram só estado/campo, nunca senha.
+
+Após `@`, Gmail/Hotmail/Outlook aparecem como botões de preenchimento explícito. Mantém o trecho anterior ao arroba, filtra o domínio já digitado e dispara input/change para reaproveitar sincronização e validação existentes. Não troca Hotmail por Outlook automaticamente: são endereços diferentes. E-mail completo e domínio personalizado permanecem livres; não há consulta de conta nova nem escrita no carrinho nessa escolha. Script delegado funciona após substituição de formulário. `CHK_EMAIL_DOMAIN_SELECTED` contém só o nome do provedor.
+
+### Chatwoot
+
+Em **Checkout Tabs ML → Chat**, a opção **Ocultar Chatwoot durante o checkout e a recuperação de senha** vem desativada. Usa a Settings API/permissões existentes; salvar e recarregar a página aplica a escolha. Quando ativa, asset antecipado configura hideMessageBubble, usa o SDK oficial ao receber chatwoot:ready e fecha a janela/oculta a bolha. CSS usa seletores do widget com classe exclusiva da página como contenção visual para SDK tardio. Não altera conversa, cookie, credencial, instalação ou plugin externo; nenhuma ação de envio. Home, obrigado, editor e outras páginas não recebem a adaptação. Não exige fork/download de um plugin para uma capacidade já oferecida pelo SDK.
+
+Referências oficiais consultadas: [guia SDK](https://www.chatwoot.com/hc/user-guide/articles/1677587234-how-to-send-additional-user-information-to-chatwoot-using-sdk), [SDK e toggleBubbleVisibility](https://github.com/chatwoot/chatwoot/blob/develop/app/javascript/entrypoints/sdk.js) e [estrutura do iframe](https://github.com/chatwoot/chatwoot/blob/develop/app/javascript/sdk/IFrameHelper.js). Compatibilidade da instalação real deve ser conferida no sandbox; testes locais usam SDK simulado.
+
+### Validação e próximo teste
+
+Suítes PHP de prova/transferência, recuperação, CRM e escopo do Chat; testes Node/DOM de domínio, SDK tardio, gate/continuação, recusa e clique manual concorrente; browser com markup/JS reais, viewport curto, cores de igualdade, sugestões, respiro e regressões de recuperação. A autorização de retomada no teste de navegador usa as respostas do PHP real em fixture de prova nativa, sem criar pedido. Não substitui teste físico iOS/Android/PWA nem valida o serviço de e-mail ou SDK instalado.
+
+Atualizar para 3.4.51 e recarregar checkout/Recuperação. Testar `nome@` e escolher o domínio correto; na nova senha testar confirmação diferente e depois igual, com teclado aberto. Recuperar uma compra que já teve Confirmar clicado: se a revisão nativa estiver igual, deve prosseguir para o convite opcional e fluxo final; mudança real continuará manual, com motivo nos novos eventos. Para ocultar o chat, ativar a opção na aba Chat e conferir checkout e obrigado. Pix permanece com o comportamento anterior: duas alternativas visuais estão apenas na prévia desta conversa, aguardando escolha do operador. Rollback 3.4.50, sem migração de banco.
 
 ## Comparação iOS 3.4.48 / Android 3.4.49 — entrega 3.4.50
 
