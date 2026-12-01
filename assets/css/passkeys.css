@@ -14,6 +14,7 @@
 .ctwpml-passkey-other,.ctwpml-passkey-other:is(:hover,:focus,:active){display:block;min-height:44px;padding:10px!important;background-color:transparent!important;color:#0063ce!important;border:0!important;text-align:center;text-decoration:underline;font:14px system-ui,sans-serif;cursor:pointer}
 .ctwpml-passkey-card .ctwpml-passkey-message{font-size:13px!important;color:#334b62!important;overflow-wrap:anywhere}
 .ctwpml-passkey-message:empty{display:none}
+.ctwpml-passkey-card.ctwpml-passkey-success h2{color:#147746!important;-webkit-text-fill-color:#147746!important;background:transparent!important}
 .ctwpml-login-popup.ctwpml-passkey-first #ctwpml-auth-form{display:none!important}
 #ctwpml-address-modal-overlay #ctwpml-view-auth .ctwpml-login-popup.ctwpml-passkey-first{position:fixed!important;inset:0!important;z-index:2147483100!important;width:100%!important;max-width:none!important;height:100dvh!important;overflow-y:auto!important;box-sizing:border-box!important;padding:28px 18px calc(28px + env(safe-area-inset-bottom,0px))!important;background-color:#f1f5f9!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important}
 #ctwpml-view-auth .ctwpml-passkey-first>.ctwpml-passkey-card,#ctwpml-view-auth .ctwpml-passkey-first>[data-ctwpml-passkey-password]{width:100%!important;max-width:440px!important}

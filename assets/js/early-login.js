@@ -101,7 +101,7 @@
             if(!editingEmail&&!early()?.hidden&&value!==earlyEmail()&&validEmail(earlyEmail()))emailTimer=setTimeout(()=>lookup(),450);
         }
     }
-    function reload(earlyResume){const url=new URL(location.href);url.searchParams.set('ctwpml_session_refresh',String(Date.now()));if(config.enabled&&earlyResume){try{sessionStorage.setItem('ctwpml_early_profile_pending','1');}catch(_){}if(config.checkout)url.searchParams.set('ctwpml_early_resume','1');}location.assign(url.href);}
+    function reload(earlyResume){const current=new URL(location.href),target=config.checkout&&window.ctwpmlPasskeyConfig?.checkoutUrl?new URL(window.ctwpmlPasskeyConfig.checkoutUrl,current):current;const url=target.origin===current.origin?target:current;url.search=current.search;url.searchParams.set('ctwpml_session_refresh',String(Date.now()));if(config.enabled&&earlyResume){try{sessionStorage.setItem('ctwpml_early_profile_pending','1');}catch(_){}if(config.checkout)url.searchParams.set('ctwpml_early_resume','1');}window.CTWPMLRecovery?.checkpoint('AUTH_RESUME_NAVIGATION',true,{owner:'early_auth',navigation:config.checkout?'checkout':'same'});window.CTWPMLRecovery?.flush?.();location.assign(url.href);}
     function passwordMessage(text){const node=menu()?.querySelector('[data-ctwpml-menu-message]');if(node)node.textContent=text;}
     function passwordButton(){const node=menu()?.querySelector('#ctwpml-menu-password-form [type="submit"]');if(node)node.disabled=passwordBusy||!!(cached?.recaptchaEnabled&&!menuCaptchaValid);}
     async function googleApi(){
@@ -217,6 +217,7 @@
         }
     });
     document.addEventListener('keydown',event=>{
+        if(document.getElementById('ctwpml-password-dialog')?.open)return;
         if(!active||active.hidden||!['Tab','Escape'].includes(event.key))return;
         event.stopImmediatePropagation();
         if(event.key==='Escape'){event.preventDefault();if(isBusy())return;if(active===menu()){hide(menu());if(next&&!skip)show(early());}else manual(!returning);return;}

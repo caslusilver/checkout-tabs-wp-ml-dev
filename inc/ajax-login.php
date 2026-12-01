@@ -7,6 +7,7 @@ if (!defined('ABSPATH')) {
 add_action('wp_ajax_nopriv_ctwpml_login', 'checkout_tabs_wp_ml_ajax_login');
 
 function checkout_tabs_wp_ml_ajax_login(): void {
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('PASSWORD_START', CTWPML_Auth_Flow::facts());
 	$is_debug_enabled = function_exists('checkout_tabs_wp_ml_is_debug_enabled') ? checkout_tabs_wp_ml_is_debug_enabled() : false;
 
 	if ($is_debug_enabled) {
@@ -15,6 +16,7 @@ function checkout_tabs_wp_ml_ajax_login(): void {
 
 	$guard = ctwpml_auth_request_guard('ctwpml_login');
 	if (is_wp_error($guard)) {
+		if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('PASSWORD_REJECTED',['reason'=>$guard->get_error_code()],null,false);
 		wp_send_json_error(['message'=>$guard->get_error_message()], $guard->get_error_code() === 'rate_limited' ? 429 : 400);
 		return;
 	}
@@ -30,6 +32,7 @@ function checkout_tabs_wp_ml_ajax_login(): void {
 
 	$captcha = ctwpml_verify_checkout_recaptcha($recaptcha_response);
 	if (is_wp_error($captcha)) {
+		if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('PASSWORD_REJECTED',['reason'=>$captcha->get_error_code()],null,false);
 		wp_send_json_error(['message'=>$captcha->get_error_message()]);
 		return;
 	}
@@ -51,15 +54,18 @@ function checkout_tabs_wp_ml_ajax_login(): void {
 	if (function_exists('ctwpml_preserve_auth_coupons')) ctwpml_preserve_auth_coupons();
 	$user = wp_signon($creds, is_ssl());
 	if (is_wp_error($user)) {
+		if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('PASSWORD_REJECTED',['reason'=>'credentials_or_policy'],null,false);
 		ctwpml_auth_diagnostic('password_rejected');
 		wp_send_json_error(['message' => 'Não foi possível entrar. Confira e-mail e senha ou recupere seu acesso.']);
 		return;
 	}
 
+	wp_set_current_user((int)$user->ID);
 	if (!in_array($context,['entry','checkout-early'],true) && $user instanceof WP_User && function_exists('ctwpml_migrate_guest_data_to_user')) {
 		ctwpml_migrate_guest_data_to_user((int) $user->ID);
 	}
 
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('PASSWORD_RESULT', CTWPML_Auth_Flow::facts());
 	wp_send_json_success([
 		'message' => 'Login realizado com sucesso.',
 		'user_email' => $user->user_email,

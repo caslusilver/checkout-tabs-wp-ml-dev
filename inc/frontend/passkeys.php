@@ -16,6 +16,9 @@ final class CTWPML_Passkeys {
         return defined('SECURE_PASSKEYS_VERSION') && version_compare(SECURE_PASSKEYS_VERSION, '1.3.0', '>=') && defined('SECURE_PASSKEYS_NONCE')
             && class_exists('Secure_Passkeys\\Utils\\Secure_Passkeys_Helper');
     }
+    public static function route_has_keys(int $user_id): bool {
+        return self::has_keys($user_id) && !(class_exists('CTWPML_Auth_Flow') && CTWPML_Auth_Flow::simulated($user_id));
+    }
     public static function init(): void {
         add_action('wp_enqueue_scripts', [__CLASS__, 'assets'], 100);
         add_action('wp_ajax_ctwpml_passkey_context', [__CLASS__, 'context']);

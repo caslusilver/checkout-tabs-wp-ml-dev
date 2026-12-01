@@ -142,6 +142,14 @@ Quando houver interface:
 
 ## Integrações futuras
 
+### Rastreabilidade obrigatória dos fluxos
+
+- Antes de alterar uma jornada, confrontar suas ações previstas com os logs recuperáveis: sucesso, falha, cancelamento, alternativa, retorno e navegação. Mapear ação → componente → evento → evidência de teste.
+- Correlacionar navegador, endpoint, persistência e retomada por tentativa/operação opaca; distinguir intenção de resultado confirmado. Logs nunca devem bloquear a compra.
+- Validar evento emitido → coletor → listas permitidas JS/PHP → armazenamento → cópia/exportação. Ausência no arquivo abre uma lacuna de instrumentação; não prova ausência de erro ou uma causa específica.
+- Registrar somente estados, códigos, presença/contagens e destinos categorizados; nunca senhas, credenciais/challenges, chaves de recuperação, cookies/tokens, dados bancários ou contatos completos.
+- Informar cobertura efetivamente testada e limites de rede/navegação fora dos componentes. Este contrato acompanha a seção 3.1 da Plugin Forge V2.2.
+
 Integrações com API de pagamento, webhooks ou serviços externos seguem o mesmo contrato: diagnóstico primeiro, implementação limitada ao escopo, nonce/capacidade no servidor, logs sem segredo, bump de versão, validação, branch de trabalho e PR para `develop`.
 
 Este contrato é preferível a uma skill externa para este caso porque permanece junto do código e pode ser lido por qualquer agente em qualquer nova conversa aberta nesta pasta.

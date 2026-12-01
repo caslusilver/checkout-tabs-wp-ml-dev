@@ -34,8 +34,9 @@ function ctwpml_ajax_check_email_exists(): void {
 	$exists = $user_id > 0 ? 1 : 0;
 	$data = [
 		'exists' => $exists,
-		'auth_method' => $user_id && class_exists('CTWPML_Passkeys') && CTWPML_Passkeys::has_keys($user_id) ? 'passkey' : 'password',
+		'auth_method' => $user_id && class_exists('CTWPML_Passkeys') && CTWPML_Passkeys::route_has_keys($user_id) ? 'passkey' : 'password',
 	];
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('ROUTE_RESULT',['authMethod'=>$exists?$data['auth_method']:'create','hasActiveKeys'=>$user_id&&CTWPML_Passkeys::has_keys($user_id),'simulated'=>$user_id&&CTWPML_Auth_Flow::simulated($user_id)]);
 	if (!empty($_POST['early']) && $user_id>0 && class_exists('CTWPML_Early_Login')) $data['ticket']=CTWPML_Early_Login::issue_ticket($user_id);
 	wp_send_json_success($data);
 }

@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.44] - 2026-12-01
+
+- Recuperação de senha na interface do checkout: solicitação com resposta neutra, link nativo do WordPress direcionado ao layout do plugin, validação de chave/políticas e retomada da compra. Chave retirada da URL antes de renderizar recursos; contexto assinado e temporário, nonce, limites e proteção contra repetição. A aba original verifica a própria sessão ao voltar ao foco, sem polling contínuo; dados visitantes não são transferidos entre aparelhos.
+- Perfil do usuário exibe presença real de chave e permite ao administrador simular ausência por 24 horas ou restaurar o estado real, sem apagar/desativar credenciais. Contas privilegiadas não podem ser usadas como alvo do cenário.
+- Conta existente sem chave ativa (ou sob simulação) mostra senha/recuperação na etapa final, sem competir com login por chave. Cadastro aceito exibe sucesso por 2,5 segundos e continua uma única vez, sem clique extra; cancelamento/falha mantém a alternativa de continuar sem ativar.
+- Sessão/carrinho atual é persistida antes da autenticação; migração verifica leitura de endereço/contato antes de limpar o rascunho visitante. Retornos do adaptador permanecem no checkout configurado e consultas inválidas não são interpretadas como conta nova.
+- Rastreio correlacionado de autenticação, recuperação, migração e redirecionamento com campos tipados nas duas listas permitidas e na exportação. Aba de redefinição acrescenta apenas eventos à tentativa existente, sem criar contato nem alterar seu carrinho. Senhas, chaves de recuperação, prova WebAuthn, contatos e cookies não entram nos logs.
+
 ## [v3.4.43] - 2026-12-01
 
 - Shortcode de gramagem sem ID respeita o produto escolhido na prévia autorizada do template Single Product do Elementor, inclusive renderização do widget no editor. Antes consultava somente o objeto principal da página, que pode ser o próprio template, gerando indisponibilidade na prévia apesar de o produto funcionar por ID.

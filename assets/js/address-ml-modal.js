@@ -1295,7 +1295,7 @@
         var passkeyFirst = mode === 'login' && opts.authMethod === 'passkey' && !!(window.CTWPMLPasskeys && window.CTWPMLPasskeys.supported());
         $popup.toggleClass('ctwpml-passkey-first', passkeyFirst);
         if (passkeyFirst) $popup.attr({role:'dialog','aria-modal':'true','aria-label':'Entre com acesso rápido'}); else $popup.removeAttr('aria-modal');
-        $popup.find('.ctwpml-passkey-card, [data-ctwpml-passkey-password]').toggle(mode !== 'create');
+        $popup.find('.ctwpml-passkey-card, [data-ctwpml-passkey-password]').toggle(mode === 'login' && opts.authMethod === 'passkey');
 
         $popup
           .removeClass('ctwpml-auth-mode-login ctwpml-auth-mode-create ctwpml-auth-mode-mixed ctwpml-google-login-disabled')
@@ -1344,6 +1344,7 @@
         if (typeof state.checkpoint === 'function') {
           state.checkpoint('CHK_AUTH_VIEW_MODE', true, {
             mode: mode,
+            authMethod: opts.authMethod === 'passkey' ? 'passkey' : (mode === 'create' ? 'create' : 'password'),
             hasEmail: !!email,
             googleLoginEnabled: googleEnabled,
           });
@@ -8824,16 +8825,23 @@
           showModalSpinner();
           $.ajax({
             url: state.params.ajax_url,
+            timeout: 20000,
             type: 'POST',
             dataType: 'json',
             data: {
               action: 'ctwpml_check_email',
+              ...(window.CTWPMLRecovery?.authContext?.() || {}),
+              ctwpml_auth_operation: window.crypto?.randomUUID?.() || '',
               _ajax_nonce: state.params.check_email_nonce,
               email: emailToCheck,
             },
             success: function (resp) {
               hideModalSpinner();
               $ctaAuth.prop('disabled', false).css('opacity', '');
+              if (!resp || !resp.success) {
+                showNotification('Não foi possível validar o e-mail. Tente novamente.', 'error', 4000);
+                return;
+              }
               if (resp && resp.success && resp.data && resp.data.exists) {
                 setCreateAccountFlag(false);
                 saveCheckoutAuthResume('login', emailToCheck);

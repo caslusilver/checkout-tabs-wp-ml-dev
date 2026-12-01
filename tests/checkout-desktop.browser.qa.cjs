@@ -91,6 +91,11 @@ const read=path=>readFileSync(path,'utf8');
   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-ctwpml-passkey-login')),true);
   await page.locator('[data-ctwpml-passkey-password]').click();assert.equal(await page.locator('#ctwpml-auth-form').isVisible(),true);
   assert.equal(await page.locator('#ctwpml-login-email').inputValue(),'fixture@example.test');
+  await page.evaluate(()=>showAuthView({mode:'login',authMethod:'password',email:'fixture@example.test',preserveView:true,returnView:'review'}));
+  await page.waitForTimeout(80);
+  assert.equal(await page.locator('#ctwpml-view-auth .ctwpml-passkey-card').isVisible(),false);
+  assert.equal(await page.locator('#ctwpml-auth-form').isVisible(),true);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'ctwpml-login-password');
   await page.evaluate(()=>document.querySelector('#ctwpml-view-auth').style.display='none');
   // Oferta antecipada usa os mesmos nós, sem duplicar CTA ou interferir com o handler nativo.
   await page.evaluate(()=>{document.body.insertAdjacentHTML('beforeend','<div id="ctwpml-passkey-entry"><div class="ctwpml-passkey-dialog"><section class="ctwpml-passkey-card"><h2>Não preencha tudo de novo</h2><p>Já comprou aqui? Recupere seu nome, telefone e endereço salvos.</p><button class="ctwpml-passkey-primary" id="fixture-login">Usar meus dados salvos</button></section><button class="ctwpml-passkey-other">Continuar sem recuperar meus dados</button></div></div>');window.originalLogin=document.querySelector('#fixture-login');});

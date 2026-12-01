@@ -239,7 +239,7 @@
       if (!ajaxUrl) return;
 
       var loginEmail = ($('#ctwpml-login-email').val() || '').trim().toLowerCase();
-      var loginPassword = ($('#ctwpml-login-password').val() || '').trim();
+      var loginPassword = ($('#ctwpml-login-password').val() || '');
       var createEmail = ($('#ctwpml-create-email').val() || '').trim().toLowerCase();
       var $msg = $('#ctwpml-auth-msg');
       setMsg($msg, '', false);
@@ -292,17 +292,28 @@
       };
       var checkoutName = getCheckoutBillingName();
       if (flow === 'create' && checkoutName) requestData.name = checkoutName;
+      Object.assign(requestData, window.CTWPMLRecovery?.authContext?.() || {});
+      requestData.ctwpml_auth_operation = window.crypto?.randomUUID?.() || '';
+      var authTrace = function(name, ok, detail) { window.CTWPMLRecovery?.checkpoint('AUTH_'+name,ok,Object.assign({operation:requestData.ctwpml_auth_operation,owner:'password_auth',authMethod:flow==='create'?'create':'password'},detail||{})); };
+      authTrace('REQUEST_START',true);
       $.ajax({
+        timeout: 40000,
         url: ajaxUrl,
         type: 'POST',
         dataType: 'json',
         data: requestData,
         success: function (resp) {
+          authTrace('REQUEST_RESULT',!!(resp && resp.success));
           if (resp && resp.success) {
             setMsg($msg, 'Entrando... Aguarde.', false);
             if (window.CTWPMLPrepare) window.CTWPMLPrepare.showPreparingOverlay('Acesso confirmado. Carregando seus dados…');
-            var resumeUrl = new URL(window.location.href);
+            var currentUrl = new URL(window.location.href);
+            var resumeUrl = new URL(window.ctwpmlPasswordConfig?.checkout || currentUrl.href, currentUrl);
+            if (resumeUrl.origin !== currentUrl.origin) resumeUrl = currentUrl;
+            resumeUrl.search = currentUrl.search;
             resumeUrl.searchParams.set('ctwpml_session_refresh', String(Date.now()));
+            authTrace('RESUME_NAVIGATION',true,{navigation:'checkout'});
+            window.CTWPMLRecovery?.flush?.();
             window.location.assign(resumeUrl.href);
             return;
           }
@@ -311,6 +322,7 @@
           resetRecaptcha();
         },
         error: function (xhr) {
+          authTrace('REQUEST_ERROR',false,{status:Number(xhr?.status)||0,reason:xhr?.statusText==='timeout'?'timeout':'request_failed'});
           var m = 'Erro ao autenticar.';
           if (xhr && xhr.responseJSON && xhr.responseJSON.data) {
             m = xhr.responseJSON.data.message || xhr.responseJSON.data;
