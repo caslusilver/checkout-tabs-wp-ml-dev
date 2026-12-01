@@ -138,6 +138,7 @@ Quando houver interface:
 - confirmar que erros restauram o controle e não duplicam a requisição;
 - conferir contraste sem hover/foco e depois de atualização AJAX;
 - validar desktop, mobile e PWA;
+- reproduzir a ordem real de hooks, markup e scripts do WordPress; HTML pronto antes do script não valida um componente inserido depois. Conferir também inserção/substituição tardia do elemento e fallback quando não existir;
 - verificar que a atualização automática não perde a aba, o pedido atual ou campos em edição.
 
 ## Integrações futuras

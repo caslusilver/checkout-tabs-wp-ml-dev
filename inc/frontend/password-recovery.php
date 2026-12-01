@@ -12,7 +12,8 @@ final class CTWPML_Password_Recovery {
         foreach (['request','finish','status'] as $operation) foreach (['wp_ajax_','wp_ajax_nopriv_'] as $hook)
             add_action($hook.'ctwpml_password_'.$operation,[__CLASS__,$operation]);
         add_action('wp_enqueue_scripts',[__CLASS__,'assets'],115);
-        add_action('wp_footer',[__CLASS__,'dialog'],115);
+        // WordPress prints footer scripts at priority 20; render their target first.
+        add_action('wp_footer',[__CLASS__,'dialog'],19);
         add_action('template_redirect',[__CLASS__,'page'],0);
     }
     public static function is_page(): bool { return isset($_GET['ctwpml_password']) && $_GET['ctwpml_password']==='reset'; }

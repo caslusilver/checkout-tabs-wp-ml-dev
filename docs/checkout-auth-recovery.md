@@ -1,4 +1,16 @@
-# Autenticação e recuperação no checkout — 3.4.44
+# Autenticação e recuperação no checkout — 3.4.45
+
+## Correção validada no teste de 01/12/2026 — 3.4.45
+
+O export recebido do caso 14 contém uma tentativa recente em 3.4.44, entre 12:30:13 e 12:32:29 (Brasília), iOS/Safari, viewport 402×714. O roteamento servidor registrou chave real presente, simulação ativa e método password. O modo de senha foi exibido. Há cliques genéricos/navegações pretendidas compatíveis com o relato, mas nenhum AUTH_RESET_OPEN nem requisição ctwpml_password_request. O campo genérico control do histórico não identifica sozinho o texto do link. Às 12:32:17/18 houve recusa de senha/credenciais ou política; não é falha de emissão de Pix nem prova de nova compra criada nessa passagem.
+
+Causa reproduzida no código: o diálogo usava wp_footer prioridade 115, enquanto os scripts de rodapé normalmente são impressos na prioridade 20. A const dialog recebia null antes do markup; o handler impedia o link nativo e open retornava silenciosamente. O teste anterior entregava todo o HTML antes do script e não reproduzia essa integração. [Referência WordPress para a prioridade padrão](https://developer.wordpress.org/reference/functions/wp_hoist_late_printed_styles/).
+
+Correção: imprimir diálogo em prioridade 19, resolver o elemento quando necessário e vincular close/backdrop uma vez por elemento. Funciona também com script antecipado e markup tardio. Se faltar diálogo/showModal, não impedir o link nativo. Eventos AUTH_RESET_UI_READY/UI_ERROR, AUTH_RESET_OPEN_REQUESTED/OPEN/OPEN_ERROR e AUTH_RESET_FALLBACK permitem distinguir intenção, abertura e contingência. Nenhum desses detalhes inclui contato, senha ou URL privada.
+
+Evidências: password-dialog-init.test.cjs falhou na versão anterior exatamente com “link interceptado sem diálogo”; passou após a correção. Cobre ordem real dos callbacks PHP, reinserção tardia, três aberturas/fechamentos sem duplicação e fallback ausente/incompatível. O teste de navegador também executa esses callbacks em 390/1280, abre pelo link da etapa final, envia pedido de recuperação e preserva o preenchimento. Não foi enviado e-mail real nem acessada a instalação.
+
+Para repetir: atualizar pelo Git Updater para 3.4.45, recarregar o checkout, repetir até a tela de senha e clicar uma vez no link. Deve abrir “Recupere sua senha” com o e-mail já preenchido. Após solicitar, o novo export deve mostrar AUTH_RESET_OPEN_REQUESTED → AUTH_RESET_OPEN → AUTH_RESET_REQUESTED e o resultado da requisição. A entrega real do e-mail permanece uma validação do sandbox.
 
 ## O que controla o acesso rápido
 
