@@ -8,7 +8,7 @@ function wc_get_product($id){return $GLOBALS['products'][$id]??false;}function w
 function wc_get_price_decimals(){return 2;}function wc_format_decimal($v,$n=2){return is_numeric(str_replace(',','.',(string)$v))?number_format((float)str_replace(',','.',(string)$v),$n,'.',''):'';}
 function sanitize_textarea_field($s){return strip_tags($s);}function wc_get_cart_url(){return 'https://fixture.example.test/cart/';}
 function esc_html($s){return htmlspecialchars((string)$s,ENT_QUOTES);}function esc_attr($s){return esc_html($s);}function esc_url($s){return esc_html($s);}function wp_json_encode($s){return json_encode($s,JSON_UNESCAPED_UNICODE);}
-function get_queried_object_id(){return 100;}function shortcode_atts($defaults,$atts,...$args){return array_replace($defaults,$atts);}function absint($s){return abs((int)$s);}
+function get_queried_object_id(){return $GLOBALS['fixture_queried_id']??100;}function get_the_ID(){return $GLOBALS['fixture_post_id']??get_queried_object_id();}function shortcode_atts($defaults,$atts,...$args){return array_replace($defaults,$atts);}function absint($s){return abs((int)$s);}
 function wp_enqueue_style(...$args){}function wp_enqueue_script(...$args){}function wp_style_is(...$args){return true;}function wp_print_styles(...$args){}
 function checkout_tabs_wp_ml_get_version(){return '3.4.35';}function admin_url($path){return 'https://fixture.example.test/'.$path;}function wp_create_nonce(...$args){return 'fixture-nonce';}
 function wc_get_price_to_display($p,$args=[]){return (float)$p->price*($args['qty']??1);}function wc_price($v){return '<span class="amount">&#82;&#36;&nbsp;'.number_format((float)$v,2,',','.').'</span>';}function wp_strip_all_tags($s){return strip_tags($s);}

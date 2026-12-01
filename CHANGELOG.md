@@ -2,6 +2,11 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.43] - 2026-12-01
+
+- Shortcode de gramagem sem ID respeita o produto escolhido na prévia autorizada do template Single Product do Elementor, inclusive renderização do widget no editor. Antes consultava somente o objeto principal da página, que pode ser o próprio template, gerando indisponibilidade na prévia apesar de o produto funcionar por ID.
+- Produto explícito continua prioritário e páginas públicas conservam a resolução atual. Fallback de post/produto Woo fica restrito à prévia autorizada de produto, sem ler parâmetros arbitrários de URL, selecionar outro produto habilitado ou alterar query/globais. Produtos desativados, comuns e rascunhos sem permissão mantêm as validações existentes.
+
 ## [v3.4.42] - 2026-11-30
 
 - Separação na primeira aba Motoboy destaca em azul o total de gramas entregues dos itens do pedido, multiplicando cada snapshot por suas unidades. Continua visível com o cartão recolhido; itens antigos/sem gramagem não são inferidos pelo SKU ou peso de frete, e totais parciais são identificados.

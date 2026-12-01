@@ -353,10 +353,37 @@ final class CTWPML_Grammage {
         return null;
     }
 
+    /** Preview queries can point at the Elementor template rather than its selected product. */
+    private static function shortcode_product_id(): int {
+        $id = absint(get_queried_object_id());
+        // Keep the established public-page contract; never read a preview ID from the URL.
+        if (!class_exists('Elementor\\Plugin', false)) return $id;
+        $elementor = \Elementor\Plugin::$instance;
+        if (!$elementor) return $id;
+        $preview = isset($elementor->preview) && $elementor->preview->is_preview_mode();
+        $editor = isset($elementor->editor) && $elementor->editor->is_edit_mode();
+        if ((!$preview && !$editor) || !isset($elementor->documents)) return $id;
+        $documents = $elementor->documents;
+        $document = $documents->get_current();
+        if (!$document && $id && method_exists($documents, 'get_doc_or_auto_save')) $document = $documents->get_doc_or_auto_save($id);
+        if (!$document || !method_exists($document, 'get_preview_as_query_args') ||
+            !method_exists($document, 'get_main_id') || !current_user_can('edit_post', $document->get_main_id())) return $id;
+        $args = $document->get_preview_as_query_args();
+        if (($args['post_type'] ?? '') !== 'product') return $id;
+        // An explicitly selected preview product is authoritative, even if disabled.
+        if (!empty($args['p'])) return absint($args['p']);
+        if ($id && wc_get_product($id)) return $id;
+        $post_id = absint(get_the_ID());
+        if ($post_id && wc_get_product($post_id)) return $post_id;
+        global $product;
+        return $product instanceof \WC_Product ? $product->get_id() : $id;
+    }
+
     public static function shortcode($atts=[]): string {
         if (!function_exists('wc_get_product')) return '';
-        $a=shortcode_atts(['produto'=>get_queried_object_id(),'layout'=>'pagina'],$atts,'checkout_ml_gramagem');
-        try { $p=self::family(absint($a['produto'])); } catch (DomainException $e) { return '<p class="ctwpml-grams-unavailable">'.esc_html($e->getMessage()).'</p>'; }
+        $a=shortcode_atts(['produto'=>'','layout'=>'pagina'],$atts,'checkout_ml_gramagem');
+        $id=$a['produto']===''?self::shortcode_product_id():absint($a['produto']);
+        try { $p=self::family($id); } catch (DomainException $e) { return '<p class="ctwpml-grams-unavailable">'.esc_html($e->getMessage()).'</p>'; }
         $c=self::config($p); $options=[];
         foreach ($c['map'] as $g=>$row) {
             try {
