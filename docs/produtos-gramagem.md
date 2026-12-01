@@ -1,10 +1,10 @@
-# Produtos por gramagem — cadastro simplificado 3.4.42
+# Produtos por gramagem — cadastro simplificado 3.4.43
 
 Guia de primeira configuração e teste com produtos fictícios. O módulo é genérico para produtos vendidos por peso. Não altera a instalação do site: os passos abaixo são feitos pelo operador na sua loja de testes.
 
 ## Camada 1 — Criar a família
 
-1. Atualize o plugin de testes pelo Git Updater para 3.4.42.
+1. Atualize o plugin de testes pelo Git Updater para 3.4.43.
 2. Crie ou edite um **Produto agrupado**. Ele é a capa que aparece na vitrine. Preencha nome, foto, galeria, descrição curta e descrição completa.
 3. Em **Inventário → SKU**, escreva o prefixo desejado. Exemplos fictícios podem usar `DEMO-`. O prefixo não deve ser um SKU já usado por outro produto.
 4. Abra **Dados do produto → Gramagem · ML** e marque **Ativar seleção por gramagem**.
@@ -101,6 +101,14 @@ Uma página de teste com ID fixo não muda os links da vitrine. Os links continu
 2. **Usar o layout completo aprovado:** em Templates → Theme Builder → Single Product, prepare um template específico com widget Shortcode e `[checkout_ml_gramagem]`, sem ID fixo. Ajuste as condições de exibição para incluir somente as famílias de gramagem (produtos específicos ou categoria dedicada) e evite sobreposição com o template global. Não repita nesse template os widgets de título, foto e compra já fornecidos pelo shortcode. Selecione uma família habilitada na prévia do Elementor.
 
 O plugin não alterou templates, condições nem a instalação do site. Não aplique o shortcode completo a todos os produtos sem condições: produtos sem Gramagem · ML ativa não usam esse módulo. Referências oficiais: [Single Product](https://elementor.com/help/woocommerce-single-product-builder/) e [condições de exibição](https://elementor.com/help/conditions/).
+
+### Prévia do template no Elementor — 3.4.43
+
+No modelo de produto, use `[checkout_ml_gramagem]` sem ID fixo. Nas configurações de prévia do Elementor, escolha o produto desejado e aplique a prévia. Na edição, é exibido o produto selecionado para visualizar o modelo; nas páginas públicas, o mesmo template usa o produto acessado.
+
+O relato que originou 3.4.43 ocorre **somente na prévia do Elementor**: o segundo produto funciona pelo ID e a página pública já funciona. O shortcode antes consultava apenas `get_queried_object_id()`, que pode identificar o template durante a edição. Agora, exclusivamente na prévia/editor com permissão de editar o template, lê `get_preview_as_query_args()` do documento atual/autosave para respeitar o produto selecionado. Se a consulta já foi trocada e não há ID explícito de prévia, usa o post/produto Woo daquele contexto. Não muda a query ou os globais, não lê ID bruto da URL e não escolhe o primeiro produto habilitado como substituto.
+
+Um `produto="ID"` continua tendo prioridade para páginas de teste. Produto comum/desativado/rascunho sem permissão continua indisponível; não é trocado por outro. Páginas públicas permanecem com o comportamento anterior, sem depender das configurações de prévia. Teste alternar entre as duas famílias nas configurações de prévia e abrir as respectivas páginas públicas. Se não houver um produto de prévia escolhido, selecione um antes de avaliar o template. A correção local foi testada com adaptadores do contrato do Elementor Pro 3.31.2 consultado no computador; a instalação/editor reais precisam de reteste do operador. Rollback à3.4.42, sem migração.
 
 No resumo final da compra, **Qtd** continua sendo o número de unidades do SKU; **Gr** é a quantidade total entregue daquela linha, incluindo brinde. Exemplo: 10 g comprados + 2 g de brinde, Qtd 2 → Gr: 24 g. Sem brinde, Qtd 1 de 4 g → Gr: 4 g. Outros produtos não recebem um valor de gramas inventado. Em telas estreitas a linha pode quebrar para preservar leitura e o toque em Remover.
 
