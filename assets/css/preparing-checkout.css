@@ -55,5 +55,24 @@
 #ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-title{background:transparent!important;color:#0075ff!important;-webkit-text-fill-color:#0075ff!important;opacity:1!important;font:600 18px/1.5 system-ui,-apple-system,sans-serif}
 #ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-spinner{background:transparent!important;border:4px solid #d9eaff!important;border-top-color:#0075ff!important;opacity:1!important;box-shadow:none!important}
 #ctwpml-preparing-overlay.is-auth-recovery:focus{outline:none}
+#ctwpml-preparing-overlay .ctwpml-auth-meter,#ctwpml-preparing-overlay .ctwpml-preparing-detail{display:none}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-spinner{position:relative;width:76px;height:76px;border:0!important;animation:none!important}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-meter{display:block;width:100%;height:100%;overflow:visible;background:transparent!important}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-meter circle{fill:none!important;stroke-width:4px!important;opacity:1!important}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-track{stroke:#e0edff!important}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-fill{stroke:#0075ff!important;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .65s ease}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-energy{stroke:#a6d2ff!important;stroke-linecap:round;stroke-dasharray:3 97;animation:ctwpml-auth-energy 1.6s ease-in-out infinite;filter:drop-shadow(0 0 2px #0075ff66)}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-tip-position{transform-origin:44px 44px;transition:transform .65s ease}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-meter .ctwpml-auth-tip{fill:#0075ff!important;stroke:none!important;animation:ctwpml-auth-tip 1.6s ease-in-out infinite}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-detail{display:block;margin-top:18px;max-width:300px;background:transparent!important;color:#536879!important;-webkit-text-fill-color:#536879!important;font:400 14px/1.5 system-ui,-apple-system,sans-serif;opacity:1!important}
+#ctwpml-preparing-overlay.is-auth-recovery [hidden]{display:none!important}
+#ctwpml-preparing-overlay.is-auth-recovery.is-auth-complete .ctwpml-auth-fill{stroke:#147746!important}
+@keyframes ctwpml-auth-energy{0%{stroke-dashoffset:var(--ctwpml-energy-start,0);opacity:0}35%{opacity:.85}85%,100%{stroke-dashoffset:var(--ctwpml-energy-end,0);opacity:0}}
+@keyframes ctwpml-auth-tip{0%,100%{opacity:.55}50%{opacity:1;filter:drop-shadow(0 0 3px #0075ff99)}}
+@media(prefers-reduced-motion:reduce){
+ #ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-fill,#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-tip-position{transition:none}
+ #ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-energy,#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-meter .ctwpml-auth-tip{animation:none}
+ #ctwpml-preparing-overlay.is-auth-recovery .ctwpml-auth-energy{visibility:hidden}
+}
 
 

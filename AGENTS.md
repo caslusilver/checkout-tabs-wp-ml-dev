@@ -115,6 +115,8 @@ Regra permanente para qualquer entrega: ao definir uma cor, definir também o co
 
 ## Padrão de experiência no checkout
 
+- Revisar o componente inteiro que precisa ficar visível, incluindo sugestões, ajuda e ações dinâmicas, contra a área útil real e o rodapé/teclado. Preservar foco e valores; se não couber, permitir rolagem utilizável. Progresso por etapas só avança com evidência da etapa, nunca por tempo; espera e conclusão devem continuar distinguíveis.
+
 - Em componentes do plugin, as cores próprias e o contraste precisam prevalecer sobre Elementor, tema e estilos inline; escopar regras ao componente, usar `!important` nas propriedades críticas e cobrir hover, foco e ativo.
 - Pedidos de confirmação devem permitir corrigir o dado no mesmo diálogo quando isso for viável; ao confirmar, sincronizar o valor corrigido com o campo original e com o checkout antes de continuar.
 - Confirmações concluídas antes do login devem sobreviver ao retorno da autenticação durante a sessão, associadas ao valor confirmado; pedir novamente somente se o dado mudar ou expirar.

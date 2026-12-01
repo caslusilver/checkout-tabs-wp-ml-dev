@@ -91,6 +91,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_PURCHASE_INVITE_COMPLETE',true,{checked:true,owner:'password_recovery'});
  c.w.CTWPMLRecovery.checkpoint('CHK_PASSKEY_ENROLL_SHOWN',true,{owner:'passkey_auth',outcome:'first_key'});
  c.w.CTWPMLRecovery.checkpoint('CHK_AUTH_PROCESSING_TIMEOUT',false,{reason:'manual_review'});
+ c.w.CTWPMLRecovery.checkpoint('CHK_AUTH_PROCESSING_STAGE',true,{reason:'review'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_MAIL_RESULT',true,{operation,mailTransport:'smtp',host:'private-mail-host'});
  await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED')));
  assert.ok(c.calls.every(b=>b.operation==='auth'&&!('contact' in b)&&!('checkout' in b)));
@@ -107,6 +108,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  assert.equal(report.events.find(e=>e.name==='AUTH_RESET_MAIL_RESULT').detail.mailTransport,'smtp');assert.ok(!out.stdout.includes('private-mail-host'));
  const checked=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_REVIEW_CHECKED');assert.equal(checked.detail.sameShippingMethod,true);assert.equal(checked.detail.samePaymentMethod,false);assert.equal(checked.detail.hasPaymentSnapshot,true);assert.ok(!out.stdout.includes('private-gateway')&&!out.stdout.includes('private-payload'));
  assert.equal(report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_INVITE_COMPLETE').detail.checked,true);assert.equal(report.events.find(e=>e.name==='AUTH_CHK_PASSKEY_ENROLL_SHOWN').detail.owner,'passkey_auth');assert.equal(report.events.find(e=>e.name==='AUTH_CHK_AUTH_PROCESSING_TIMEOUT').ok,0);
+ assert.equal(report.events.find(e=>e.name==='AUTH_CHK_AUTH_PROCESSING_STAGE').detail.reason,'review');
 });
 
 test('private/normal browser mode is explicitly declared or unknown, never inferred from browser features',async t=>{

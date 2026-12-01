@@ -4,6 +4,7 @@ require_once __DIR__.'/password-purchase.php';
 
 /** Native recovery in the checkout. No password persistence; reset key only in a signed HttpOnly cookie. */
 final class CTWPML_Password_Recovery {
+    private const RESEND_SECONDS = 25;
     private const COOKIE = 'ctwpml_password_reset';
     private const BROWSER = 'ctwpml_password_browser';
     private const FLOW = 'ctwpml_password_flow';
@@ -63,8 +64,8 @@ final class CTWPML_Password_Recovery {
         $cooldown='ctwpml_reset_wait_'.hash_hmac('sha256',strtolower($email),wp_salt('nonce'));
         $answer=['message'=>'Se houver uma conta com este e-mail, você receberá um link para definir sua senha. Seu preenchimento continua salvo.'];
         $until=(int)get_transient($cooldown);
-        if ($until>time()) { CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>'cooldown']);wp_send_json_success($answer+['retryAfter'=>min(10,$until-time())]); }
-        set_transient($cooldown,time()+10,10);
+        if ($until>time()) { CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>'cooldown']);wp_send_json_success($answer+['retryAfter'=>min(self::RESEND_SECONDS,$until-time())]); }
+        set_transient($cooldown,time()+self::RESEND_SECONDS,self::RESEND_SECONDS);
         $user=get_user_by('email',$email);$browser=self::clean_cookie(self::BROWSER)?:self::token();
         $flow=self::clean_cookie(self::FLOW);$previous=$flow?get_transient(self::flow_key($flow)):false;
         $reuse=$user&&is_array($previous)&&(int)$previous['user']===(int)$user->ID&&($previous['status']??'')==='waiting'&&hash_equals($previous['browser'],self::binding($browser));
@@ -100,7 +101,7 @@ final class CTWPML_Password_Recovery {
         $reason=$mail['transport']!=='not_observed'?$mail['transport']:(is_wp_error($result)?'request_failed':(($mail['allowed']??true)===false?'suppressed_by_policy':(!empty($mail['message_empty'])?'message_suppressed':'request_completed')));
         CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>$reason,'result'=>$reuse?'resend':'first_request','mailTransport'=>$mail['mailTransport'],
             'duration'=>(int)round((hrtime(true)-$mailStarted)/1000000)],null,!is_wp_error($result));
-        wp_send_json_success($answer+['statusNonce'=>$status_nonce,'retryAfter'=>10]);
+        wp_send_json_success($answer+['statusNonce'=>$status_nonce,'retryAfter'=>self::RESEND_SECONDS]);
     }
     public static function mail_policy($send,$login,$user) {
         if ((int)($user->ID??0)===(int)(self::$mail['user']??0)) self::$mail['allowed']=(bool)$send;
@@ -208,8 +209,14 @@ final class CTWPML_Password_Recovery {
         echo '<p role="status" data-password-feedback></p><div id="ctwpml-view-auth" hidden><form id="ctwpml-auth-form" data-ctwpml-auth-mode="login"><label>E-mail<input type="email" id="ctwpml-login-email" autocomplete="username" value="'.esc_attr($reset_user?(string)$reset_user->user_email:'').'" readonly required></label>'.self::password_field('Sua nova senha','login-password','current-password','ctwpml-login-password');
         if (ctwpml_recaptcha_enabled()) { $keys=ctwpml_recaptcha_keys();echo '<div id="ctwpml-recaptcha-container"><div id="g-recaptcha" data-sitekey="'.esc_attr($keys['site_key']).'"></div><button type="button" id="ctwpml-recaptcha-retry" hidden>Tentar carregar a verificação</button></div>'; }
         echo '<button type="submit" id="ctwpml-auth-submit">Entrar e concluir pedido</button><p id="ctwpml-auth-msg" role="alert"></p></form></div><a href="'.esc_url(wc_get_checkout_url()).'" data-password-return>Voltar à compra</a></section></div></main>';
-        if ($handoff) echo '<div id="ctwpml-preparing-overlay" class="ctwpml-preparing-overlay is-visible is-auth-recovery" role="status" aria-live="polite" aria-busy="true"><div class="ctwpml-preparing-center"><div class="ctwpml-preparing-title">Recuperando sua compra…</div><div class="ctwpml-preparing-spinner" aria-hidden="true"></div></div></div><noscript><style>#ctwpml-preparing-overlay{display:none!important}</style></noscript>';
+        if ($handoff) echo self::processing_markup();
         self::dialog(true);wp_footer();echo '</body></html>';exit;
+    }
+    private static function processing_markup(): string {
+        return '<div id="ctwpml-preparing-overlay" class="ctwpml-preparing-overlay is-visible is-auth-recovery" role="status" aria-live="polite" aria-busy="true"><div class="ctwpml-preparing-center"><div class="ctwpml-preparing-title">Recuperando sua compra…</div>'.
+            '<div class="ctwpml-preparing-spinner" role="progressbar" aria-label="Etapas da compra concluídas" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1" aria-valuetext="1 de 4 etapas concluídas. Recuperando suas escolhas." style="--ctwpml-energy-start:-18;--ctwpml-energy-end:-23">'.
+            '<svg class="ctwpml-auth-meter" viewBox="0 0 88 88" aria-hidden="true"><g transform="rotate(-90 44 44)"><circle class="ctwpml-auth-track" cx="44" cy="44" r="36" pathLength="100"/><circle class="ctwpml-auth-fill" cx="44" cy="44" r="36" pathLength="100" style="stroke-dashoffset:75!important"/><circle class="ctwpml-auth-energy" cx="44" cy="44" r="36" pathLength="100"/></g><g class="ctwpml-auth-tip-position" style="transform:rotate(90deg)"><circle class="ctwpml-auth-tip" cx="44" cy="8" r="2.5"/></g></svg></div>'.
+            '<div class="ctwpml-preparing-detail">Recuperando suas escolhas.</div></div></div><noscript><style>#ctwpml-preparing-overlay{display:none!important}</style></noscript>';
     }
     public static function finish(): void {
         self::guard('ctwpml_password_finish');$data=self::unpack();

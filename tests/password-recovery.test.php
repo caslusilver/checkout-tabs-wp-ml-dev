@@ -118,8 +118,8 @@ $admin=false;$_POST['user']=42;try{CTWPML_Auth_Flow::test_set();}catch(JSON_Resu
 $all=json_encode($events);foreach(['fixture@example.test','fixture-long-password','native-reset-key','status_nonce','private-mail-failure'] as $secret)yes(!str_contains($all,$secret),'Secret in diagnostic events');
 yes(CTWPML_Auth_Flow::destination(home_url('/'))==='home','Destination classification');
 // A resend keeps the flow and both tabs' status nonces; a changed recipient cannot inherit it.
-$r=prepareReset();$firstNonce=$r->data['statusNonce'];$firstFlow=$_COOKIE['ctwpml_password_flow'];
-$_POST=['email'=>'fixture@example.test'];$cool=callFlow('request');yes($cool->data['retryAfter']>0&&$cool->data['retryAfter']<=10&&$_COOKIE['ctwpml_password_flow']===$firstFlow,'Cooldown rotated the flow');
+$r=prepareReset();yes($r->data['retryAfter']===25,'Initial resend interval must be 25 seconds');$firstNonce=$r->data['statusNonce'];$firstFlow=$_COOKIE['ctwpml_password_flow'];
+$_POST=['email'=>'fixture@example.test'];$cool=callFlow('request');yes($cool->data['retryAfter']>0&&$cool->data['retryAfter']<=25&&$_COOKIE['ctwpml_password_flow']===$firstFlow,'Cooldown rotated the flow');
 foreach(array_keys($transients) as $k)if(str_starts_with($k,'ctwpml_reset_wait_'))unset($transients[$k]);
 $_POST=['email'=>'fixture@example.test'];$second=callFlow('request');yes($second->ok&&$firstFlow===$_COOKIE['ctwpml_password_flow'],'Resend lost the original flow');
 yes(end($events)[2]['result']==='resend','Resend was not identified in mail diagnostics');

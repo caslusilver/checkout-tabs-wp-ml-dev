@@ -17,7 +17,7 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
     if(url.pathname==='/logo.svg'){await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 34"><rect width="180" height="34" rx="6" fill="#075abd"/><text x="15" y="24" font-family="Arial" font-size="20" fill="white">Loja exemplo</text></svg>'});return;}
     if(url.pathname==='/ajax'){
      const body=Object.fromEntries(new URLSearchParams(route.request().postData()));calls.push(body);
-     const data=body.action.endsWith('request')?{message:'Se houver uma conta, você receberá o link.',statusNonce:'fixture-status',retryAfter:10}:body.action.endsWith('status')?{ready}:{loggedIn:finishLogged,sameBrowser:true,purchasePending:pendingPurchase,message:'Senha salva. Retomando sua compra…'};if(body.action.endsWith('finish'))ready=finishLogged;
+     const data=body.action.endsWith('request')?{message:'Se houver uma conta, você receberá o link.',statusNonce:'fixture-status',retryAfter:25}:body.action.endsWith('status')?{ready}:{loggedIn:finishLogged,sameBrowser:true,purchasePending:pendingPurchase,message:'Senha salva. Retomando sua compra…'};if(body.action.endsWith('finish'))ready=finishLogged;
      await route.fulfill({status:fail?503:200,contentType:'application/json',body:JSON.stringify({success:!fail,data:fail?{message:'Tente novamente.'}:data})});return;
     }
     if(url.searchParams.has('ctwpml_session_refresh')){await route.fulfill({contentType:'text/html',body:'<h1>Compra retomada</h1>'});return;}
@@ -39,11 +39,11 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    const before=calls.length;await page.locator('dialog form').evaluate(f=>{f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});
    await page.waitForFunction(()=>document.querySelector('[data-password-feedback]').textContent.includes('receberá'));
    assert.equal(calls.length,before+1);assert.equal(calls.at(-1).ctwpml_recovery_trace,'trace');
-   assert.equal(await page.locator('dialog button[type=submit]').isDisabled(),true);assert.ok((await page.locator('dialog button[type=submit]').textContent()).includes('10 s'));
-   await page.locator('dialog form').evaluate(f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));assert.equal(calls.length,before+1);await page.clock.fastForward(10000);
+   assert.equal(await page.locator('dialog button[type=submit]').isDisabled(),true);assert.ok((await page.locator('dialog button[type=submit]').textContent()).includes('25 s'));
+   await page.locator('dialog form').evaluate(f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));assert.equal(calls.length,before+1);await page.clock.fastForward(25000);
    await page.keyboard.press('Escape');assert.equal(await page.locator('dialog').evaluate(n=>n.open),false);assert.equal(await page.locator('#checkout-kept').inputValue(),'Edited address');
    await page.locator('[data-ctwpml-password-recovery]').click();fail=true;await page.locator('dialog button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('dialog [data-password-feedback]').textContent==='Tente novamente.');
-   assert.equal(await page.locator('dialog button[type=submit]').isDisabled(),true);fail=false;await page.clock.fastForward(10000);
+   assert.equal(await page.locator('dialog button[type=submit]').isDisabled(),true);fail=false;await page.clock.fastForward(25000);
    events.push(...await page.evaluate(()=>window.trace));
    await page.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
    assert.equal(await page.locator('.ctwpml-password-brand>a>img').evaluate(n=>Math.round(n.getBoundingClientRect().height)),34);assert.equal(await page.locator('.ctwpml-password-brand>a').getAttribute('href'),'https://shop.example.test/');
