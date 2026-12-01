@@ -75,6 +75,9 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  const operation='99999999-9999-4999-8999-999999999999';
  c.w.CTWPMLRecovery.checkpoint('AUTH_REQUEST_START',true,{operation,owner:'password_recovery',authMethod:'reset'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_REQUEST_RESULT',false,{operation,owner:'password_recovery',status:403,password:'private-password',email:'private@example.test',sameBrowser:false});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_REQUESTED',true,{owner:'password_recovery'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_ERROR',false,{owner:'password_recovery',reason:'missing_dialog'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_FALLBACK',true,{owner:'password_recovery',reason:'native_link',navigation:'other'});
  await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_REQUEST_RESULT')));
  assert.ok(c.calls.every(b=>b.operation==='auth'&&!('contact' in b)&&!('checkout' in b)));
  const events=c.calls.flatMap(b=>b.events);const result=events.find(e=>e.name==='AUTH_REQUEST_RESULT');assert.equal(result.ok,false);assert.equal(result.detail.operation,operation);
@@ -82,5 +85,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  const out=require('node:child_process').spawnSync(php,['tests/auth-trace-export.fixture.php'],{input:JSON.stringify(events),encoding:'utf8'});
  assert.equal(out.status,0,out.stdout+out.stderr);const report=JSON.parse(out.stdout);const exported=report.events.find(e=>e.name==='AUTH_REQUEST_RESULT');
  assert.equal(exported.ok,0);assert.equal(exported.detail.operation,operation);assert.equal(exported.detail.owner,'password_recovery');assert.equal(exported.detail.sameBrowser,false);
+ const openError=report.events.find(e=>e.name==='AUTH_RESET_OPEN_ERROR');assert.equal(openError.ok,0);assert.equal(openError.detail.reason,'missing_dialog');
+ assert.equal(report.events.find(e=>e.name==='AUTH_RESET_FALLBACK').detail.reason,'native_link');
  assert.ok(!out.stdout.includes('private-password')&&!out.stdout.includes('private@example.test'));
 });

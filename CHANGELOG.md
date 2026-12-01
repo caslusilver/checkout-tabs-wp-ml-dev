@@ -2,6 +2,12 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.45] - 2026-12-01
+
+- Corrigida a abertura de “Perdeu sua senha?” na etapa final do checkout. O diálogo era impresso no rodapé depois dos scripts e o JavaScript guardava uma referência nula; o clique era interceptado sem abrir a recuperação. O markup agora precede a impressão padrão dos scripts, e o elemento é resolvido ao abrir, com eventos vinculados uma única vez mesmo em inserção tardia.
+- Falta do diálogo ou incompatibilidade do navegador mantém o link nativo de recuperação utilizável. Logs distinguem inicialização, intenção de abertura, abertura confirmada, falha e fallback sem registrar o e-mail.
+- Regressão reproduzida com a ordem de callbacks PHP do rodapé antes da correção e validada depois em DOM e navegador isolado, incluindo script adiantado/markup tardio, fechamento, envio e preservação do preenchimento.
+
 ## [v3.4.44] - 2026-12-01
 
 - Recuperação de senha na interface do checkout: solicitação com resposta neutra, link nativo do WordPress direcionado ao layout do plugin, validação de chave/políticas e retomada da compra. Chave retirada da URL antes de renderizar recursos; contexto assinado e temporário, nonce, limites e proteção contra repetição. A aba original verifica a própria sessão ao voltar ao foco, sem polling contínuo; dados visitantes não são transferidos entre aparelhos.

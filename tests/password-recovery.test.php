@@ -6,10 +6,10 @@ $hooks=[];$transients=[];$meta=[];$events=[];$auth=0;$nonce=true;$admin=true;$lo
 class WP_Error {function __construct(public $code='',public $message=''){} function get_error_code(){return $this->code;}function get_error_message(){return $this->message;}function has_errors(){return $this->code!=='';}}
 class WP_User {public $ID=42;public $user_login='fixture';}
 class JSON_Result extends RuntimeException {function __construct(public $ok,public $data,public $status=200){parent::__construct('json');}}
-function add_action(...$a){} function add_filter($name,$callback,...$a){$GLOBALS['hooks'][$name]=$callback;}function remove_filter($name,...$a){unset($GLOBALS['hooks'][$name]);}
+function add_action($name,$callback,$priority=10,...$a){$GLOBALS['actionHooks'][$name][]=['priority'=>$priority,'callback'=>$callback];} function add_filter($name,$callback,...$a){$GLOBALS['hooks'][$name]=$callback;}function remove_filter($name,...$a){unset($GLOBALS['hooks'][$name]);}
 function nocache_headers(){}function wp_parse_url($url,$part=-1){return parse_url($url,$part);}function home_url($p='/'){return 'https://shop.example.test'.$p;}function site_url($p='/'){return home_url($p);}function network_site_url($p,$scheme=null){return home_url('/'.$p);}function wc_get_checkout_url(){return home_url('/checkout/');}function wc_get_cart_url(){return home_url('/cart/');}
 function wp_salt($s){return 'fixture-salt-'.$s;}function wp_json_encode($v){return json_encode($v);}function wp_generate_uuid4(){return '12345678-1234-1234-1234-123456789abc';}
-function checkout_tabs_wp_ml_get_version(){return '3.4.44';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
+function checkout_tabs_wp_ml_get_version(){return '3.4.45';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
 function get_user_meta($id,$k,$single){return $GLOBALS['meta'][$id][$k]??'';}function update_user_meta($id,$k,$v){$GLOBALS['meta'][$id][$k]=$v;}function delete_user_meta($id,$k){unset($GLOBALS['meta'][$id][$k]);}
 function current_user_can(...$a){return $GLOBALS['admin'];}function user_can($id,$cap){return $id===1;}function absint($v){return abs((int)$v);}
 function get_user_by($field,$v){return $GLOBALS['exists']?new WP_User():false;}function is_wp_error($v){return $v instanceof WP_Error;}function check_ajax_referer(...$a){return $GLOBALS['nonce'];}
@@ -37,6 +37,15 @@ require dirname(__DIR__).'/inc/security/recaptcha.php';
 require dirname(__DIR__).'/inc/frontend/auth-flow.php';
 require dirname(__DIR__).'/inc/frontend/password-recovery.php';
 // Produce actual PHP UI markup for isolated browser checks.
+if(in_array('--footer-markup',$argv,true)){
+ function ctwpml_is_checkout_ui_request(){return true;}function ctwpml_is_visual_editor(){return false;}
+ echo '<!doctype html><meta charset="utf-8"><div id="ctwpml-view-auth"><a href="https://shop.example.test/wp-login.php?action=lostpassword" target="_blank">Perdeu sua senha? Clique aqui</a><input id="ctwpml-login-email" value="fixture@example.test"><input id="checkout-kept" value="Edited address"></div>';
+ // WordPress default: wp_print_footer_scripts on wp_footer priority 20.
+ add_action('wp_footer',static function(){
+  echo '<script>window.ctwpmlPasswordConfig={ajax:"/ajax",checkout:"https://shop.example.test/checkout/",requestNonce:"fixture",finishNonce:"fixture"};window.trace=[];window.CTWPMLRecovery={checkpoint:(name,ok,data)=>trace.push({name,ok,data}),authContext:()=>({}),flush:()=>{}};</script><script>'.file_get_contents(dirname(__DIR__).'/assets/js/password-recovery.js').'</script>';
+ },20);
+ $callbacks=$GLOBALS['actionHooks']['wp_footer'];usort($callbacks,fn($a,$b)=>$a['priority']<=>$b['priority']);foreach($callbacks as $item)($item['callback'])();exit;
+}
 if(in_array('--markup',$argv,true)){echo '<!doctype html><meta charset="utf-8"><button data-ctwpml-password-recovery>Perdeu sua senha?</button><input id="ctwpml-login-email" value="fixture@example.test"><input id="checkout-kept" value="Edited address">';CTWPML_Password_Recovery::dialog(true);exit;}
 if(in_array('--reset-markup',$argv,true)){
  function wp_enqueue_style(...$a){}function wp_enqueue_script(...$a){}function wp_localize_script(...$a){}function wp_create_nonce($s){return 'fixture';}function admin_url($s){return home_url('/wp-admin/'.$s);}function esc_html($s){return htmlspecialchars($s,ENT_QUOTES);}function esc_url($s){return $s;}function get_bloginfo($s){return 'Fixture';}function wp_head(){}function wp_footer(){}

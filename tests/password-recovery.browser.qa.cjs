@@ -2,7 +2,7 @@
 const {chromium}=require('playwright'),{readFileSync,mkdirSync}=require('node:fs'),{spawnSync}=require('node:child_process'),assert=require('node:assert/strict');
 const output=process.env.AUTH_QA_OUTPUT;assert.ok(output);mkdirSync(output,{recursive:true});
 const php=mode=>{const r=spawnSync(process.env.VAULT_PHP,['tests/password-recovery.test.php',mode],{encoding:'utf8'});assert.equal(r.status,0,r.stderr+r.stdout);return r.stdout;};
-const dialog=php('--markup'),reset=php('--reset-markup'),css=readFileSync('assets/css/password-recovery.css','utf8'),js=readFileSync('assets/js/password-recovery.js','utf8');
+const dialog=php('--markup'),reset=php('--reset-markup'),footer=php('--footer-markup'),css=readFileSync('assets/css/password-recovery.css','utf8'),js=readFileSync('assets/js/password-recovery.js','utf8');
 const hostile='<style>button,input,label,p,h1,h2{color:white;-webkit-text-fill-color:white;background:magenta}button:hover{opacity:.1;color:white}input::placeholder{color:white}</style>';
 let calls=[],events=[],fail=false,ready=false;
 (async()=>{
@@ -17,6 +17,9 @@ let calls=[],events=[],fail=false,ready=false;
      await route.fulfill({status:fail?503:200,contentType:'application/json',body:JSON.stringify({success:!fail,data:fail?{message:'Tente novamente.'}:data})});return;
     }
     if(url.searchParams.has('ctwpml_session_refresh')){await route.fulfill({contentType:'text/html',body:'<h1>Compra retomada</h1>'});return;}
+    if(url.pathname==='/footer-order/'){
+     await route.fulfill({contentType:'text/html',body:footer+`<style>${css}</style>${hostile}`});return;
+    }
     const markup=url.searchParams.has('ctwpml_password')?reset:dialog;
     await route.fulfill({contentType:'text/html',body:markup+`<style>${css}</style>${hostile}<script>window.ctwpmlPasswordConfig={ajax:'/ajax',checkout:'https://shop.example.test/checkout/',requestNonce:'fixture',finishNonce:'fixture'};window.trace=[];window.CTWPMLRecovery={authContext:()=>({ctwpml_recovery_trace:'trace',ctwpml_recovery_proof:'proof'}),flush:()=>{},checkpoint:(name,ok,data)=>window.trace.push({name,ok,data})};</script><script>${js}</script>`});
    });
@@ -42,6 +45,15 @@ let calls=[],events=[],fail=false,ready=false;
    await page.screenshot({path:output+`/password-reset-${viewport.width}.png`});
    await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button').click();await page.waitForURL('**ctwpml_session_refresh=*');
    assert.equal(new URL(page.url()).pathname,'/checkout/');assert.equal(new URL(page.url()).searchParams.has('ctwpml_password'),false);assert.deepEqual(errors,[]);
+   // Execute the actual PHP wp_footer callbacks with WordPress's script priority.
+   await page.goto('https://shop.example.test/footer-order/');await page.locator('#ctwpml-view-auth a').click();
+   assert.equal(await page.locator('dialog').evaluate(n=>n.open),true);
+   assert.equal(await page.locator('dialog [name=email]').inputValue(),'fixture@example.test');
+   await page.screenshot({path:output+`/password-footer-order-${viewport.width}.png`});
+   await page.locator('dialog button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('dialog [data-password-feedback]').textContent.includes('receberá'));
+   assert.equal(calls.at(-1).action,'ctwpml_password_request');await page.locator('[data-password-close]').click();
+   await page.waitForFunction(()=>trace.some(e=>e.name==='AUTH_RESET_UI_READY')&&trace.some(e=>e.name==='AUTH_RESET_OPEN')&&trace.some(e=>e.name==='AUTH_RESET_CLOSE'));
+   assert.deepEqual(errors,[]);
    await context.close();
   }
   assert.ok(events.some(e=>e.name==='AUTH_RESET_CLOSE'));assert.ok(events.some(e=>e.name==='AUTH_REQUEST_ERROR'&&!e.ok));

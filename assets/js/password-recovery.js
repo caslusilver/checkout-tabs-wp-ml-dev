@@ -1,6 +1,6 @@
 (() => {
     'use strict';const config=window.ctwpmlPasswordConfig;if(!config)return;
-    const dialog=document.getElementById('ctwpml-password-dialog');
+    let dialog=null;const boundDialogs=new WeakSet();
     let statusBusy=false,lastCheck=0,navigating=false,waiting=null;
     try{waiting=JSON.parse(sessionStorage.getItem('ctwpml_password_wait_v1')||'null');if(waiting&&Date.now()-waiting.at>3600000)waiting=null;}catch(_){}
     const trace=(name,ok=true,data={})=>{try{window.CTWPMLRecovery?.checkpoint('AUTH_'+name,ok,{...data,owner:'password_recovery'});}catch(_){}};
@@ -31,24 +31,40 @@
         catch(_){/* The original form and the explicit retry remain usable. */}
         finally{statusBusy=false;}
     }
-    function open(trigger){
-        if(!dialog||dialog.open)return;
+    function getDialog(){
+        dialog=document.getElementById('ctwpml-password-dialog');
+        if(dialog&&!boundDialogs.has(dialog)){
+            boundDialogs.add(dialog);
+            dialog.addEventListener('close',()=>trace('RESET_CLOSE',true,{reason:waiting?'waiting_email':'cancelled'}));
+            dialog.addEventListener('click',event=>{if(event.target===dialog){const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)dialog.close();}});
+        }
+        return dialog;
+    }
+    function open(){
+        trace('RESET_OPEN_REQUESTED');
+        const target=getDialog();
+        if(!target||typeof target.showModal!=='function'){trace('RESET_OPEN_ERROR',false,{reason:target?'unsupported_dialog':'missing_dialog'});return false;}
+        if(target.open)return true;
         const email=document.querySelector('#ctwpml-login-email')?.value||document.querySelector('#ctwpml-early-email')?.value||document.querySelector('#ctwpml-menu-password-form [name="email"]')?.value||document.querySelector('#ctwpml-input-email')?.value||'';
         dialog.querySelector('[name="email"]').value=email;
-        dialog.showModal();dialog.querySelector('[name="email"]').focus();trace('RESET_OPEN');
+        try{dialog.showModal();}catch(_){trace('RESET_OPEN_ERROR',false,{reason:'dialog_open_failed'});return false;}
+        dialog.querySelector('[name="email"]').focus();trace('RESET_OPEN');
         const feedback=dialog.querySelector('[data-password-feedback]');feedback.textContent=waiting?'Se você já definiu sua senha, podemos conferir e retomar esta compra.':'';
         dialog.querySelector('[data-password-check]').hidden=!waiting;
         // Keep the established final-review snapshot before entering the recovery sub-flow.
         document.dispatchEvent(new CustomEvent('ctwpml:password-recovery-open',{detail:{email}}));
+        return true;
     }
     document.addEventListener('click',event=>{
         const link=event.target.closest('[data-ctwpml-password-recovery], #ctwpml-view-auth a[href*="action=lostpassword"], #ctwpml-menu-access a[href*="action=lostpassword"], #ctwpml-early-access a[href*="action=lostpassword"]');
-        if(link){event.preventDefault();open(link);}
-        if(event.target.closest('[data-password-close]'))dialog?.close();
+        // Keep the native recovery link usable if the dialog cannot be displayed.
+        if(link){
+            if(open())event.preventDefault();
+            else trace('RESET_FALLBACK',true,{reason:link.tagName==='A'?'native_link':'dialog_unavailable',navigation:'other'});
+        }
+        if(event.target.closest('[data-password-close]'))getDialog()?.close();
         if(event.target.closest('[data-password-check]')){lastCheck=0;check();}
     });
-    dialog?.addEventListener('close',()=>trace('RESET_CLOSE',true,{reason:waiting?'waiting_email':'cancelled'}));
-    dialog?.addEventListener('click',event=>{if(event.target===dialog){const b=dialog.getBoundingClientRect();if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)dialog.close();}});
     document.addEventListener('submit',async event=>{
         const form=event.target;if(!form.matches('[data-password-request],[data-password-finish]'))return;
         event.preventDefault();if(form.dataset.busy)return;form.dataset.busy='1';
@@ -69,4 +85,6 @@
         finally{delete form.dataset.busy;submit.disabled=false;}
     });
     window.addEventListener('focus',check);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check();});
+    const ready=()=>trace(getDialog()?'RESET_UI_READY':'RESET_UI_ERROR',!!dialog,{reason:dialog?'dialog_found':'missing_dialog'});
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
 })();
