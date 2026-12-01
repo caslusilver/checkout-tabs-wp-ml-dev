@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.50] - 2026-12-01
+
+- Nova senha, confirmação e alternativa de login na recuperação têm mostrar/ocultar senha acessível, preservando texto/foco; valores voltam a ficar mascarados ao ocultar a página ou limpar o formulário. Nenhuma senha entra nos logs.
+- Recuperação usa a área visível do navegador, incluindo deslocamento e redução com teclado. Diálogo conserva ações acessíveis e rolagem interna; tela de nova senha mantém envio ao alcance e adapta espaçamento. Cores/ícones protegidos contra Elementor/tema.
+- Diagnóstico de e-mail informa transporte observado (SMTP/mail/sendmail/qmail/desconhecido), sem alterar o envio ou registrar credenciais. Os testes recebidos mostram aceitação do transporte em todos os envios; entrega tardia/ausente no Outlook continua dependendo de evidência do provedor.
+- Contexto normal/anônimo pode ser declarado pelo parâmetro técnico de teste ctwpml_test_mode; sem declaração permanece desconhecido. Não há detecção presumida de modo privado. Padrão de senha/teclado incorporado à Plugin Forge V2.3 e ao contrato local.
+
 ## [v3.4.49] - 2026-12-01
 
 - Relatórios copiados/baixados da Recuperação destacam a versão de cada evento, a versão PHP que o recebeu e as versões usadas na exportação; resumo por execução identifica histórico misto e eventos antigos sem versão.

@@ -1,4 +1,32 @@
-# Autenticação e recuperação no checkout — 3.4.48
+# Autenticação e recuperação no checkout — 3.4.50
+
+## Comparação iOS 3.4.48 / Android 3.4.49 — entrega 3.4.50
+
+Fontes: `exc 47 ios recuperacao-14-2026-12-01.json` e `exc android 48 recuperacao-14-2026-12-01.json`, com a transcrição dos três percursos. Os nomes dos arquivos não definem a versão: os eventos confirmam dois percursos iOS/Safari na 3.4.48 e um Android/Chrome na 3.4.49. Relato de aba privada/normal é informação do operador, não detecção do código antigo.
+
+| Percurso | Solicitação e resultado | Retomada | Resultado |
+| --- | --- | --- | --- |
+| iOS, primeiro teste | 15:18:36, 15:19:29, 15:20:41; todos transport_accepted, 81–88 ms na chamada nativa | mesma identidade de itens, total diferente, termos preservados; outro contexto autenticado | pedido #7068 às 15:21:55 |
+| iOS, segundo teste | 15:23:50, 15:24:40, 15:25:11; todos transport_accepted, 82–109 ms | mesma identidade de itens, total diferente, termos preservados; outro contexto autenticado | pedido #7069 às 15:27:06 |
+| Android | 16:14:15; first_request/transport_accepted, 83 ms | mesma identidade de itens, total diferente, termos preservados; mesma sessão | pedido #7070 às 16:16:48 |
+
+Horários de Brasília em 01/12/2026. Os resultados confirmam a restauração do aceite e a autenticação nativa; a diferença de total mantém conferência manual. A percepção de que somente o terceiro e-mail apareceu no Outlook é válida como relato, mas os seis envios do iOS chegaram ao transporte e as requisições tiveram respostas de sucesso. Não foi reproduzida falha de geração nem existe evidência de causalidade da aba privada. Alterações da 3.4.48/49 não mudaram a lógica nativa de envio; não há fundamento para reverter por dispositivo ou fazer reenvios automáticos que invalidariam links. O diagnóstico termina no retorno do transporte; rastrear rejeição/atraso na caixa postal exige logs da hospedagem/provedor. Registros genéricos de erro externo em frontend.min.js continuam sem mensagem suficiente para atribuir causa; os fluxos prosseguiram.
+
+### Interface e contrato implementados
+
+- Olho nos dois campos de definição e na alternativa de senha da própria recuperação: type=button, aria-controls/pressed/label, foco e seleção preservados; novo clique mascara. Ocultar página e resetar formulário mascaram novamente. O valor não é copiado para atributo, diagnóstico ou armazenamento.
+- VisualViewport fornece largura/altura/offset; sem API há fallback ao viewport de layout. O diálogo considera a caixa completa, alinhada ao topo no celular; conteúdo pode rolar internamente e ações ficam acessíveis. A página de nova senha reduz espaçamentos quando necessário, mantém envio e permite rolar os campos; nenhum campo é apagado/recriado no resize. Após solicitar o e-mail, o teclado é liberado.
+- AUTH_RESET_PASSWORD_VISIBILITY informa somente campo/estado; AUTH_RESET_VIEWPORT informa dimensões arredondadas e origem visual/layout, com deduplicação. Não interpreta automaticamente redução como prova de teclado aberto ou aba privada.
+- AUTH_RESET_MAIL_RESULT acrescenta mailTransport observado em phpmailer_init somente para a mensagem de recuperação corrente. O callback não modifica PHPMailer, cabeçalhos ou envio e é retirado ao terminar; transporte delegado/suprimido pode ficar unknown. Nunca registrar host, usuário SMTP, destinatário ou corpo. Aceitação continua sem comprovar entrega.
+- Em testes, abrir o checkout com `?ctwpml_test_mode=normal` ou `?ctwpml_test_mode=private` registra browserMode e modeSource=declared nos eventos daquele tab. O marcador persiste só no sessionStorage da aba; `?ctwpml_test_mode=unknown` limpa a declaração. Em outro contexto que não herdou essa informação fica unknown. Não é certificação nem autenticação, não gera coleta adicional e não muda compra/login. Não sondar APIs de armazenamento para afirmar anonimato.
+
+### Validação e repetição
+
+Testes com markup PHP e JS reais, transporte simulado e CSS hostil: 320/390/411/1280; área visível 360 px com offset, ações, campos, contraste, fechamento, cooldown, mostrar/ocultar, máscaras por reset/ocultação, retorno ao tamanho normal e ausência de VisualViewport. Regressões de recuperação/retomada entre abas, nonce/política e compra única continuam obrigatórias. Simulação não comprova Safari/Chrome físico, gerenciador de senhas, PWA instalado ou entrega de e-mail real.
+
+Atualizar pelo Git Updater para 3.4.50 e recarregar checkout **e Central de Recuperação**. O JSON Android recebido já contém versões nos eventos do servidor, mas ainda usa o cabeçalho anterior de relatório, compatível com a interface exportadora antiga aberta antes da atualização. Uma nova exportação deve conter exporter_versions/plugin_versions/executions. Usar o parâmetro de modo só para anotar o teste, aceitar os termos, pedir um e-mail e conferir o olho/ações acima do teclado. Se o primeiro e-mail não chegar, guardar o export e consultar o log de envio da hospedagem/provedor no horário correspondente. Esta entrega não declara resolvida a entrega no Outlook. Rollback: 3.4.49, sem migração.
+
+Referências: [wp_mail_succeeded](https://developer.wordpress.org/reference/hooks/wp_mail_succeeded/), [phpmailer_init](https://developer.wordpress.org/reference/hooks/phpmailer_init/), [VisualViewport](https://developer.mozilla.org/en-US/docs/Web/API/VisualViewport) e [proteção do modo privado no Chrome](https://blog.google/company-news/outreach-and-initiatives/google-news-initiative/protecting-private-browsing-chrome/).
 
 ## Retomada pelo link fora da aba privada — 3.4.47
 

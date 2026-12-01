@@ -165,6 +165,9 @@ final class CTWPML_Recovery {
         if(isset($out['request'])&&!preg_match('/^[a-f0-9-]{36}$/D',$out['request']))unset($out['request']);
         if(isset($data['operation'])&&is_string($data['operation'])&&preg_match('/^[a-f0-9-]{36}$/D',$data['operation']))$out['operation']=$data['operation'];
         if(in_array($data['authMethod']??null,['password','passkey','create','reset','unknown'],true))$out['authMethod']=$data['authMethod'];
+        if(in_array($data['mailTransport']??null,['smtp','mail','sendmail','qmail','unknown'],true))$out['mailTransport']=$data['mailTransport'];
+        if(in_array($data['browserMode']??null,['normal','private','unknown'],true))$out['browserMode']=$data['browserMode'];
+        if(in_array($data['modeSource']??null,['declared','unknown'],true))$out['modeSource']=$data['modeSource'];
         foreach(['version','serverVersion']as $key)if(isset($out[$key])&&!preg_match('/^\d+\.\d+\.\d+$/D',$out[$key]))unset($out[$key]);
         if(isset($out['navigation'])&&!in_array($out['navigation'],['home','checkout','cart','thankyou','other','external','same','unknown'],true))unset($out['navigation']);
         if(isset($out['route'])&&!in_array($out['route'],['woo_ajax','admin_ajax'],true))unset($out['route']);

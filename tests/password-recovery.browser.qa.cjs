@@ -48,9 +48,9 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    await page.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
    assert.equal(await page.locator('.ctwpml-password-brand>a>img').evaluate(n=>Math.round(n.getBoundingClientRect().height)),34);assert.equal(await page.locator('.ctwpml-password-brand>a').getAttribute('href'),'https://shop.example.test/');
    await page.locator('[data-password-finish] [name=password]').fill('fixture-password');await page.locator('[name=confirm]').fill('different-password');
-   const previous=calls.length;await page.locator('[data-password-finish] button').click();await page.waitForFunction(()=>document.querySelector('main [data-password-feedback]').textContent.includes('mesma senha'));assert.equal(calls.length,previous);
+   const previous=calls.length;await page.locator('[data-password-finish] button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('main [data-password-feedback]').textContent.includes('mesma senha'));assert.equal(calls.length,previous);
    await page.screenshot({path:output+`/password-reset-${viewport.width}.png`});
-   await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button').click();await page.waitForFunction(()=>document.querySelector('[data-password-title]').textContent.includes('Senha definida'));
+   await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('[data-password-title]').textContent.includes('Senha definida'));
    assert.ok(page.url().includes('ctwpml_password=reset'));await page.locator('[data-password-return]').click();
    assert.equal(new URL(page.url()).pathname,'/checkout/');assert.equal(new URL(page.url()).searchParams.has('ctwpml_password'),false);assert.deepEqual(errors,[]);
    // Execute the actual PHP wp_footer callbacks with WordPress's script priority.
@@ -71,7 +71,7 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    let resumes=0;page.on('framenavigated',frame=>{if(frame===page.mainFrame()&&frame.url().includes('ctwpml_session_refresh'))resumes++;});
    const emailTab=await context.newPage();await emailTab.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
    await emailTab.locator('[data-password-finish] [name=password]').fill('fixture-password');await emailTab.locator('[name=confirm]').fill('fixture-password');
-   await emailTab.locator('[data-password-finish] button').click();await emailTab.waitForFunction(()=>document.querySelector('[data-password-title]').textContent.includes('Senha definida'));
+   await emailTab.locator('[data-password-finish] button[type=submit]').click();await emailTab.waitForFunction(()=>document.querySelector('[data-password-title]').textContent.includes('Senha definida'));
    // The successful reset broadcasts to the original tab even before it becomes foreground.
    // Waiting for that actual navigation avoids evaluating inside the old, unloading document.
    await page.waitForURL('**ctwpml_session_refresh=*');await page.bringToFront();
@@ -79,14 +79,14 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    assert.ok(emailTab.url().includes('ctwpml_password=reset'));await emailTab.close();
    // When a native sign-on policy refuses auto-login, reuse the existing login module in this UI.
    ready=false;finishLogged=false;await page.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
-   await page.locator('[data-password-finish] [name=password]').fill('fixture-password');await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button').click();
+   await page.locator('[data-password-finish] [name=password]').fill('fixture-password');await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button[type=submit]').click();
    await page.waitForSelector('#ctwpml-auth-form:visible');assert.equal(await page.locator('#ctwpml-auth-submit').textContent(),'Entrar e concluir pedido');
    await page.screenshot({path:output+`/password-login-${viewport.width}.png`});
    await page.locator('#ctwpml-login-password').fill('fixture-password');await page.locator('#ctwpml-auth-submit').click();await page.waitForURL('**ctwpml_session_refresh=*');
    assert.equal(calls.at(-1).action,'ctwpml_login');assert.equal(new URL(page.url()).searchParams.has('ctwpml_password'),false);finishLogged=true;assert.deepEqual(errors,[]);
    // A sign-on policy may require the existing login form even with a verified purchase handoff.
    pendingPurchase=true;finishLogged=false;await page.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
-   await page.locator('[data-password-finish] [name=password]').fill('fixture-password');await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button').click();
+   await page.locator('[data-password-finish] [name=password]').fill('fixture-password');await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button[type=submit]').click();
    await page.waitForSelector('#ctwpml-auth-form:visible');assert.equal(await page.evaluate(()=>ctwpmlPasswordConfig.purchasePending),true);
    await page.locator('#ctwpml-login-password').fill('fixture-password');await page.locator('#ctwpml-auth-submit').click();await page.waitForURL('**ctwpml_session_refresh=*');
    assert.equal(new URL(page.url()).searchParams.get('ctwpml_password'),'reset');pendingPurchase=false;finishLogged=true;
