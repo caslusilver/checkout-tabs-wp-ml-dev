@@ -1,4 +1,25 @@
-# Recuperação — versão 3.4.22
+# Recuperação — registros e operação
+
+## Versão dos eventos — 3.4.49
+
+Copiar/baixar registros agora inclui:
+
+- `plugin_version` em cada evento: versão registrada pelo emissor. Para eventos do navegador, é a versão informada na configuração daquela página; para eventos PHP, a versão do plugin no momento da emissão.
+- `server_version`: versão PHP que recebeu/gravou o evento, carimbada pelo servidor. Pode diferir da página se ela ficou aberta durante uma atualização. Esse dado não é aceito do cliente.
+- `exporter_versions`: versões PHP consultadas enquanto o relatório paginado foi preparado. Não são usadas como versão dos eventos históricos.
+- `plugin_versions` e `server_versions`: versões encontradas no conjunto. `executions` agrupa por `case_id`/`trace_id`, com versões, quantidade de eventos e `events_without_version`.
+
+`null`/lista vazia significa versão não registrada ou inválida; não adivinhamos versões antigas. `detail.version` permanece preservado, e os campos novos são aditivos ao formato `ctwpml-recovery-1`. A versão informada pelo navegador é diagnóstico declarativo, nunca autenticação ou atestado de integridade do JavaScript. Sem mudanças nas tabelas, retenção, permissões ou lógica de compra. A regra também consta em AGENTS.md para próximas implementações.
+
+Exemplo: uma página aberta na 3.4.47 envia um evento após atualizar o servidor para 3.4.49. O evento fica com `plugin_version: "3.4.47"` e `server_version: "3.4.49"`. Um novo evento nativo de pedido emitido nessa hora registra ambas como 3.4.49. Exportar hoje não muda nenhuma delas. O mesmo resumo é produzido pela cópia e pelo download; atualizações entre páginas da exportação aparecem em `exporter_versions`.
+
+Validação isolada: cadeia real captura → sanitização → gravação → endpoint administrativo, página antiga/servidor novo, versão de recebimento forjada descartada, evento nativo, histórico sem versão, resumo misto em duas páginas, cópia/download e permissões existentes. Para validar no sandbox, atualizar para 3.4.49, recarregar checkout e Recuperação, fazer tentativa curta e copiar/baixar o relatório; novos eventos devem mostrar 3.4.49, mantendo as versões antigas no mesmo atendimento. Não exige configuração nova. Rollback de código: 3.4.48, sem migração.
+
+### Evidência Android anterior à entrega
+
+O arquivo `exc 43 android recuperacao-14-2026-12-01.json` contém duas execuções Android/Chrome 158 em 3.4.47, entre 14:55:22 e 15:00:58 de 01/12/2026 (Brasília). Não constitui teste da 3.4.48. Uma solicitação de recuperação teve `transport_accepted`; chave validada, `AUTH_NATIVE_LOGIN_RESULT: cookie_issued` e redefinição concluída na mesma sessão. Não há nova autenticação manual por senha depois disso no trecho. A retomada registra `review_changed`, sem envio automático, e termina no pedido #7067 às 15:00:53. A causa exata da diferença de revisão continua sem prova no histórico antigo; os booleanos adicionados na 3.4.48 permitirão distingui-la.
+
+O relato confirma diferença de foco/layout entre iOS e Android e spinner duplo em ambos, ainda na 3.4.47. Foco, rolagem, loader e aceite dos termos já foram ajustados na 3.4.48, mas ainda precisam do teste real do operador. O posicionamento de diálogos conforme o teclado/área visível e antecipar o convite de chave após redefinir senha ficam como sugestões a avaliar, sem implementação nesta entrega de diagnóstico. Também há registros genéricos de erro em `frontend.min.js`, sem mensagem suficiente para atribuir causa; o fluxo prosseguiu.
 
 Atualização 3.4.24: cidade/UF, bairro e CEP vêm do snapshot e do endereço salvo do checkout, guardados no contato criptografado e exibidos na lista/detalhe. A seleção nativa confirmada de frete grava um resumo administrativo na sessão WooCommerce com modalidade/custo e vínculo ao endereço/método; outra requisição pode lê-lo sem recalcular o frete. Rates em sessão atendem o caminho compatível sem snapshot. Leitura transitória vazia não apaga resumo válido; mudança de endereço, edição do mesmo ID ou mudança de método deixa o custo em confirmação até uma seleção válida. Nunca utiliza preço enviado pelo navegador para definir frete. Logs técnicos/exportações continuam sem localização pessoal. Registros antigos incompletos não são reconstruídos pelo relatório: precisam de nova atividade na versão atual, salvando endereço/selecionando frete/entrando na revisão. Sem migração nova e sem alteração de cobrança.
 

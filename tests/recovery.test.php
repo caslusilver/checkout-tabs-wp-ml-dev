@@ -227,3 +227,12 @@ $record->invoke(null,['id'=>7,'case_id'=>9],['events'=>[],'checkout'=>['cartItem
 $states=array_values(array_filter($queries,fn($q)=>str_contains($q,'CART_STATE_EMPTY')));
 checkRecovery(count($states)===1&&str_contains($states[0],'"cartItems":0')&&!str_contains($states[0],'999'),'Cart state was not observed on server');
 $queries=[];$record->invoke(null,['id'=>7,'case_id'=>9],['events'=>[]]);checkRecovery(!array_filter($queries,fn($q)=>str_contains($q,'CART_STATE_EMPTY')),'Repeated empty observation not deduplicated');$woo->cart->empty=false;
+// A cached browser page keeps its own version; the receiving PHP stamps its actual version.
+$queries=[];$record->invoke(null,['id'=>7,'case_id'=>9],['events'=>[['key'=>$trace,'name'=>'CHECKOUT_FIXTURE','detail'=>['version'=>'3.4.21','serverVersion'=>'99.0.0','password'=>'must-not-log']]]]);
+$writes=array_values(array_filter($queries,fn($q)=>str_contains($q,'INSERT IGNORE INTO wp_ctwpml_recovery_events')));
+checkRecovery(count($writes)>=1&&str_contains($writes[0],'"version":"3.4.21"')&&str_contains($writes[0],'"serverVersion":"3.4.22"')&&!str_contains($writes[0],'99.0.0')&&!str_contains($writes[0],'must-not-log'),'Browser or receipt version was mislabeled');
+CTWPML_Recovery::server_event(9,'ORDER_CREATED',['source'=>'server','version'=>'0.0.1']);
+checkRecovery(str_contains(end($queries),'"version":"3.4.22"')&&str_contains(end($queries),'"serverVersion":"3.4.22"'),'New server event lacks its emitting version');
+$helper=new ReflectionMethod(CTWPML_Recovery::class,'event_detail');
+$invalid=$helper->invoke(null,['version'=>'not-a-version','serverVersion'=>'99.0.0'],false);
+checkRecovery(!isset($invalid['version'])&&$invalid['serverVersion']==='3.4.22','Invalid browser version was accepted or guessed');

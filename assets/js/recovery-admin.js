@@ -192,15 +192,30 @@
         }
         await dialog('Pix'+(data.order_id?' · pedido #'+data.order_id:''),data.pending===false?'Pedido fora de pagamento pendente. Não envie este código como nova cobrança.':data.message,box,'Fechar');
     }
+    function summarizeVersions(report){
+        const valid=v=>typeof v==='string'&&/^\d+\.\d+\.\d+$/.test(v),groups=new Map(),versions=new Set(),servers=new Set();
+        for(const event of report.events){
+            const key=JSON.stringify([event.case_id,event.trace_id]);
+            if(!groups.has(key))groups.set(key,{case_id:event.case_id,trace_id:event.trace_id,plugin_versions:new Set(),server_versions:new Set(),event_count:0,events_without_version:0});
+            const group=groups.get(key);group.event_count++;
+            if(valid(event.plugin_version)){versions.add(event.plugin_version);group.plugin_versions.add(event.plugin_version);}else group.events_without_version++;
+            if(valid(event.server_version)){servers.add(event.server_version);group.server_versions.add(event.server_version);}
+        }
+        const sorted=set=>[...set].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+        report.plugin_versions=sorted(versions);report.server_versions=sorted(servers);
+        report.executions=[...groups.values()].map(g=>({...g,plugin_versions:sorted(g.plugin_versions),server_versions:sorted(g.server_versions)}));
+    }
     async function exportLogs(ids,copy){
         if(busy||!ids.length){notice('Selecione atendimentos para copiar ou baixar.');return;}
         controls(true);notice('Preparando relatório…');
         try{
-            const report={format:'ctwpml-recovery-1',exported_at:new Date().toISOString(),cases:ids,events:[]};let cursor=0,upper=0,more=true;
+            const report={format:'ctwpml-recovery-1',exported_at:new Date().toISOString(),exporter_versions:[],cases:ids,plugin_versions:[],server_versions:[],executions:[],events:[]};let cursor=0,upper=0,more=true;
             while(more){
                 const data=await request('logs',{ids,cursor,upper});report.events.push(...data.rows);cursor=data.cursor;upper=data.upper;more=data.more;
+                if(typeof data.exporter_version==='string'&&/^\d+\.\d+\.\d+$/.test(data.exporter_version)&&!report.exporter_versions.includes(data.exporter_version))report.exporter_versions.push(data.exporter_version);
                 if(report.events.length>20000)throw new Error('export_too_large');
             }
+            summarizeVersions(report);
             const text=JSON.stringify(report,null,2);
             if(copy){
                 try{await navigator.clipboard.writeText(text);notice('Logs copiados. Contatos e segredos não fazem parte do relatório técnico.');}
