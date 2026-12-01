@@ -139,6 +139,7 @@ Quando houver interface:
 - conferir contraste sem hover/foco e depois de atualização AJAX;
 - validar desktop, mobile e PWA;
 - reproduzir a ordem real de hooks, markup e scripts do WordPress; HTML pronto antes do script não valida um componente inserido depois. Conferir também inserção/substituição tardia do elemento e fallback quando não existir;
+- em fluxos de e-mail, testar o formato real da URL, o destino do primeiro link e a retomada entre abas; conferir se há links de redefinição concorrentes. Sucesso da função/transporte não comprova entrega ao destinatário;
 - verificar que a atualização automática não perde a aba, o pedido atual ou campos em edição.
 
 ## Integrações futuras

@@ -310,7 +310,7 @@
             var currentUrl = new URL(window.location.href);
             var resumeUrl = new URL(window.ctwpmlPasswordConfig?.checkout || currentUrl.href, currentUrl);
             if (resumeUrl.origin !== currentUrl.origin) resumeUrl = currentUrl;
-            resumeUrl.search = currentUrl.search;
+            resumeUrl.search = window.ctwpmlPasswordConfig?.resetPage ? '' : currentUrl.search;
             resumeUrl.searchParams.set('ctwpml_session_refresh', String(Date.now()));
             authTrace('RESUME_NAVIGATION',true,{navigation:'checkout'});
             window.CTWPMLRecovery?.flush?.();
