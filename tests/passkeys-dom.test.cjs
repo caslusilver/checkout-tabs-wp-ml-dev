@@ -4,12 +4,12 @@ const {readFileSync}=require('node:fs');
 const {JSDOM}=require('jsdom');
 const source=readFileSync('assets/js/passkeys.js','utf8');
 const until=async check=>{for(let i=0;i<100&&!check();i++)await new Promise(r=>setTimeout(r,5));assert.ok(check());};
-function setup(t,{register=false,logged=false,fail=false,hasKeys=false,usedKey=false,registrationFailure=null}={}){
+function setup(t,{register=false,logged=false,fail=false,hasKeys=false,usedKey=false,registrationFailure=null,credentialFailure=null}={}){
  const html=register?'<div id="ctwpml-passkey-enroll" hidden><section class="ctwpml-passkey-card" data-ctwpml-passkey-invite hidden><button data-ctwpml-passkey-register>Ativar</button><button data-ctwpml-passkey-dismiss>Agora não</button><p class="ctwpml-passkey-message"></p></section></div>':'<div id="ctwpml-passkey-entry" hidden><section class="ctwpml-passkey-card"><button data-ctwpml-passkey-login>Usar meus dados salvos</button><p class="ctwpml-passkey-message"></p></section><button data-ctwpml-passkey-skip>Continuar</button></div>';
  const dom=new JSDOM(html,{url:'https://shop.example.test/checkout/',runScripts:'outside-only'});t.after(()=>dom.window.close());const w=dom.window,d=w.document,calls=[],credentials=[];
  w.ctwpmlPasskeyConfig={ajax:'/ajax',checkout:true,loggedIn:logged,registerErrors:{REGISTER_DUPLICATE:'Este acesso já está cadastrado.',REGISTER_LIMIT:'Sua conta atingiu o limite de acessos rápidos.'}};w.PublicKeyCredential=function(){};Object.defineProperty(w,'isSecureContext',{value:true});
  const buffer=new Uint8Array([1,2,3]).buffer;
- Object.defineProperty(w.navigator,'credentials',{value:{get:async options=>{credentials.push(options);throw new w.DOMException('cancel','NotAllowedError');},create:async options=>{credentials.push(options);return {id:'fixture',rawId:buffer,type:'public-key',response:{clientDataJSON:buffer,attestationObject:buffer}};}}});
+ Object.defineProperty(w.navigator,'credentials',{value:{get:async options=>{credentials.push(options);throw new w.DOMException('cancel','NotAllowedError');},create:async options=>{credentials.push(options);if(credentialFailure)throw new w.DOMException('fixture',credentialFailure);return {id:'fixture',rawId:buffer,type:'public-key',response:{clientDataJSON:buffer,attestationObject:buffer}};}}});
  w.fetch=async(url,opts)=>{const action=opts.body.get('action');calls.push({action,body:Object.fromEntries(opts.body),opts});let data;
  if(action==='ctwpml_passkey_context')data={nonce:'fresh-engine-nonce',loggedIn:register,canRegister:register,hasPasskeys:hasKeys,usedPasskey:usedKey};
  else if(action.endsWith('_options'))data={challenge:'AQID',timeout:10000,rpId:'shop.example.test',userVerification:'required',user:{id:'AQID'},excludeCredentials:[{type:'public-key',id:'AQID'}],allowCredentials:[]};
@@ -42,6 +42,20 @@ test('failed bootstrap releases the action and does not call a passkey endpoint'
 });
 test('unsupported browser preserves the existing checkout path',t=>{
  const c=setup(t);c.w.PublicKeyCredential=undefined;assert.equal(c.w.CTWPMLPasskeys.offer(()=>{}),false);assert.equal(c.d.querySelector('#ctwpml-passkey-entry').hidden,true);
+});
+
+test('existing device credential is explained without inventing registration success or blocking purchase',async t=>{
+ const c=setup(t,{register:true,logged:true,credentialFailure:'InvalidStateError'});let continued=0;
+ c.w.CTWPMLPasskeys.beforeCheckout(()=>continued++);await until(()=>!c.d.querySelector('#ctwpml-passkey-enroll').hidden);
+ c.d.querySelector('[data-ctwpml-passkey-register]').click();await until(()=>c.d.querySelector('.ctwpml-passkey-message').textContent.includes('já tem um acesso rápido'));
+ assert.equal(c.w.localStorage.getItem('ctwpml_passkey_used'),null);assert.equal(c.calls.some(x=>x.action==='secure_passkeys_frontend_register_passkey'),false);
+ c.d.querySelector('[data-ctwpml-passkey-dismiss]').click();await until(()=>continued===1);
+});
+
+test('password handoff waits for the final purchase action before offering enrollment',async t=>{
+ const c=setup(t,{register:true,logged:true});c.w.history.replaceState(null,'','/checkout/?ctwpml_session_refresh=1&ctwpml_password_resumed=1');
+ c.d.dispatchEvent(new c.w.Event('DOMContentLoaded'));await new Promise(r=>setTimeout(r,20));assert.equal(c.calls.length,0);
+ c.w.CTWPMLPasskeys.beforeCheckout(()=>{});await until(()=>!c.d.querySelector('#ctwpml-passkey-enroll').hidden);assert.equal(c.calls.length,1);
 });
 
 test('desktop preference uses only a local presentation hint; absent/blocked history is never authentication',t=>{

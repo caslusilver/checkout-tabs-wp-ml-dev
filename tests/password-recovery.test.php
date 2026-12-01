@@ -15,7 +15,7 @@ function apply_filters($name,$value,...$args){$items=$GLOBALS['hooks'][$name]??[
 
 function nocache_headers(){}function wp_parse_url($url,$part=-1){return parse_url($url,$part);}function home_url($p='/'){return 'https://shop.example.test'.$p;}function site_url($p='/'){return home_url($p);}function network_site_url($p,$scheme=null){return home_url('/'.$p);}function wc_get_checkout_url(){return home_url('/checkout/');}function wc_get_cart_url(){return home_url('/cart/');}
 function wp_salt($s){return 'fixture-salt-'.$s;}function wp_json_encode($v){return json_encode($v);}function wp_generate_uuid4(){return '12345678-1234-1234-1234-123456789abc';}
-function checkout_tabs_wp_ml_get_version(){return '3.4.46';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
+function checkout_tabs_wp_ml_get_version(){return '3.4.47';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
 function get_user_meta($id,$k,$single){return $GLOBALS['meta'][$id][$k]??'';}function update_user_meta($id,$k,$v){$GLOBALS['meta'][$id][$k]=$v;}function delete_user_meta($id,$k){unset($GLOBALS['meta'][$id][$k]);}
 function current_user_can(...$a){return $GLOBALS['admin'];}function user_can($id,$cap){return $id===1;}function absint($v){return abs((int)$v);}
 function get_user_by($field,$v){return $GLOBALS['exists']?new WP_User():false;}function is_wp_error($v){return $v instanceof WP_Error;}function check_ajax_referer(...$a){return $GLOBALS['nonce'];}
@@ -48,7 +48,7 @@ function ctwpml_preserve_auth_coupons(){$GLOBALS['preserved']=true;}function ctw
 class CTWPML_Recovery {static function valid_proof($t,$p){return $t==='trace'&&$p==='proof';}static function auth_event($context,$name,$detail,$ok){$GLOBALS['events'][]=[$context,$name,$detail,$ok];}}
 class CTWPML_Passkeys {static function has_keys($id){return $id===42;}}
 $session=new class {public $data=[];function set($k,$v){$this->data[$k]=$v;}function get($k,$d=null){return $this->data[$k]??$d;}};
-function WC(){return (object)['session'=>$GLOBALS['session'],'cart'=>null];}
+function WC(){return (object)['session'=>$GLOBALS['session'],'cart'=>$GLOBALS['purchaseCart']??null,'customer'=>$GLOBALS['purchaseCustomer']??null];}
 $wpdb=new class {function prepare($sql,...$a){return $sql;}function get_var($sql){return $GLOBALS['locked']?1:0;}};
 require dirname(__DIR__).'/inc/security/recaptcha.php';
 require dirname(__DIR__).'/inc/frontend/auth-flow.php';
@@ -83,6 +83,7 @@ function prepareReset($same=true){
  if(!$same)unset($_COOKIE['ctwpml_password_browser']);
  $_POST=['password'=>'fixture-long-password','confirm'=>'fixture-long-password'];return $response;
 }
+if(in_array('--bootstrap',$argv,true))return;
 $_SERVER=['REQUEST_METHOD'=>'POST','REMOTE_ADDR'=>'127.0.0.1','HTTP_ORIGIN'=>'https://shop.example.test'];
 $r=prepareReset();yes(isset($r->data['statusNonce']),'Missing scoped status nonce');$record=current(array_filter($transients,'is_array'));yes(!str_contains(json_encode($record),'native-reset-key'),'Stored reset key');
 $r=callFlow('finish');yes($r->ok&&$r->data['loggedIn']&&$r->data['sameBrowser']&&$migrated===42&&$nativeReset===1,'Same-browser reset did not resume natively');

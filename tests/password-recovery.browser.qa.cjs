@@ -4,7 +4,7 @@ const output=process.env.AUTH_QA_OUTPUT;assert.ok(output);mkdirSync(output,{recu
 const php=(...mode)=>{const r=spawnSync(process.env.VAULT_PHP,['tests/password-recovery.test.php',...mode],{encoding:'utf8'});assert.equal(r.status,0,r.stderr+r.stdout);return r.stdout;};
 const dialog=php('--markup'),reset=php('--reset-markup','--logo'),footer=php('--footer-markup'),css=readFileSync('assets/css/password-recovery.css','utf8'),js=readFileSync('assets/js/password-recovery.js','utf8');
 const hostile='<style>button,input,label,p,h1,h2{color:white;-webkit-text-fill-color:white;background:magenta}button:hover{opacity:.1;color:white}input::placeholder{color:white}</style>';
-let calls=[],events=[],fail=false,ready=false,finishLogged=true;
+let calls=[],events=[],fail=false,ready=false,finishLogged=true,pendingPurchase=false;
 const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync(require.resolve('jquery'),'utf8');
 (async()=>{
  const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
@@ -17,7 +17,7 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
     if(url.pathname==='/logo.svg'){await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 34"><rect width="180" height="34" rx="6" fill="#075abd"/><text x="15" y="24" font-family="Arial" font-size="20" fill="white">Loja exemplo</text></svg>'});return;}
     if(url.pathname==='/ajax'){
      const body=Object.fromEntries(new URLSearchParams(route.request().postData()));calls.push(body);
-     const data=body.action.endsWith('request')?{message:'Se houver uma conta, você receberá o link.',statusNonce:'fixture-status',retryAfter:10}:body.action.endsWith('status')?{ready}:{loggedIn:finishLogged,sameBrowser:true,message:'Senha salva. Retomando sua compra…'};if(body.action.endsWith('finish'))ready=finishLogged;
+     const data=body.action.endsWith('request')?{message:'Se houver uma conta, você receberá o link.',statusNonce:'fixture-status',retryAfter:10}:body.action.endsWith('status')?{ready}:{loggedIn:finishLogged,sameBrowser:true,purchasePending:pendingPurchase,message:'Senha salva. Retomando sua compra…'};if(body.action.endsWith('finish'))ready=finishLogged;
      await route.fulfill({status:fail?503:200,contentType:'application/json',body:JSON.stringify({success:!fail,data:fail?{message:'Tente novamente.'}:data})});return;
     }
     if(url.searchParams.has('ctwpml_session_refresh')){await route.fulfill({contentType:'text/html',body:'<h1>Compra retomada</h1>'});return;}
@@ -82,6 +82,12 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    await page.screenshot({path:output+`/password-login-${viewport.width}.png`});
    await page.locator('#ctwpml-login-password').fill('fixture-password');await page.locator('#ctwpml-auth-submit').click();await page.waitForURL('**ctwpml_session_refresh=*');
    assert.equal(calls.at(-1).action,'ctwpml_login');assert.equal(new URL(page.url()).searchParams.has('ctwpml_password'),false);finishLogged=true;assert.deepEqual(errors,[]);
+   // A sign-on policy may require the existing login form even with a verified purchase handoff.
+   pendingPurchase=true;finishLogged=false;await page.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
+   await page.locator('[data-password-finish] [name=password]').fill('fixture-password');await page.locator('[name=confirm]').fill('fixture-password');await page.locator('[data-password-finish] button').click();
+   await page.waitForSelector('#ctwpml-auth-form:visible');assert.equal(await page.evaluate(()=>ctwpmlPasswordConfig.purchasePending),true);
+   await page.locator('#ctwpml-login-password').fill('fixture-password');await page.locator('#ctwpml-auth-submit').click();await page.waitForURL('**ctwpml_session_refresh=*');
+   assert.equal(new URL(page.url()).searchParams.get('ctwpml_password'),'reset');pendingPurchase=false;finishLogged=true;
    await context.close();
   }
   assert.ok(events.some(e=>e.name==='AUTH_RESET_CLOSE'));assert.ok(events.some(e=>e.name==='AUTH_REQUEST_ERROR'&&!e.ok));

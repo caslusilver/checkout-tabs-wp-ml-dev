@@ -173,7 +173,8 @@
             if (!create) { const popup = button.closest('.ctwpml-login-popup'); popup?.classList.remove('ctwpml-passkey-first'); popup?.removeAttribute('aria-modal'); }
             if (!create) window.ctwpmlRenderRecaptchaIfNeeded?.();
             const cancelled = ['NotAllowedError', 'AbortError'].includes(error.name) || error.message === 'cancelled';
-            showMessage(card, accountError || registrationError || (cancelled ? 'Acesso cancelado ou chave indisponível. Você pode tentar novamente ou continuar de outra forma.' :
+            const existingCredential = create && error.name === 'InvalidStateError';
+            showMessage(card, accountError || registrationError || (existingCredential ? 'Este aparelho já tem um acesso rápido para esta conta. Você pode continuar a compra sem cadastrar novamente.' : cancelled ? 'Acesso cancelado ou chave indisponível. Você pode tentar novamente ou continuar de outra forma.' :
                 create ? 'Não foi possível salvar o acesso. Sua compra pode continuar normalmente.' : 'Não foi possível entrar. Tente novamente ou entre de outra forma.'));
             if (accountError) {
                 button.textContent = 'Usar outra chave';
@@ -308,7 +309,7 @@
             const url = new URL(config.afterOrder, location.href);
             if (url.origin !== location.origin) return;
             afterInvite = () => location.assign(url.href); openInvite();
-        } else if (config.checkout && config.loggedIn && new URL(location.href).searchParams.has('ctwpml_session_refresh')) openInvite();
+        } else if (config.checkout && config.loggedIn && new URL(location.href).searchParams.has('ctwpml_session_refresh') && !new URL(location.href).searchParams.has('ctwpml_password_resumed')) openInvite();
     }
     window.addEventListener('focus', () => { if (!immediatePrepared || Date.now() - immediatePrepared.at > 60000) prepareImmediate(); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', invite);

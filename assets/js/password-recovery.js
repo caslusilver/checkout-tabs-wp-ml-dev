@@ -1,7 +1,7 @@
 (() => {
     'use strict';const config=window.ctwpmlPasswordConfig;if(!config)return;
     let dialog=null;const boundDialogs=new WeakSet();
-    let statusBusy=false,lastCheck=0,navigating=false,waiting=null,resendTimer=null;
+    let statusBusy=false,lastCheck=0,navigating=false,waiting=null,resendTimer=null,purchaseBusy=false,purchaseRevision='';
     try{waiting=JSON.parse(sessionStorage.getItem('ctwpml_password_wait_v1')||'null');if(waiting&&Date.now()-waiting.at>3600000)waiting=null;}catch(_){}
     const trace=(name,ok=true,data={})=>{try{window.CTWPMLRecovery?.checkpoint('AUTH_'+name,ok,{...data,owner:'password_recovery'});}catch(_){}};
     const operation=()=>crypto.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return(c==='x'?r:(r&3)|8).toString(16);});
@@ -24,6 +24,25 @@
         url.searchParams.set('ctwpml_session_refresh',String(Date.now()));location.assign(url.href);
     }
     function saveWaiting(){try{sessionStorage.setItem('ctwpml_password_wait_v1',JSON.stringify(waiting));}catch(_){}}
+    async function resumePurchase(replace=false){
+        if(purchaseBusy||navigating)return;purchaseBusy=true;
+        const feedback=document.querySelector('main [data-password-feedback]'),button=document.querySelector('[data-password-resume]');
+        if(button)button.disabled=true;if(feedback)feedback.textContent='Recuperando sua compra…';
+        trace('RESET_PURCHASE_RESUME_START');
+        try{
+            const result=await post('ctwpml_password_purchase_resume',{_ajax_nonce:config.purchaseNonce,replace_cart:replace?'1':'0',cart_revision:purchaseRevision});
+            if(result.conflict){purchaseRevision=result.cartRevision;if(feedback)feedback.textContent=result.message;if(button){button.textContent='Retomar a compra deste link';button.dataset.replace='1';}trace('RESET_PURCHASE_CONFLICT',true,{reason:'different_cart'});return;}
+            if(result.snapshot){
+                sessionStorage.setItem('ctwpml_password_purchase_snapshot_v1',JSON.stringify(result.snapshot));
+                sessionStorage.removeItem('ctwpml_password_wait_v1');
+                if(result.context?.trace&&result.context?.proof)sessionStorage.setItem('ctwpml_recovery_v1',JSON.stringify({...result.context,at:Date.now()}));
+            }
+            const target=new URL(result.redirect,location.href);if(target.origin!==location.origin)throw Error('Não foi possível retomar agora.');
+            navigating=true;trace('RESET_PURCHASE_NAVIGATION',true,{navigation:result.completed?'thankyou':'checkout',autoSubmit:!!result.autoSubmit});window.CTWPMLRecovery?.flush?.();
+            location.replace(target.href);
+        }catch(error){if(feedback)feedback.textContent=error.name==='AbortError'?'A retomada está demorando. Aguarde e tente retomar novamente.':error.message;trace('RESET_PURCHASE_RESUME_ERROR',false,{reason:error.name==='AbortError'?'timeout':'resume_failed'});}
+        finally{purchaseBusy=false;if(button)button.disabled=false;}
+    }
     function updateResend(){
         clearTimeout(resendTimer);const target=getDialog();if(!target)return;
         const form=target.querySelector('[data-password-request]'),button=form?.querySelector('[type=submit]');if(!button)return;
@@ -47,6 +66,7 @@
         statusBusy=true;lastCheck=Date.now();
         try{const result=await post('ctwpml_password_status',{status_nonce:waiting.nonce});
             if(result.ready){trace('RESET_RESUME_READY');resume('reset_return');}
+            else if(result.state==='resume_elsewhere'){const note=getDialog()?.querySelector('[data-password-feedback]');if(note)note.textContent='Senha definida. Continue na página aberta pelo e-mail; sua compra será recuperada lá.';trace('RESET_PURCHASE_ELSEWHERE');}
             else if(result.state==='login_required')showLogin();
             else if(result.state==='checkout_changed'){const note=getDialog()?.querySelector('[data-password-feedback]');if(note)note.textContent='A identificação desta compra mudou. Volte à compra para conferir seus dados antes de continuar.';trace('RESET_RESUME_REJECTED',false,{reason:'checkout_changed'});}
             else trace('RESET_STILL_WAITING',true,{reason:'password_not_completed'});
@@ -88,6 +108,7 @@
         }
         if(event.target.closest('[data-password-close]'))getDialog()?.close();
         if(event.target.closest('[data-password-check]')){lastCheck=0;check();}
+        if(event.target.closest('[data-password-resume]'))resumePurchase(event.target.closest('[data-password-resume]').dataset.replace==='1');
         if(config.resetPage&&event.target.closest('[data-password-return]')){
             // Only the original checkout tab may auto-submit its saved intent. A checkout opened
             // from the email screen remains a review, including when the browser cloned storage.
@@ -105,7 +126,8 @@
         feedback.textContent='Aguarde…';
         try{
             if(form.matches('[data-password-request]')){
-                trace('RESET_REQUESTED');const data=await post('ctwpml_password_request',{_ajax_nonce:config.requestNonce,email:form.elements.email.value});
+                trace('RESET_REQUESTED');const snapshot=window.CCCheckoutTabs?.passwordPurchaseSnapshot?.();
+                const data=await post('ctwpml_password_request',{_ajax_nonce:config.requestNonce,email:form.elements.email.value,checkout_snapshot:JSON.stringify(snapshot||{})});
                 feedback.textContent=data.message+' Confira também o spam e use o e-mail mais recente.';
                 waiting={...waiting,at:Date.now(),resendAt:Date.now()+Math.max(1,Math.min(60,Number(data.retryAfter)||10))*1000};
                 if(data.statusNonce)waiting.nonce=data.statusNonce;saveWaiting();
@@ -113,9 +135,15 @@
             }else{
                 if(form.elements.password.value!==form.elements.confirm.value)throw Error('Repita a mesma senha nos dois campos.');
                 const data=await post('ctwpml_password_finish',{_ajax_nonce:config.finishNonce,password:form.elements.password.value,confirm:form.elements.confirm.value});
+                config.purchasePending=!!data.purchasePending;
                 form.reset();feedback.textContent=data.message;trace('RESET_FINISHED',true,{isLoggedIn:!!data.loggedIn,sameBrowser:!!data.sameBrowser});
                 if(data.loggedIn){
                     try{channel?.postMessage({type:'reset_completed'});}catch(_){}
+                    if(data.purchasePending){
+                        form.hidden=true;feedback.textContent='Senha definida. Retomando sua compra…';
+                        const target=new URL(config.checkout,location.href);target.searchParams.set('ctwpml_password','reset');
+                        if(target.origin===location.origin){navigating=true;trace('RESET_PURCHASE_SESSION_REFRESH',true,{navigation:'checkout'});location.replace(target.href);return;}
+                    }
                     form.hidden=true;const intro=document.querySelector('[data-password-intro]');if(intro)intro.textContent='Seu acesso foi recuperado.';const title=document.querySelector('[data-password-title]');if(title)title.textContent='✓ Senha definida';
                     feedback.textContent='Tudo pronto. Volte à aba da sua compra; ela continuará de onde você parou.';
                     const link=document.querySelector('[data-password-return]');if(link)link.textContent='Voltar ao checkout';
@@ -129,6 +157,6 @@
         finally{delete form.dataset.busy;if(form.matches('[data-password-request]'))updateResend();else submit.disabled=false;}
     });
     window.addEventListener('focus',check);document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateResend();check();}else clearTimeout(resendTimer);});
-    const ready=()=>trace(getDialog()?'RESET_UI_READY':'RESET_UI_ERROR',!!dialog,{reason:dialog?'dialog_found':'missing_dialog'});
+    const ready=()=>{trace(getDialog()?'RESET_UI_READY':'RESET_UI_ERROR',!!dialog,{reason:dialog?'dialog_found':'missing_dialog'});if(config.resetPage&&config.purchaseReady)resumePurchase();};
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready,{once:true});else ready();
 })();
