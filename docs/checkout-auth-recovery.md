@@ -1,4 +1,32 @@
-# Autenticação e recuperação no checkout — 3.4.45
+# Autenticação e recuperação no checkout — 3.4.46
+
+## Link principal, reenvio e retorno entre abas — 3.4.46
+
+No export `exc 35 recuperacao-14-2026-12-01.json`, a3.4.45 abriu o diálogo e processou duas solicitações (operações distintas). A aba original continuou consultando o estado, mas não houve `AUTH_RESET_LINK_RESULT` nem `AUTH_RESET_SAVE_RESULT` da interface do plugin. O relato do operador confirma que o link recebido abriu a página nativa. “sent” nesse histórico indicava retorno da função; não comprova entrega na caixa postal nem identifica qual das mensagens chegou.
+
+Causa reproduzida: o formato atual do WordPress é `wp-login.php?login=…&key=…&action=rp&wp_lang=…`. O código procurava a ordem `action/key/login`; ao não encontrar, acrescentava outra URL, deixando a nativa em primeiro lugar. O teste anterior também simulava a ordem antiga e só conferia a presença do parâmetro no texto, sem exigir que o primeiro/único link fosse do checkout. O teste corrigido falhou antes do reparo.
+
+Agora a URL é interpretada por caminho/host/parâmetros e substituída somente para a chave/conta da solicitação ativa. O filtro final da notificação também é tratado; cabeçalhos/destinatário e políticas de envio são preservados. Recuperações iniciadas fora do checkout não mudam. Uma ponte para links nativos antigos exige fluxo ativo, vínculo do navegador, chave válida e conta correspondente. Nunca redirecionar só porque um e-mail/usuário foi encontrado.
+
+### Experiência entregue
+
+- A tela de nova senha usa logo/nome e tamanho de logo já configurados no checkout, com o mesmo estilo e contraste protegido. A senha continua sendo validada pelo WordPress.
+- Ao enviar, o botão mostra a espera de10segundos; após isso permite tentar novamente. Cooldown do servidor e limite de requisições continuam ativos; um limite adicional mostra sua espera correspondente. Não existe reenvio automático.
+- Reenviar para a mesma conta/navegador conserva o fluxo e até5nonces de observação recentes, evitando que a aba original perca o vínculo. Só o link mais recente continua válido conforme a geração nativa de chaves.
+- Após salvar, a aba do e-mail mostra “Senha definida” e orienta voltar à aba da compra. Não tenta forçar troca/fechamento de abas, que o navegador pode impedir.
+- A aba original verifica seu estado no servidor ao receber aviso ou voltar ao foco. Se a sessão correta estiver autenticada, recarrega o checkout; a revisão salva e suas validações existentes retomam a intenção anterior. Nenhum POST de pedido é repetido por timeout ou pelo aviso entre abas.
+- Se for preciso entrar novamente, a interface usa o módulo de login/captcha existente com “Entrar e concluir pedido”. Retorno fica no checkout, sem levar o parâmetro reset de volta.
+- Abrir manualmente outro checkout a partir da tela do e-mail mantém revisão manual, inclusive se o navegador clonou sessionStorage. Somente a aba original conserva a continuação automática. Endereço/frete/preço/termos continuam sujeitos às validações existentes; cadastro/login não equivale a pedido ou Pix aprovado.
+
+### Logs e limites
+
+`RESET_MAIL_LINK_BUILT`, `RESET_NATIVE_BRIDGED`, `RESET_MAIL_RESULT` com motivos tipados (transport_accepted, delegated_accepted, transport_failed, suppressed_by_policy, message_suppressed, request_completed), `RESET_STILL_WAITING`, `RESET_LOGIN_REQUIRED`, `RESET_WAIT_ORIGINAL_TAB`, `RESET_RETURN_REVIEW` e os eventos de retomada mantêm a correlação existente. A simples inicialização do diálogo não muda a etapa do checkout para autenticação.
+
+[Contrato nativo retrieve_password](https://developer.wordpress.org/reference/functions/retrieve_password/) e [limite do sinal wp_mail_succeeded](https://developer.wordpress.org/reference/hooks/wp_mail_succeeded/): retorno de sucesso/aceitação do transporte não comprova entrega ao destinatário. Não foram alterados SMTP, provedor de e-mail ou configurações do site.
+
+Validação isolada: formato atual/antigo/HTML dos e-mails, um link de redefinição para o checkout, filtros posteriores, mensagens suprimidas, transporte aceito/falho/delegado, proteção da ponte nativa, reenvio mantendo os observadores e política/nonce/origem/expiração existentes. Edge390/1280 com PHP/JS reais e transporte simulado: timer, erro/cancelamento, duas abas, preservação de snapshot (endereço, frete, pagamento e termos), uma retomada na aba original e login alternativo real do plugin. Não é um teste de SMTP, Safari físico ou criação real de pedido.
+
+Próximo teste: atualizar para3.4.46, pedir novo e-mail, usar o link mais recente, conferir identidade visual e salvar senha. Voltar à aba original e conferir a revisão/continuação e o novo export. Se houver limite/política de login, usar o formulário do próprio plugin. Não reutilizar link já consumido.
 
 ## Correção validada no teste de 01/12/2026 — 3.4.45
 

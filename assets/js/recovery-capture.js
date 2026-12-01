@@ -27,7 +27,7 @@
         if(stopped)return;
         let code=String(name||'').toUpperCase().replace(/[^A-Z0-9_.-]/g,'').slice(0,80);if(!code)return;
         if(cfg.authPage&&!code.startsWith('AUTH_'))code='AUTH_'+code;
-        if(/AUTH_|PASSKEY_LOGIN/.test(code))stage='authentication';
+        if(/AUTH_|PASSKEY_LOGIN/.test(code)&&!/^AUTH_RESET_UI_/.test(code))stage='authentication';
         if(technical(data.view))stage=data.view;
         if(!data.reason&&technical(data.outcome))data={...data,reason:data.outcome};
         if(!data.reason&&['login','create'].includes(data.mode||data.authMode))data={...data,reason:'auth_'+(data.mode||data.authMode)};

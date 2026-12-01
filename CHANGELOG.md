@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.46] - 2026-12-01
+
+- Link principal do e-mail de redefinição agora abre o checkout com a interface do plugin: reconhece os parâmetros atuais do WordPress, inclusive ordem login/key/action e wp_lang, além da ordem antiga e HTML. O fallback anterior preservava o link nativo e acrescentava outro; isso desviava o primeiro clique para o WordPress. Reescrita limitada à solicitação do checkout e ao usuário/chave correspondentes, inclusive no filtro estruturado da notificação; mensagens suprimidas permanecem suprimidas.
+- Reenvio mostra contagem de 10 segundos, impede novo envio durante a espera e respeita limites adicionais do servidor. O mesmo fluxo é preservado nos reenvios para a mesma conta/navegador; nonces recentes das abas em espera continuam válidos. Logs diferenciam conclusão da solicitação, supressão, aceitação/delegação e falha do transporte, sem presumir entrega na caixa postal.
+- Página de nova senha reutiliza logo/nome, tamanho de logo e identidade do checkout. A aba da compra confirma sua própria sessão ao retornar e retoma a revisão existente; a aba do e-mail exibe sucesso sem enviar pedido. Notificação entre abas é apenas um aviso, não autenticação nem transferência de dados. A alternativa Entrar e concluir pedido reutiliza o login/captcha do plugin e limpa o parâmetro de redefinição ao voltar ao checkout.
+- Links nativos antigos só são encaminhados para a interface do plugin quando há fluxo de checkout ativo, vínculo do navegador, conta correspondente e chave válida. Login administrativo e recuperações sem esse contexto mantêm seu caminho. A presença da UI de senha não muda por si só a etapa registrada nos logs.
+
 ## [v3.4.45] - 2026-12-01
 
 - Corrigida a abertura de “Perdeu sua senha?” na etapa final do checkout. O diálogo era impresso no rodapé depois dos scripts e o JavaScript guardava uma referência nula; o clique era interceptado sem abrir a recuperação. O markup agora precede a impressão padrão dos scripts, e o elemento é resolvido ao abrir, com eventos vinculados uma única vez mesmo em inserção tardia.

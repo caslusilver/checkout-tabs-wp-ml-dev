@@ -68,6 +68,13 @@ test('cart landing is classified without recording the URL or personal data',asy
  const c=setup(t,{checkout:false,path:'carrinho/',saved:{trace:'12345678-1234-1234-1234-123456789abc',proof:'fixture',at:Date.now()}});
  await until(()=>c.calls.length);assert.equal(c.calls[0].events[0].detail.navigation,'cart');assert.equal(JSON.stringify(c.calls).includes('carrinho/'),false);
 });
+test('recovery UI readiness preserves the checkout stage until an authentication action',async t=>{
+ const c=setup(t);await until(()=>c.calls.length);
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_UI_READY',true,{reason:'dialog_found'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_REQUESTED',true,{owner:'password_recovery'});
+ await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_RESET_OPEN_REQUESTED')));
+ const events=c.calls.flatMap(b=>b.events);assert.equal(events.find(e=>e.name==='AUTH_RESET_UI_READY').detail.stage,'initial');assert.equal(events.find(e=>e.name==='AUTH_RESET_OPEN_REQUESTED').detail.stage,'authentication');
+});
 
 
 test('reset tab appends only technical events; correlated outcomes survive server storage and administrator export',async t=>{
