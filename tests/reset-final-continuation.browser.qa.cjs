@@ -7,6 +7,8 @@ const source=read('assets/js/address-ml-modal.js'),jquery=read(require.resolve('
 const bootstrap=source.slice(source.indexOf('    function readAuthResumeSnapshot()'),source.indexOf('    function saveAuthResumeSnapshot('))+source.slice(source.indexOf('    function resumeAfterAuthIfNeeded()'),source.indexOf('    // NOVO: iniciar fluxo automaticamente'));
 const continuation=source.slice(source.indexOf('    function ctwpmlContinueAuthReview('),source.indexOf('    function readConfirmedCheckoutPhoneDetails('));
 const submitGuard=source.slice(source.indexOf('      function proceedToCheckoutSubmit()'),source.indexOf('      // Tela integral de processamento; mensagem de sucesso'));
+const successBinder=source.slice(source.indexOf('  window.CCCheckoutTabs.bindCheckoutSuccess ='),source.indexOf('  window.CCCheckoutTabs.normalizePhoneForCheckout ='));
+const successCallback=source.slice(source.indexOf('    window.CCCheckoutTabs.bindCheckoutSuccess(function (data)'),source.indexOf('    // Tela 2: ao preencher o CEP'));
 (async()=>{
  const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
  try{for(const width of [390,1280])for(const mode of ['decline','register','cancel','changed','resume_error']){
@@ -40,7 +42,7 @@ const submitGuard=source.slice(source.indexOf('      function proceedToCheckoutS
    html+=`<style>${styles}</style><style>body p,body h2,body button{color:#fff!important;-webkit-text-fill-color:#fff!important;background:magenta!important}</style><script>${config}</script><script>${jquery}</script>`;
    if(resetPage&&authenticated)html+=`<script>window.ctwpmlPasskeyConfig={ajax:'/ajax',checkout:true,loggedIn:true};</script><script>${read('assets/js/passkeys.js')}</script>`;
    html+=`<script>${read('assets/js/preparing-checkout.js')}</script>`;
-   if(!resetPage)html+=`<script>${read('assets/js/address-ml-screens.js')}</script><script>
+   if(!resetPage)html+=`<form class="checkout"></form><script>${read('assets/js/address-ml-screens.js')}</script><script>
     var $=jQuery,currentView='review',ready=false,orderSubmits=0,CTWPML_AUTH_RESUME_KEY='ctwpml_auth_resume_v1',CTWPML_CONFIRMED_PHONE_KEY='phone';
     var state={selectedShipping:{methodId:'flat_rate:3'},selectedPaymentMethod:'pix',checkpoint:CTWPMLRecovery.checkpoint};window.CCCheckoutTabsState=state;
     window.CTWPMLPasskeys={beforeCheckout:()=>{throw Error('Invitation repeated on checkout');}};
@@ -48,13 +50,15 @@ const submitGuard=source.slice(source.indexOf('      function proceedToCheckoutS
     ${submitGuard}orderSubmits++;CTWPMLPrepare.showPreparingOverlay('Finalizando seu pedido…','checkout');}
     function ctwpmlReviewGateIsReady(){return ready;}
     function openModal(o){document.getElementById('review').innerHTML=CCCheckoutTabs.AddressMlScreens.renderReviewConfirmScreen({items:[{name:'Fixture',quantity:1,price:'R$ 25,00'}],productCount:1,totalText:'R$ 25,00',paymentLabel:'Pix'});$('.ctwpml-review-terms-checkbox').prop('checked',true);$('#ctwpml-review-confirm').prop('disabled',false).on('click',proceedToCheckoutSubmit);setTimeout(()=>ready=true,200);ctwpmlContinueAuthReview(o.resumeSnapshot);}
-    ${bootstrap}resumeAfterAuthIfNeeded();</script>`;
+    var completions=0,completedProgress=-1;function markOrderCompleted(){completions++;}window.CTWPMLCtaAnim={completeSuccess:()=>{completedProgress=Number(document.querySelector('.ctwpml-preparing-spinner').getAttribute('aria-valuenow'));}};
+    ${successBinder}${successCallback}${bootstrap}resumeAfterAuthIfNeeded();</script>`;
    html+=`<script>${read('assets/js/password-recovery.js')}</script>`;
    return route.fulfill({contentType:'text/html',body:'<meta charset="utf-8">'+html});
   });
   await page.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
   await page.locator('[name=password]').fill('fixture-long-password');await page.locator('[name=confirm]').fill('fixture-long-password');await page.locator('[data-password-finish] button[type=submit]').click();
   await page.waitForSelector('#ctwpml-preparing-overlay.is-visible');assert.equal(await page.locator('main').evaluate(n=>n.inert),true);
+  assert.equal(await page.locator('.ctwpml-preparing-spinner').getAttribute('aria-valuenow'),'0');
   await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.id),'ctwpml-preparing-overlay');
   if(mode==='resume_error'){
    await page.waitForFunction(()=>document.querySelector('main [data-password-feedback]')?.textContent==='Confira sua compra e tente novamente.');
@@ -63,6 +67,7 @@ const submitGuard=source.slice(source.indexOf('      function proceedToCheckoutS
    await page.waitForSelector('#ctwpml-passkey-enroll:not([hidden])');assert.equal(new URL(page.url()).searchParams.get('ctwpml_password'),'reset');
    assert.equal(await page.locator('#ctwpml-passkey-enroll h2').evaluate(n=>getComputedStyle(n).webkitTextFillColor),'rgb(23, 36, 45)');assert.equal(await page.locator('[data-ctwpml-passkey-dismiss]').evaluate(n=>getComputedStyle(n).webkitTextFillColor),'rgb(0, 99, 206)');
    assert.equal(await page.locator('#ctwpml-preparing-overlay').isVisible(),false);assert.equal(calls.some(c=>c.review),false);
+   assert.equal(await page.locator('.ctwpml-preparing-spinner').getAttribute('aria-valuenow'),'2');
    if(process.env.AUTH_QA_OUTPUT&&mode==='register'){mkdirSync(process.env.AUTH_QA_OUTPUT,{recursive:true});await page.screenshot({path:process.env.AUTH_QA_OUTPUT+'/reset-invite-'+width+'.png'});}
    if(mode==='register'||mode==='cancel'){
     await page.locator('[data-ctwpml-passkey-register]').click();
@@ -74,13 +79,21 @@ const submitGuard=source.slice(source.indexOf('      function proceedToCheckoutS
     await page.clock.install();await page.evaluate(()=>CTWPMLPrepare.showPreparingOverlay('Conferindo sua compra…','auth'));await page.clock.fastForward(60001);
     assert.equal(await page.evaluate(()=>state.__ctwpmlAuthProcessingExpired),true);assert.equal(await page.locator('main').evaluate(n=>n.inert),false);await page.evaluate(()=>ctwpmlContinueAuthReview(readAuthResumeSnapshot()));assert.equal(await page.evaluate(()=>orderSubmits),0);
    }
-   else{await page.waitForFunction(()=>orderSubmits===1);assert.equal(await page.evaluate(()=>state.__ctwpmlAuthResumeInviteHandled),true);assert.equal(await page.locator('#ctwpml-preparing-overlay').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');assert.equal(await page.locator('#ctwpml-preparing-overlay .ctwpml-preparing-title').evaluate(n=>getComputedStyle(n).color),'rgb(0, 117, 255)');}
+   else{await page.waitForFunction(()=>orderSubmits===1);assert.equal(await page.evaluate(()=>state.__ctwpmlAuthResumeInviteHandled),true);assert.equal(await page.locator('#ctwpml-preparing-overlay').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');assert.equal(await page.locator('#ctwpml-preparing-overlay .ctwpml-preparing-title').evaluate(n=>getComputedStyle(n).color),'rgb(0, 117, 255)');assert.equal(await page.locator('.ctwpml-preparing-spinner').getAttribute('aria-valuenow'),'3');}
    assert.equal(calls.filter(c=>c.review).length,1);assert.equal(calls.filter(c=>c.action==='secure_passkeys_frontend_register_passkey').length,mode==='register'?1:0);
    assert.ok(events.some(e=>e.name==='AUTH_RESET_PURCHASE_INVITE_SHOWN'));assert.ok(events.some(e=>e.name==='AUTH_RESET_PURCHASE_INVITE_COMPLETE'));
    if(process.env.AUTH_QA_OUTPUT&&mode==='decline')await page.screenshot({path:process.env.AUTH_QA_OUTPUT+'/reset-processing-'+width+'.png'});
    if(mode==='decline'){
+    const fill=page.locator('.ctwpml-auth-fill'),spinner=page.locator('.ctwpml-preparing-spinner');await page.waitForTimeout(750);
+    assert.equal(await spinner.evaluate(n=>getComputedStyle(n).animationName),'none');assert.equal(await fill.evaluate(n=>getComputedStyle(n).strokeDashoffset),'25px');
+    await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await fill.evaluate(n=>getComputedStyle(n).transitionDuration),'0s');assert.equal(await page.locator('.ctwpml-auth-energy').evaluate(n=>getComputedStyle(n).visibility),'hidden');
     await page.evaluate(()=>CTWPMLPrepare.hidePreparingOverlay('auth'));assert.equal(await page.locator('#ctwpml-preparing-overlay').isVisible(),true);
     await page.evaluate(()=>CTWPMLPrepare.hidePreparingOverlay());assert.equal(await page.locator('#ctwpml-preparing-overlay').isVisible(),false);assert.equal(await page.locator('main').evaluate(n=>n.inert),false);
+   }
+   if(mode==='register'){
+    await page.evaluate(()=>jQuery('form.checkout').triggerHandler('checkout_place_order_success',[{result:'failure'}]));assert.equal(await page.locator('.ctwpml-preparing-spinner').getAttribute('aria-valuenow'),'3');
+    await page.evaluate(()=>{window.nativeSuccess={result:'success',redirect:'/order-received/fixture/'};jQuery('form.checkout').triggerHandler('checkout_place_order_success',[nativeSuccess]);jQuery('form.checkout').triggerHandler('checkout_place_order_success',[nativeSuccess]);});
+    assert.equal(await page.evaluate(()=>completedProgress),4);assert.equal(await page.evaluate(()=>completions),1);
    }
   }
   assert.deepEqual(errors,[]);assert.ok(!JSON.stringify(events).includes('fixture-long-password'));await context.close();

@@ -102,7 +102,24 @@
     return el;
   }
 
-  var authOwnsOverlay = false, authTimer = null, authInert = [];
+  var authOwnsOverlay = false, authTimer = null, authInert = [], authProgress = -1;
+  var authStages = ['saving', 'authenticated', 'restored', 'review', 'ordered'];
+  var authDescriptions = ['Seu preenchimento continua salvo.', 'Recuperando suas escolhas.', 'Conferindo endereço, entrega e pagamento.', 'Só mais um instante.', 'Seu pedido foi criado com sucesso.'];
+  function renderAuthProgress(el) {
+    var spinner = el.querySelector('.ctwpml-preparing-spinner'); if (!spinner) return;
+    if (!spinner.querySelector('.ctwpml-auth-meter')) spinner.innerHTML = '<svg class="ctwpml-auth-meter" viewBox="0 0 88 88" aria-hidden="true"><g transform="rotate(-90 44 44)"><circle class="ctwpml-auth-track" cx="44" cy="44" r="36" pathLength="100"/><circle class="ctwpml-auth-fill" cx="44" cy="44" r="36" pathLength="100"/><circle class="ctwpml-auth-energy" cx="44" cy="44" r="36" pathLength="100"/></g><g class="ctwpml-auth-tip-position"><circle class="ctwpml-auth-tip" cx="44" cy="8" r="2.5"/></g></svg>';
+    var step = Math.max(0, authProgress), value = step * 25;
+    spinner.removeAttribute('aria-hidden'); spinner.setAttribute('role', 'progressbar'); spinner.setAttribute('aria-label', 'Etapas da compra concluídas');
+    spinner.setAttribute('aria-valuemin', '0'); spinner.setAttribute('aria-valuemax', '4'); spinner.setAttribute('aria-valuenow', String(step));
+    spinner.setAttribute('aria-valuetext', step + ' de 4 etapas concluídas. ' + authDescriptions[step]);
+    spinner.querySelector('.ctwpml-auth-fill').style.setProperty('stroke-dashoffset', String(100 - value), 'important');
+    var tip = spinner.querySelector('.ctwpml-auth-tip-position'); tip.style.transform = 'rotate(' + value * 3.6 + 'deg)'; tip.toggleAttribute('hidden', step === 4);
+    var energy = spinner.querySelector('.ctwpml-auth-energy'); energy.toggleAttribute('hidden', !step || step === 4);
+    spinner.style.setProperty('--ctwpml-energy-start', String(-Math.max(0, value - 7))); spinner.style.setProperty('--ctwpml-energy-end', String(-Math.max(0, value - 2)));
+    var detail = el.querySelector('.ctwpml-preparing-detail');
+    if (!detail) { detail = document.createElement('div'); detail.className = 'ctwpml-preparing-detail'; spinner.insertAdjacentElement('afterend', detail); }
+    detail.textContent = authDescriptions[step]; el.classList.toggle('is-auth-complete', step === 4);
+  }
   function authTrace(name, reason) {
     var logger = window.CCCheckoutTabsState || window.CTWPMLRecovery;
     logger?.checkpoint?.('CHK_AUTH_PROCESSING_' + name, name !== 'TIMEOUT', { reason: reason });
@@ -139,6 +156,14 @@
   // =========================================================
   window.CTWPMLPrepare = window.CTWPMLPrepare || {};
 
+  window.CTWPMLPrepare.setAuthProgress = function (stage, response) {
+    var next = authStages.indexOf(stage); if (next < 0) return;
+    // Completion is emitted only by the existing native success callback, never by a timer.
+    if (next === 4 && (!response || response.result !== 'success' || typeof response.redirect !== 'string' || !response.redirect)) return;
+    if (stage !== 'saving' && next <= authProgress) return;
+    authProgress = next; renderAuthProgress(ensureOverlay()); authTrace('STAGE', stage);
+  };
+
   window.CTWPMLPrepare.showPreparingOverlay = function (message, owner) {
     try {
       if (owner === 'checkout') { releaseAuthControls(); checkoutOwnsOverlay = true; }
@@ -157,6 +182,7 @@
       if (authMode && !authInert.length) authInert = Array.from(document.body.children).filter(function (node) { return node !== el && !/^(SCRIPT|STYLE|LINK)$/.test(node.tagName); }).map(function (node) { var item = { node: node, inert: node.inert }; node.inert = true; return item; });
       el.classList.toggle('is-finalizing', checkoutOwnsOverlay);
       el.classList.toggle('is-auth-recovery', authMode);
+      if (authMode) renderAuthProgress(el);
       el.setAttribute('role', 'status');
       el.setAttribute('aria-live', 'polite');
       el.setAttribute('aria-busy', 'true');
@@ -188,7 +214,8 @@
   // A protected server snapshot controls purchase authorization; this flag only covers its UI.
   try {
     var recoverySnapshot = JSON.parse(sessionStorage.getItem('ctwpml_password_purchase_snapshot_v1') || 'null');
-    if (recoverySnapshot?.passwordRecovery && recoverySnapshot.resumeAfterAuth && recoverySnapshot.termsChecked && (recoverySnapshot.autoSubmit || recoverySnapshot.verifyAutoSubmit)) {
+    if (!document.body.classList.contains('ctwpml-password-document') && recoverySnapshot?.passwordRecovery && recoverySnapshot.resumeAfterAuth && recoverySnapshot.termsChecked && (recoverySnapshot.autoSubmit || recoverySnapshot.verifyAutoSubmit)) {
+      window.CTWPMLPrepare.setAuthProgress('restored');
       window.CTWPMLPrepare.showPreparingOverlay('Conferindo os dados da sua compra…', 'auth');
     }
   } catch (_) {}

@@ -43,3 +43,19 @@ test('final checkout indicator survives background address preparation until an 
  w.CTWPMLPrepare.hidePreparingOverlay();
  assert.equal(w.document.querySelector('#ctwpml-preparing-overlay').classList.contains('is-visible'),false);
 });
+
+test('recovery progress waits for evidence and survives checkout ownership without claiming time remaining',async t=>{
+ const{w}=setup(t),events=[];w.cc_params={};w.CCCheckoutTabsState={__ctwpmlPasswordRecovery:true,checkpoint:(...a)=>events.push(a)};
+ w.eval(readFileSync('assets/js/preparing-checkout.js','utf8'));const prep=w.CTWPMLPrepare;
+ prep.setAuthProgress('saving');prep.showPreparingOverlay('Salvando…','auth');
+ const meter=w.document.querySelector('.ctwpml-preparing-spinner'),fill=meter.querySelector('.ctwpml-auth-fill');
+ assert.equal(meter.getAttribute('aria-valuenow'),'0');prep.setAuthProgress('authenticated');
+ await new Promise(r=>setTimeout(r,60));assert.equal(meter.getAttribute('aria-valuenow'),'1');assert.equal(fill.style.strokeDashoffset,'75');
+ prep.setAuthProgress('restored');prep.setAuthProgress('authenticated');assert.equal(meter.getAttribute('aria-valuenow'),'2');
+ prep.setAuthProgress('review');prep.showPreparingOverlay('Finalizando…','checkout');
+ assert.ok(meter.closest('.is-auth-recovery.is-finalizing'));prep.hidePreparingOverlay('auth');assert.ok(meter.closest('.is-visible'));
+ prep.setAuthProgress('ordered',{result:'failure',redirect:'/received/'});prep.setAuthProgress('ordered',{result:'success'});assert.equal(meter.getAttribute('aria-valuenow'),'3');
+ prep.setAuthProgress('ordered',{result:'success',redirect:'/received/'});assert.equal(meter.getAttribute('aria-valuenow'),'4');assert.equal(fill.style.strokeDashoffset,'0');
+ assert.equal(meter.querySelector('.ctwpml-auth-energy').hasAttribute('hidden'),true);assert.equal(events.filter(e=>e[0]==='CHK_AUTH_PROCESSING_STAGE').length,5);
+ prep.hidePreparingOverlay();assert.equal(meter.closest('#ctwpml-preparing-overlay').classList.contains('is-visible'),false);
+});

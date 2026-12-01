@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.55] - 2026-12-01
+
+- Recuperação da compra usa o anel aprovado: preenchimento por etapas confirmadas, brilho discreto durante a espera e conclusão somente após sucesso nativo do WooCommerce. Movimento reduzido respeitado; erros e timeout continuam liberando controles.
+- Reenvio do e-mail de senha aguarda 25 segundos, no cliente e no servidor. Sem reenvio automático nem alteração no transporte de e-mail.
+- Campo de e-mail considera sugestões de domínio e ajuda como um grupo, com 5 px de folga acima do rodapé/teclado quando houver espaço. Reage a sugestões, autofill e mudanças da área visível sem apagar valores.
+- Etapas do anel registradas no coletor existente e verificadas na exportação; documentação atualizada com critérios de UX e limites da validação local.
+
 ## [v3.4.54] - 2026-12-01
 
 - Após recuperar a senha de uma compra já confirmada, o convite opcional de acesso rápido passa para a recuperação autenticada, antes do retorno ao checkout. Ativar/recusar continua a intenção anterior, sem outro clique em Confirmar nem repetir o convite. Login sem recuperação mantém a posição existente.

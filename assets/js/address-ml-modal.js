@@ -312,6 +312,7 @@
           }
           state.__ctwpmlAuthReviewContinuation = null;
           state.checkpoint?.('CHK_AUTH_RESUME_AUTO_CONTINUE', true, {});
+          if (typeof window !== 'undefined' && snapshot.passwordRecovery) window.CTWPMLPrepare?.setAuthProgress?.('review');
           releaseCover();button.trigger('click');return;
         }
         setTimeout(attempt, 250);
@@ -8986,6 +8987,7 @@
       // Tela integral de processamento; mensagem de sucesso só depois da resposta WooCommerce.
       var prep = window.CTWPMLPrepare || null;
       try {
+        if (state.__ctwpmlPasswordRecovery) prep?.setAuthProgress?.('review');
         if (prep && typeof prep.showPreparingOverlay === 'function') {
           prep.showPreparingOverlay('Finalizando seu pedido...', 'checkout');
         }
@@ -9303,6 +9305,7 @@
           hasRedirect: !!(payload && payload.redirect),
         });
         try {
+          if (state.__ctwpmlPasswordRecovery) window.CTWPMLPrepare?.setAuthProgress?.('ordered', payload);
           if (window.CTWPMLPrepare && typeof window.CTWPMLPrepare.hidePreparingOverlay === 'function') window.CTWPMLPrepare.hidePreparingOverlay();
           if (window.CTWPMLCtaAnim && typeof window.CTWPMLCtaAnim.completeSuccess === 'function') window.CTWPMLCtaAnim.completeSuccess();
         } catch (e1) {}
@@ -9395,7 +9398,7 @@
       }
     });
 
-    function ctwpmlVisibleFormBounds(body) {
+    function ctwpmlVisibleFormBounds(body, clearance) {
       var viewport = window.visualViewport;
       var viewportTop = viewport ? viewport.offsetTop : 0;
       var viewportBottom = viewportTop + (viewport ? viewport.height : window.innerHeight);
@@ -9403,7 +9406,8 @@
       var footer = $('.ctwpml-footer:visible').first()[0];
       var bottom = Math.min(rect.bottom, viewportBottom);
       if (footer) bottom = Math.min(bottom, footer.getBoundingClientRect().top);
-      return { top: Math.max(rect.top, viewportTop) + 12, bottom: bottom - 12 };
+      var gap = typeof clearance === 'number' ? clearance : 12;
+      return { top: Math.max(rect.top, viewportTop) + 12, bottom: bottom - gap };
     }
 
     function ctwpmlSizePhoneDropdown(dropdown) {
@@ -9426,6 +9430,21 @@
       if (alignTop) target = document.getElementById('ctwpml-phone-wrap');
       if (!target || !target.getClientRects().length) return;
       var rect = target.getBoundingClientRect();
+      if (target.id === 'ctwpml-input-email') {
+        // Include the generated suggestions/help in the space reserved above the footer.
+        bounds = ctwpmlVisibleFormBounds(body, 5);
+        var group = target.closest('.ctwpml-form-group') || target.parentElement;
+        var groupRect = group ? group.getBoundingClientRect() : rect;
+        var suggestions = group && group.querySelector('.ctwpml-email-domains:not([hidden])');
+        var end = suggestions && suggestions.getClientRects().length ? suggestions.getBoundingClientRect().bottom : rect.bottom;
+        var fieldTop = Math.min(rect.top, groupRect.top);
+        var fieldBottom = Math.max(rect.bottom, groupRect.bottom, end);
+        if (fieldBottom - fieldTop <= bounds.bottom - bounds.top) {
+          var emailDelta = fieldBottom > bounds.bottom ? fieldBottom - bounds.bottom : fieldTop < bounds.top ? fieldTop - bounds.top : 0;
+          if (Math.abs(emailDelta) > 1) body.scrollTop += emailDelta;
+        } else if (Math.abs(rect.top - bounds.top) > 1) body.scrollTop += rect.top - bounds.top;
+        return;
+      }
       var delta = alignTop
         ? rect.top - bounds.top
         : (rect.top + rect.bottom - bounds.top - bounds.bottom) / 2;
@@ -9445,6 +9464,7 @@
     }
 
     $(document).on('focusin', '#ctwpml-view-form input:not([type="hidden"]), #ctwpml-view-form textarea', ctwpmlScheduleFocusedFieldCentering);
+    $(document).on('ctwpml:email-domains-changed', '#ctwpml-view-form #ctwpml-input-email', ctwpmlScheduleFocusedFieldCentering);
     document.addEventListener('scroll', function (event) {
       if (event.target && event.target.classList && event.target.classList.contains('ctwpml-modal-body')) {
         ctwpmlSizePhoneDropdown($('#ctwpml-phone-wrap > .ts-dropdown:visible')[0]);
@@ -9453,6 +9473,7 @@
 
     if (ctwpmlMobileForm && window.visualViewport) {
       window.visualViewport.addEventListener('resize', ctwpmlScheduleFocusedFieldCentering);
+      window.visualViewport.addEventListener('scroll', ctwpmlScheduleFocusedFieldCentering);
     }
 
     // Se o usuário alterar o CEP direto no checkout (fora do modal), limpamos os campos também.

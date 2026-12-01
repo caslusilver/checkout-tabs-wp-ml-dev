@@ -1,4 +1,17 @@
-# Autenticação e recuperação no checkout — 3.4.54
+# Autenticação e recuperação no checkout — 3.4.55
+
+## Anel aprovado, reenvio e espaço do e-mail — 3.4.55
+
+Origem: relato do operador após testar 3.4.54 no sandbox e aprovação explícita da prévia interativa nesta conversa. O fluxo funcional anterior foi mantido. Esta versão altera apresentação e espera de reenvio; não promete resolver entrega de e-mail nem muda o botão Pix aprovado.
+
+O anel cobre a recuperação de senha e sua continuação de compra. Os quatro marcos concluídos são autenticação após senha salva, restauração protegida da compra, revisão pronta e resposta de sucesso com redirecionamento do WooCommerce. Antes do primeiro marco fica vazio. Cada marco ocupa um quarto do anel; isso representa etapas, não percentual do tempo restante. Durante rede/processamento lento, o brilho se move perto da ponta, sem aumentar o preenchimento. Resultado final vem do listener nativo já existente; mantém o sucesso verde e redirecionamento. Sem novo polling, endpoint ou atraso artificial. Em caminhos que exigem revisão manual, as proteções existentes devolvem os controles.
+
+- `CHK_AUTH_PROCESSING_STAGE` usa `reason` fixo: `saving`, `authenticated`, `restored`, `review`, `ordered`. Na página de autenticação, o coletor prefixa `AUTH_`. Registro e exportação usam as listas permitidas existentes; nenhum dado de senha, e-mail, chave ou pagamento é acrescentado.
+- Reenvio: prazo de 25 s no servidor e botão, incluindo restauração do prazo da sessão. O prazo restante retornado pelo servidor prevalece. Limites adicionais de segurança permanecem; não há envio automático. Aceitação pelo transporte continua diferente de entrega na caixa postal.
+- E-mail: mede o grupo real do formulário, sugestões dinâmicas e ajuda. Reserva 5 px após o grupo acima do rodapé/limite visível, quando couber. Quebra de linha, autofill, filtro de domínios e pan/resize da VisualViewport recalculam o enquadramento. Se o grupo exceder toda a área útil, mantém o campo acessível e permite rolar.
+- Plugin Forge local V2.4: revisão do grupo completo, contratos nativos, responsáveis por estados assíncronos e evidência exportada. Referência condicional `references/ux-execution.md`; regras anteriores preservadas. Valores de 5 px e 25 s pertencem a este produto.
+
+Validação local: PHP nativo simulado, anel e resposta Woo por `triggerHandler` no formulário; sucesso/erro/cancelamento/mudança de total e convite sem duplicação; progresso não avança por tempo, movimento reduzido e contraste com CSS tardio. Formulário real com sugestões em 320/390/411 px; recuperação em 320/390/411/1280 px com viewport reduzida/deslocada. Serviços de e-mail, criação de chave, pedido e geometria do teclado físico são simulados: validar iOS/Android/PWA no sandbox após atualizar.
 
 ## Execução 63 — último gesto após senha e convite, 3.4.54
 
