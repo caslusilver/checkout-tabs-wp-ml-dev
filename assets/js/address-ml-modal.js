@@ -247,7 +247,7 @@
     function readAuthResumeSnapshot() {
       try {
         if (!window.sessionStorage) return null;
-        var raw = window.sessionStorage.getItem(CTWPML_AUTH_RESUME_KEY);
+        var raw = window.sessionStorage.getItem('ctwpml_password_purchase_snapshot_v1') || window.sessionStorage.getItem(CTWPML_AUTH_RESUME_KEY);
         if (!raw) return null;
         var obj = JSON.parse(raw);
         if (!obj || typeof obj !== 'object') return null;
@@ -261,6 +261,7 @@
       try {
         if (!window.sessionStorage) return;
         window.sessionStorage.removeItem(CTWPML_AUTH_RESUME_KEY);
+        window.sessionStorage.removeItem('ctwpml_password_purchase_snapshot_v1');
       } catch (e) {}
     }
 
@@ -271,6 +272,32 @@
         base.ts = Date.now();
         window.sessionStorage.setItem(CTWPML_AUTH_RESUME_KEY, JSON.stringify(base));
       } catch (e) {}
+    }
+    window.CCCheckoutTabs.passwordPurchaseSnapshot = function () {
+      var snapshot = readAuthResumeSnapshot();
+      if (snapshot) snapshot.confirmedPhone = readConfirmedCheckoutPhoneDetails();
+      return snapshot && snapshot.resumeAfterAuth ? snapshot : null;
+    };
+    function ctwpmlContinueAuthReview(snapshot) {
+      var token = {}; state.__ctwpmlAuthReviewContinuation = token;
+      var deadline = Date.now() + 15000;
+      function attempt() {
+        if (state.__ctwpmlAuthReviewContinuation !== token) return;
+        var sameSelection = snapshot.selectedShipping && state.selectedShipping && snapshot.selectedShipping.methodId === state.selectedShipping.methodId && snapshot.selectedPaymentMethod === state.selectedPaymentMethod;
+        if (currentView !== 'review' || !sameSelection || !$('.ctwpml-review-terms-checkbox').first().is(':checked') || Date.now() > deadline) {
+          state.__ctwpmlAuthReviewContinuation = null;
+          state.checkpoint?.('CHK_AUTH_RESUME_AUTO_STOPPED', true, { reason: currentView !== 'review' ? 'view_changed' : !sameSelection ? 'selection_changed' : 'manual_review' });
+          return;
+        }
+        var button = $('#ctwpml-review-confirm').first();
+        if (!document.hidden && ctwpmlReviewGateIsReady() && button.length && !button.prop('disabled')) {
+          state.__ctwpmlAuthReviewContinuation = null;
+          state.checkpoint?.('CHK_AUTH_RESUME_AUTO_CONTINUE', true, {});
+          button.trigger('click');return;
+        }
+        setTimeout(attempt, 250);
+      }
+      setTimeout(attempt, 120);
     }
 
     function readConfirmedCheckoutPhoneDetails() {
@@ -3216,11 +3243,7 @@
                 state.checkpoint('CHK_AUTH_RESUME_APPLIED', true, { termsChecked: resumeTerms, autoSubmit: !!authResumeContext.autoSubmit });
               }
               if (authResumeContext.autoSubmit && resumeTerms) {
-                setTimeout(function () {
-                  try {
-                    $('#ctwpml-review-confirm').first().trigger('click');
-                  } catch (eR0) {}
-                }, 120);
+                ctwpmlContinueAuthReview(authResumeContext);
               }
               clearAuthResumeSnapshot();
               authResumeContext = null;
@@ -5421,7 +5444,7 @@
           return false;
         }
         state.confirmedPhoneValue = phone.key;
-        saveConfirmedCheckoutPhone(phone.key);
+        saveConfirmedCheckoutPhone(phone);
         return true;
       }
       phoneConfirmationPending = true;
@@ -9403,6 +9426,7 @@
         snapshot.resumeAfterAuth = true;
         try {
           if (snapshot.formSnapshot) saveFormSnapshot(snapshot.formSnapshot);
+          if (snapshot.confirmedPhone) window.sessionStorage.setItem(CTWPML_CONFIRMED_PHONE_KEY, JSON.stringify(snapshot.confirmedPhone));
         } catch (eFs0) {}
         if (typeof state.checkpoint === 'function') {
           state.checkpoint('CHK_AUTH_RESUME_READY', true, { view: snapshot.view, autoSubmit: !!snapshot.autoSubmit });

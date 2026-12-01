@@ -1,5 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
+require_once __DIR__.'/password-purchase.php';
 
 /** Native recovery in the checkout. No password persistence; reset key only in a signed HttpOnly cookie. */
 final class CTWPML_Password_Recovery {
@@ -75,6 +76,8 @@ final class CTWPML_Password_Recovery {
         $record=['user'=>$user?(int)$user->ID:0,'browser'=>self::binding($browser),'status_nonce'=>hash('sha256',$status_nonce),'watchers'=>array_slice($watchers,-5),'at'=>time(),
             'context'=>CTWPML_Auth_Flow::context(),'status'=>'waiting'];
         set_transient(self::flow_key($flow),$record,3600);
+        CTWPML_Password_Purchase::forget();
+        CTWPML_Password_Purchase::capture($flow,(int)$record['user'],$email);
         self::$mail=['flow'=>$flow,'user'=>$record['user'],'transport'=>'not_observed'];
         add_filter('retrieve_password_message',[__CLASS__,'mail_message'],PHP_INT_MAX,4);
         add_filter('retrieve_password_notification_email',[__CLASS__,'notification_email'],PHP_INT_MAX,4);
@@ -140,6 +143,7 @@ final class CTWPML_Password_Recovery {
         if (!$record||($record['status']??'')!=='waiting'||!self::clean_cookie(self::BROWSER)||!hash_equals($record['browser'],self::binding(self::clean_cookie(self::BROWSER)))) return;
         $user=check_password_reset_key($key,$login);
         if (is_wp_error($user)||(int)$user->ID!==(int)$record['user']) return;
+        CTWPML_Password_Purchase::forget();
         nocache_headers();header('Referrer-Policy: no-referrer');
         CTWPML_Auth_Flow::event('RESET_NATIVE_BRIDGED',['navigation'=>'checkout'],$record['context']??[]);
         self::cookie(self::COOKIE,self::pack(['key'=>$key,'login'=>$login,'flow'=>$flow,'at'=>time()]));
@@ -159,6 +163,7 @@ final class CTWPML_Password_Recovery {
         return $at>0&&$at<=time()&&time()-$at<1800?$data:[];
     }
     public static function capture_context(): array {
+        $handoff=CTWPML_Password_Purchase::context();if ($handoff) return $handoff;
         $data=self::unpack();
         if (empty($data['key'])||empty($data['login'])||is_wp_error(check_password_reset_key($data['key'],$data['login']))) return [];
         $record=get_transient(self::flow_key((string)($data['flow']??'')));
@@ -174,19 +179,22 @@ final class CTWPML_Password_Recovery {
             $record=preg_match('/^[a-f0-9]{64}$/D',$flow)?get_transient(self::flow_key($flow)):false;
             $user=check_password_reset_key($key,$login);
             $valid=!is_wp_error($user)&&is_array($record)&&(int)$record['user']===(int)$user->ID;
+            if ($valid) CTWPML_Password_Purchase::forget();
             $context=is_array($record)?($record['context']??[]):[];
             CTWPML_Auth_Flow::event('RESET_LINK_RESULT',['reason'=>$valid?'valid':'expired_or_invalid'],$context,$valid);
             self::cookie(self::COOKIE,self::pack($valid?['key'=>$key,'login'=>$login,'flow'=>$flow,'at'=>time()]:['at'=>time()]));
             // Strip reset credentials before any theme/analytics resource is rendered, as wp-login does.
             wp_safe_redirect(add_query_arg('ctwpml_password','reset',wc_get_checkout_url()));exit;
         }
+        $handoff=CTWPML_Password_Purchase::available();
         $data=self::unpack();$valid=false;$reset_user=null;
         if (!empty($data['key'])&&!empty($data['login'])) { $candidate=check_password_reset_key($data['key'],$data['login']);$valid=!is_wp_error($candidate);if ($valid) $reset_user=$candidate; }
         self::assets(true);
         echo '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Definir senha · '.esc_html(get_bloginfo('name')).'</title>';
         $logo=esc_url_raw((string)get_option('ctwpml_thankyou_logo',''));$height=max(20,min(44,(int)get_option('ctwpml_logo_height',28)));
-        wp_head();echo '</head><body class="ctwpml-password-document"><main class="ctwpml-password-page"><div class="ctwpml-password-shell"><header class="ctwpml-password-brand" style="--ctwpml-password-logo-height:'.$height.'px"><a href="'.esc_url(home_url('/')).'">'.($logo?'<img src="'.esc_url($logo).'" alt="'.esc_attr(get_bloginfo('name')).'" height="'.$height.'">':esc_html(get_bloginfo('name'))).'</a><span><img src="'.esc_url(CHECKOUT_TABS_WP_ML_URL.'assets/shield-lock.svg').'" width="18" height="18" alt=""> Compra segura</span></header><section class="ctwpml-password-card"><h1 data-password-title>'.($valid?'Defina sua nova senha':'Vamos recuperar seu acesso').'</h1>';
+        wp_head();echo '</head><body class="ctwpml-password-document"><main class="ctwpml-password-page"><div class="ctwpml-password-shell"><header class="ctwpml-password-brand" style="--ctwpml-password-logo-height:'.$height.'px"><a href="'.esc_url(home_url('/')).'">'.($logo?'<img src="'.esc_url($logo).'" alt="'.esc_attr(get_bloginfo('name')).'" height="'.$height.'">':esc_html(get_bloginfo('name'))).'</a><span><img src="'.esc_url(CHECKOUT_TABS_WP_ML_URL.'assets/shield-lock.svg').'" width="18" height="18" alt=""> Compra segura</span></header><section class="ctwpml-password-card"><h1 data-password-title>'.($handoff?'Retomando sua compra':($valid?'Defina sua nova senha':'Vamos recuperar seu acesso')).'</h1>';
         if ($valid) echo '<p data-password-intro>Falta pouco para concluir sua compra. Seus dados continuam salvos na aba do checkout.</p><form data-password-finish><label>Nova senha<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="4096"></label><label>Repita a nova senha<input name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="4096"></label><button type="submit">Salvar senha e continuar compra</button></form>';
+        elseif ($handoff) echo '<p data-password-intro>Senha definida. Estamos recuperando sua compra e conferindo suas escolhas.</p><button type="button" data-password-resume>Tentar retomar a compra</button>';
         else echo '<p>O link expirou, já foi utilizado ou não é válido. Peça um novo link.</p><button type="button" data-ctwpml-password-recovery>Enviar novo link</button>';
         echo '<p role="status" data-password-feedback></p><div id="ctwpml-view-auth" hidden><form id="ctwpml-auth-form" data-ctwpml-auth-mode="login"><label>E-mail<input type="email" id="ctwpml-login-email" autocomplete="username" value="'.esc_attr($reset_user?(string)$reset_user->user_email:'').'" readonly required></label><label>Sua nova senha<input type="password" id="ctwpml-login-password" autocomplete="current-password" required></label>';
         if (ctwpml_recaptcha_enabled()) { $keys=ctwpml_recaptcha_keys();echo '<div id="ctwpml-recaptcha-container"><div id="g-recaptcha" data-sitekey="'.esc_attr($keys['site_key']).'"></div><button type="button" id="ctwpml-recaptcha-retry" hidden>Tentar carregar a verificação</button></div>'; }
@@ -237,7 +245,9 @@ final class CTWPML_Password_Recovery {
         } finally { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
         if ($error) { CTWPML_Auth_Flow::event('RESET_SAVE_REJECTED',['reason'=>'invalid_reset'],$context,false);wp_send_json_error(['message'=>$error],400); }
         CTWPML_Auth_Flow::event('RESET_SAVE_RESULT',['isLoggedIn'=>$logged,'sameBrowser'=>$same],$context);
+        $purchase=$reset_done&&!empty($record['resume_allowed'])&&CTWPML_Password_Purchase::verified($flow,(int)$record['user'],$same);
         wp_send_json_success(['loggedIn'=>$logged,'sameBrowser'=>$same,'redirect'=>add_query_arg('ctwpml_session_refresh',time(),wc_get_checkout_url()),
+            'purchasePending'=>$purchase,
             'message'=>$logged?'Senha salva. Retomando sua compra…':'Senha salva. Entre com sua nova senha para continuar.']);
     }
     public static function status(): void {
@@ -251,9 +261,10 @@ final class CTWPML_Password_Recovery {
         if ($count>=30) wp_send_json_error(['message'=>'Aguarde um minuto para conferir novamente.'],429);
         set_transient($bucket,$count+1,60);
         $matches=($record['status']??'')!=='done'||(self::checkout_matches((int)$record['user'])&&($record['resume_allowed']??true));
-        $done=is_array($record)&&$matches&&hash_equals($record['browser'],self::binding($browser))&&($record['status']??'')==='done'&&is_user_logged_in()&&(int)$record['user']===get_current_user_id();
+        $elsewhere=CTWPML_Password_Purchase::pending($flow);
+        $done=!$elsewhere&&is_array($record)&&$matches&&hash_equals($record['browser'],self::binding($browser))&&($record['status']??'')==='done'&&is_user_logged_in()&&(int)$record['user']===get_current_user_id();
         if ($done && empty($record['observed'])) { CTWPML_Auth_Flow::event('RESET_RESUME_READY',['isLoggedIn'=>true],$record['context']??[]);$record['observed']=true;set_transient(self::flow_key($flow),$record,900); }
-        $state=!$matches?'checkout_changed':($done?'ready':(hash_equals($record['browser'],self::binding($browser))&&($record['status']??'')==='done'?'login_required':'waiting'));
+        $state=!$matches?'checkout_changed':($elsewhere?'resume_elsewhere':($done?'ready':(hash_equals($record['browser'],self::binding($browser))&&($record['status']??'')==='done'?'login_required':'waiting')));
         wp_send_json_success(['ready'=>$done,'state'=>$state]);
     }
     public static function assets(bool $force=false): void {
@@ -261,7 +272,9 @@ final class CTWPML_Password_Recovery {
         wp_enqueue_style('ctwpml-password',CHECKOUT_TABS_WP_ML_URL.'assets/css/password-recovery.css',[],checkout_tabs_wp_ml_get_version());
         wp_enqueue_script('ctwpml-password',CHECKOUT_TABS_WP_ML_URL.'assets/js/password-recovery.js',[],checkout_tabs_wp_ml_get_version(),true);
         wp_localize_script('ctwpml-password','ctwpmlPasswordConfig',['ajax'=>admin_url('admin-ajax.php'),'checkout'=>wc_get_checkout_url(),
-            'requestNonce'=>wp_create_nonce('ctwpml_password_request'),'finishNonce'=>wp_create_nonce('ctwpml_password_finish'),'resetPage'=>self::is_page()]);
+            'requestNonce'=>wp_create_nonce('ctwpml_password_request'),'finishNonce'=>wp_create_nonce('ctwpml_password_finish'),'resetPage'=>self::is_page(),
+            'purchaseReady'=>CTWPML_Password_Purchase::available(),'purchasePending'=>CTWPML_Password_Purchase::has_cookie(),
+            'purchaseNonce'=>wp_create_nonce('ctwpml_password_purchase')]);
         if (self::is_page()) {
             wp_enqueue_script('checkout-tabs-wp-ml-auth',CHECKOUT_TABS_WP_ML_URL.'assets/js/login-auth-v2.js',['jquery'],checkout_tabs_wp_ml_get_version(),true);
             $keys=ctwpml_recaptcha_keys();

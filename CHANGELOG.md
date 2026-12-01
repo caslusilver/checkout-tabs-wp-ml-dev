@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.47] - 2026-12-01
+
+- Recuperação de senha conserva um rascunho temporário da compra no servidor e, após prova nativa/autenticação da conta, retoma a revisão automaticamente mesmo quando o e-mail abre fora da aba privada, sem repetir endereço/frete/Pix.
+- Revalida produtos, quantidades, cupons e totais; outro carrinho exige confirmação para substituir. Contexto isolado e revisão alterada mantêm confirmação final. Links, flags ou e-mail digitado não concedem acesso ao rascunho.
+- Trava por fluxo protege transferência/criação do pedido; replay não reconstrói carrinho alterado nem repete continuação automática. O rascunho é descartado após criar o pedido; uma nova compra intencional fica livre do bloqueio anterior.
+- Reaproveita confirmação de telefone; convite de chave aguarda o envio final e explica credencial já existente sem afirmar cadastro novo. Logs e testes cobrem retomada entre contextos com cookies/storage separados.
+
 ## [v3.4.46] - 2026-12-01
 
 - Link principal do e-mail de redefinição agora abre o checkout com a interface do plugin: reconhece os parâmetros atuais do WordPress, inclusive ordem login/key/action e wp_lang, além da ordem antiga e HTML. O fallback anterior preservava o link nativo e acrescentava outro; isso desviava o primeiro clique para o WordPress. Reescrita limitada à solicitação do checkout e ao usuário/chave correspondentes, inclusive no filtro estruturado da notificação; mensagens suprimidas permanecem suprimidas.

@@ -1,4 +1,37 @@
-# Autenticação e recuperação no checkout — 3.4.46
+# Autenticação e recuperação no checkout — 3.4.47
+
+## Retomada pelo link fora da aba privada — 3.4.47
+
+O operador confirmou que o teste exc39 ocorreu em aba anônima. Na3.4.46 houve redefinição/login aceitos, `sameBrowser:false`, retorno manual para um checkout sem estado da aba e, após navegar novamente, criação de um pedido. Também houve duas recusas `InvalidStateError` ao tentar cadastrar chave; não houve `REGISTER_SUCCESS`. A simulação preservava as credenciais reais. O comportamento real validou a recuperação e abriu a melhoria aprovada: recuperar a etapa, não somente os campos.
+
+### Contrato implementado
+
+- Antes do envio do e-mail, `password-purchase.php` guarda por30minutos um rascunho do carrinho/sessão Woo e do snapshot limitado da revisão. Produtos, quantidades, preços e cupons vêm do servidor; o JSON do navegador só fornece estado visual/contato permitido. Não recebe senha/chave/cookie de sessão no rascunho e não copia o objeto de produto. Campos de cliente são limitados a faturamento/entrega.
+- O parâmetro da URL sozinho não concede acesso. O WordPress precisa validar e consumir a chave nativa e autenticar a conta correspondente; o plugin emite então um cookie assinado, HttpOnly, Secure, SameSite=Lax. A retomada exige esse vínculo, login correto, POST, nonce renovado e origem local.
+- Após salvar a senha, a tela renova a sessão e retoma automaticamente o checkout na revisão final, inclusive sem cookies/sessionStorage da aba anônima original. Não precisa repetir endereço/frete/Pix. Login recusado por política reutiliza o formulário existente; ao autenticar, passa pela mesma retomada.
+- No contexto compartilhado, a intenção anterior só continua automaticamente depois que o botão e as validações reais estão prontos; para ao trocar etapa/seleção ou perder a aceitação dos termos. Não repete POST por timeout. Em contexto isolado há uma confirmação final na revisão restaurada: possuir a chave prova a conta, mas não autoriza uma compra desconhecida sem revisão naquele contexto.
+- Se existir outro carrinho, nenhuma substituição silenciosa: mostrar a escolha explícita para retomar a compra deste link. Conferir novamente a revisão do carrinho ao confirmar. Quantidade/preço alterado exige revisão manual. Reenvio/reload não multiplica itens.
+- Reconstituir pelo `add_to_cart`/validações nativas e produtos atuais, revalidar cupons e totais, conservar a regra/validade da oferta de recuperação. Bloquear carrinho/endereço/conta da origem alterados. Falha recupera o carrinho/sessão de destino; não faz restauração de produto removido. O carrinho persistente não recebe estados parciais durante a reconstrução.
+- A trava por fluxo serializa transferência e criação de pedido. Outro contexto não pode usar uma compra já transferida; repetição depois de criar pedido aponta ao pedido existente em vez de criar outro. Ao criar pedido, apagar dados do rascunho e manter só controle técnico por24horas. Novo produto adicionado intencionalmente libera o marcador anterior.
+- A confirmação de telefone válida é reutilizada, vinculada ao número; correção posterior invalida o reconhecimento normal. O convite de passkey fica para a ação final, sem competir com a recuperação. `InvalidStateError` informa chave já existente sem fabricar cadastro ou autenticação; continuar sem ativar permanece disponível.
+- Novo link nativo válido descarta um vínculo antigo de retomada no navegador. Não alterar recuperação global, SMTP, plugins externos, shortcode ou configurações da instalação.
+
+### Ação → evento → teste
+
+| Ação | Componente/evento recuperável | Evidência isolada |
+| --- | --- | --- |
+| Pedir e-mail na revisão | `capture`, `AUTH_RESET_PURCHASE_SAVED` | Snapshot nativo e JSON limitado; produto/preço do navegador ignorados. |
+| Validar/resetar senha | `finish`, `AUTH_RESET_PURCHASE_VERIFIED` | Contrato nativo, cookie assinado só após prova, conta/nonce/origem/expiração. |
+| Retomar em outro contexto | `resume`, `AUTH_RESET_PURCHASE_RESTORED`, `…NAVIGATION` | Edge390/1280 com contextos independentes e sem storage clonado; revisão, frete, Pix e complemento restaurados. |
+| Outro carrinho/estado novo | `…CONFLICT`, `…REJECTED` com motivo tipado | Preservar destino sem confirmação; recusar revisão antiga, origem removida/alterada e produto indisponível. |
+| Esperar validações/continuar | `CHK_AUTH_RESUME_AUTO_CONTINUE/STOPPED`, `…ELSEWHERE` | Esperar prontidão real, uma continuação, cancelar por seleção diferente; aba original não disputa retomada. |
+| Criar/repetir pedido | `…ORDERED/ORDER_BLOCKED` | Trava, proprietário, pedido existente, rascunho descartado e nova compra deliberada permitida. |
+
+Correlação da tentativa é conservada após consumir a chave, na página intermediária, sessão Woo e checkout restaurado. O teste do coletor confirma `AUTH_RESET_PURCHASE_RESTORED` com operação, `sameBrowser:false`, `autoSubmit:false` e motivo atravessando sanitização/armazenamento/exportação administrativos. Não registrar o rascunho, tokens, credenciais ou contatos nos logs.
+
+Validação: suítes PHP de retomada/recuperação e regressões de conta, captcha, migração, cupons/passkeys; testes Node de restauração/readiness e exportação; navegador com PHP/JS reais e APIs nativas/transporte simulados. Não constitui teste de SMTP, Safari/iOS físico, PWA instalado nem compra real. O próximo teste do operador deve usar um e-mail novo na3.4.47, abrir fora da aba privada e conferir retorno automático à revisão, um único pedido e logs correlacionados.
+
+Rollback desta entrega: artefato3.4.46, sem restaurar banco. Os novos vínculos são temporários e a versão anterior não os consulta. Não reinstalar a3.4.43 para desfazer somente a retomada.
 
 ## Link principal, reenvio e retorno entre abas — 3.4.46
 
