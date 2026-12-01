@@ -7,6 +7,7 @@ namespace Secure_Passkeys\Models {
 }
 namespace {
 define('ABSPATH',__DIR__);define('SECURE_PASSKEYS_VERSION','1.3.0');define('SECURE_PASSKEYS_NONCE','engine-nonce');define('CHECKOUT_TABS_WP_ML_URL','https://shop.example.test/plugin/');
+class CTWPML_Auth_Flow { static function simulated($id){return $GLOBALS['simulated']??false;} }
 function add_action(...$a){}function add_shortcode(...$a){}function add_filter(...$a){}function nocache_headers(){}function is_admin(){return $GLOBALS['admin']??false;}function wp_doing_ajax(){return $GLOBALS['ajax']??false;}
 function is_user_logged_in(){return $GLOBALS['logged'];}function get_current_user_id(){return $GLOBALS['logged']?42:0;}
 function get_transient($key){return $GLOBALS['count'];}function set_transient(...$args){}function wp_create_nonce($action){return 'native-'.$action;}
@@ -81,5 +82,6 @@ expect(count($messages),3);expect($messages[0],['passkey_register_rejected: REGI
 expect(\CTWPML_Passkeys::translate('native','private fixture error','secure-passkeys'),'native');expect(count($messages),3);
 $_POST['action']='other';expect(\CTWPML_Passkeys::translate('native','The maximum number of registered passkeys has been reached.','secure-passkeys'),'native');
 $ajax=false;$_POST=$registration;expect(\CTWPML_Passkeys::translate('native','This passkey is already registered. Please use a different one.','secure-passkeys'),'native');
+$excluded=false;$keys=[['is_active'=>true]];$simulated=false;expect(CTWPML_Passkeys::route_has_keys(42),true);$simulated=true;expect(CTWPML_Passkeys::route_has_keys(42),false);expect(CTWPML_Passkeys::has_keys(42),true);$simulated=false;expect(CTWPML_Passkeys::route_has_keys(42),true);
 echo "Passkeys: versão, contexto mínimo, proprietário, roles, método, limite e traduções passaram.\n";
 }

@@ -31,7 +31,7 @@ test('registration uses native engine actions and base64 attestation, with authe
  c.d.querySelector('[data-ctwpml-passkey-register]').click();await until(()=>c.calls.some(x=>x.action==='secure_passkeys_frontend_register_passkey'));
  await until(()=>c.d.querySelector('.ctwpml-passkey-card h2')?.textContent.includes('Tudo pronto'));
  const body=c.calls.find(x=>x.action==='secure_passkeys_frontend_register_passkey').body;assert.equal(body.nonce,'fresh-engine-nonce');assert.equal(body.challenge,'AQID');assert.equal(body.rawId,'AQID');assert.equal(body['response[attestationObject]'],'AQID');assert.match(body.security_key_name,/^Acesso rapido [a-f0-9]{12}$/);assert.equal(body.ctwpml_registration_context,'checkout');
- assert.equal(c.d.querySelector('[data-ctwpml-passkey-register]'),null);c.d.querySelector('[data-ctwpml-passkey-dismiss]').click();await until(()=>resumed===1);assert.equal(resumed,1);assert.equal(c.w.CTWPMLPasskeys.beforeCheckout(()=>{}),false);
+ assert.equal(c.d.querySelector('[data-ctwpml-passkey-register]'),null);assert.equal(c.d.querySelector('[data-ctwpml-passkey-dismiss]'),null);await new Promise(r=>setTimeout(r,2600));await until(()=>resumed===1);assert.equal(resumed,1);assert.equal(c.w.CTWPMLPasskeys.beforeCheckout(()=>{}),false);
  assert.ok(c.calls.every(call=>call.opts.credentials==='same-origin'&&call.opts.cache==='no-store'));
  assert.equal(c.w.localStorage.getItem('ctwpml_passkey_used'),'1');
 });

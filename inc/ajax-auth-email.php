@@ -7,10 +7,12 @@ if (!defined('ABSPATH')) {
 add_action('wp_ajax_nopriv_ctwpml_auth_email', 'ctwpml_ajax_auth_email');
 
 function ctwpml_ajax_auth_email(): void {
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_START', CTWPML_Auth_Flow::facts());
 	$is_debug_enabled = function_exists('checkout_tabs_wp_ml_is_debug_enabled') ? checkout_tabs_wp_ml_is_debug_enabled() : false;
 
 	$guard = ctwpml_auth_request_guard('ctwpml_auth_email');
 	if (is_wp_error($guard)) {
+		if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_REJECTED',['reason'=>$guard->get_error_code()],null,false);
 		wp_send_json_error(['message'=>$guard->get_error_message()], $guard->get_error_code() === 'rate_limited' ? 429 : 400);
 		return;
 	}
@@ -28,6 +30,7 @@ function ctwpml_ajax_auth_email(): void {
 
 	$captcha = ctwpml_verify_checkout_recaptcha($recaptcha_response);
 	if (is_wp_error($captcha)) {
+		if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_REJECTED',['reason'=>$captcha->get_error_code()],null,false);
 		wp_send_json_error(['message'=>$captcha->get_error_message()]);
 		return;
 	}
@@ -37,6 +40,7 @@ function ctwpml_ajax_auth_email(): void {
 	// Conta existente sempre exige autenticação pelo fluxo de login.
 	$user = get_user_by('email', $email);
 	if ($user) {
+		if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_REJECTED',['reason'=>'existing_account'],null,false);
 		wp_send_json_error(['message' => 'Já existe uma conta com este e-mail. Faça login.']);
 		return;
 	}
@@ -63,6 +67,7 @@ function ctwpml_ajax_auth_email(): void {
 			$user_id = wp_create_user($username, $password, $email);
 		}
 		if (is_wp_error($user_id) || $user_id <= 0) {
+			if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_REJECTED',['reason'=>'creation_failed'],null,false);
 			$message = is_wp_error($user_id) ? $user_id->get_error_message() : 'Falha ao criar usuário.';
 			wp_send_json_error(['message' => wp_strip_all_tags((string) $message)]);
 			return;
@@ -115,6 +120,7 @@ function ctwpml_ajax_auth_email(): void {
 		error_log('[CTWPML] auth_email - Login OK: user_id=' . $user->ID . ' is_new=' . ($is_new ? '1' : '0'));
 	}
 
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_RESULT', CTWPML_Auth_Flow::facts());
 	wp_send_json_success([
 		'user_id' => $user->ID,
 		'user_email' => $user->user_email,

@@ -1,11 +1,11 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{readFileSync}=require('node:fs'),{JSDOM}=require('jsdom');
 const source=readFileSync('assets/js/recovery-capture.js','utf8');
 const until=async check=>{for(let i=0;i<200&&!check();i++)await new Promise(r=>setTimeout(r,5));assert.ok(check());};
-function setup(t,{checkout=true,saved=null,offline=false,defer=false,snapshot=null,path=null}={}){
+function setup(t,{checkout=true,saved=null,offline=false,defer=false,snapshot=null,path=null,authPage=false}={}){
  const dom=new JSDOM('<form class="checkout"><input id="ctwpml-input-nome" value="Fixture"><input id="ctwpml-input-email" value="fixture@example.test"><input id="ctwpml-phone-full" value="+5511999990000"><input type="password" value="private-password"><input id="billing_cpf" value="private-cpf"><button id="ctwpml-review-confirm" type="button">Confirmar</button></form>',{url:'https://shop.example.test/'+(path??(checkout?'checkout/':'')),runScripts:'outside-only',pretendToBeVisual:true});
  t.after(()=>dom.window.close());const w=dom.window,calls=[],pending=[];const nativeTimer=w.setTimeout.bind(w);w.setTimeout=(fn,ms,...a)=>nativeTimer(fn,Math.min(ms,15),...a);
  Object.defineProperty(w.navigator,'onLine',{value:!offline,configurable:true});
- w.ctwpmlRecoveryCapture={url:'/ajax',nonce:'fixture-public',version:'3.4.22',checkout};
+ w.ctwpmlRecoveryCapture={url:'/ajax',nonce:'fixture-public',version:'3.4.22',checkout,authPage,authContext:authPage?{trace:'12345678-1234-1234-1234-123456789abc',proof:'fixture-write-only'}:{}};
  if(snapshot)w.CCCheckoutTabsState={desktopSnapshot:()=>snapshot};
  if(saved)w.sessionStorage.setItem('ctwpml_recovery_v1',JSON.stringify(saved));
  w.fetch=async(url,opts)=>{
@@ -67,4 +67,20 @@ test('origin comes from the checkout snapshot with empty Woo fields; selected ID
 test('cart landing is classified without recording the URL or personal data',async t=>{
  const c=setup(t,{checkout:false,path:'carrinho/',saved:{trace:'12345678-1234-1234-1234-123456789abc',proof:'fixture',at:Date.now()}});
  await until(()=>c.calls.length);assert.equal(c.calls[0].events[0].detail.navigation,'cart');assert.equal(JSON.stringify(c.calls).includes('carrinho/'),false);
+});
+
+
+test('reset tab appends only technical events; correlated outcomes survive server storage and administrator export',async t=>{
+ const c=setup(t,{checkout:false,authPage:true});await until(()=>c.calls.length);
+ const operation='99999999-9999-4999-8999-999999999999';
+ c.w.CTWPMLRecovery.checkpoint('AUTH_REQUEST_START',true,{operation,owner:'password_recovery',authMethod:'reset'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_REQUEST_RESULT',false,{operation,owner:'password_recovery',status:403,password:'private-password',email:'private@example.test',sameBrowser:false});
+ await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_REQUEST_RESULT')));
+ assert.ok(c.calls.every(b=>b.operation==='auth'&&!('contact' in b)&&!('checkout' in b)));
+ const events=c.calls.flatMap(b=>b.events);const result=events.find(e=>e.name==='AUTH_REQUEST_RESULT');assert.equal(result.ok,false);assert.equal(result.detail.operation,operation);
+ const php=process.env.VAULT_PHP;assert.ok(php,'Set VAULT_PHP for the real server allowlist/export fixture');
+ const out=require('node:child_process').spawnSync(php,['tests/auth-trace-export.fixture.php'],{input:JSON.stringify(events),encoding:'utf8'});
+ assert.equal(out.status,0,out.stdout+out.stderr);const report=JSON.parse(out.stdout);const exported=report.events.find(e=>e.name==='AUTH_REQUEST_RESULT');
+ assert.equal(exported.ok,0);assert.equal(exported.detail.operation,operation);assert.equal(exported.detail.owner,'password_recovery');assert.equal(exported.detail.sameBrowser,false);
+ assert.ok(!out.stdout.includes('private-password')&&!out.stdout.includes('private@example.test'));
 });

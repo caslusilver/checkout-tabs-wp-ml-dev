@@ -4,11 +4,11 @@
     if (!config) return;
     let busy = false, skipEntry = false, continueCheckout = null, previousFocus = null;
     let inviteFinished = false, inviteOpening = false, afterInvite = null, enrollmentNonce = null;
-    let immediatePrepared = null, preparingImmediate = false;
+    let immediatePrepared = null, preparingImmediate = false, inviteTimer = null, inviteFinishing = false;
     const traceStart = performance.now();
-    function trace(event, outcome) {
+    function trace(event, outcome, extra = {}) {
         const state = window.CCCheckoutTabsState;
-        const data = { event, outcome: outcome || 'ok', elapsedMs: Math.round(performance.now() - traceStart) };
+        const data = { ...extra, event, outcome: outcome || 'ok', owner:'passkey_auth', elapsedMs: Math.round(performance.now() - traceStart) };
         if (state?.checkpoint) state.checkpoint('CHK_PASSKEY_' + event, !event.endsWith('_ERROR') && event !== 'HTTP_REJECTED' && outcome !== 'error', data);
         if (config.debug || window.cc_params?.debug) console.info('[CTWPML][PASSKEY]', data);
     }
@@ -18,17 +18,18 @@
     const supported = () => window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
     const showMessage = (card, text) => { const message = card?.querySelector('.ctwpml-passkey-message'); if (message) message.textContent = text; };
     async function post(action, values = {}) {
-        trace('REQUEST_START', action);
+        const operation = window.crypto?.randomUUID?.() || '';
+        trace('REQUEST_START', action, { operation, action });
         const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15000);
         try {
-            const body = new URLSearchParams({ action });
+            const body = new URLSearchParams({ ...window.CTWPMLRecovery?.authContext?.(), action, ctwpml_auth_operation: operation });
             Object.entries(values).forEach(([key, value]) => {
                 if (value && typeof value === 'object') Object.entries(value).forEach(([sub, text]) => body.set(key + '[' + sub + ']', text ?? ''));
                 else body.set(key, value ?? '');
             });
             const response = await fetch(config.ajax, { method: 'POST', credentials: 'same-origin', cache: 'no-store', body, signal: controller.signal });
             const result = await response.json();
-            trace('REQUEST_RESULT', action + ':' + response.status + ':' + !!result.success);
+            trace('REQUEST_RESULT', action + ':' + response.status + ':' + !!result.success, { operation, action, status:response.status });
             if (!response.ok || !result.success) {
                 trace('HTTP_REJECTED', String(response.status));
                 // Só os motivos fixos emitidos pelo adaptador são apresentados; nunca ecoar erros arbitrários.
@@ -59,7 +60,12 @@
         return result;
     }
     function returnToPage(early) {
-        const url = new URL(window.location.href);
+        const current = new URL(window.location.href);
+        const target = config.checkout && config.checkoutUrl ? new URL(config.checkoutUrl, current) : current;
+        const url = target.origin === current.origin ? target : current;
+        url.search = current.search;
+        window.CTWPMLRecovery?.checkpoint('AUTH_RESUME_NAVIGATION', true, { owner:'passkey_auth', navigation:'checkout' });
+        window.CTWPMLRecovery?.flush?.();
         url.searchParams.set('ctwpml_session_refresh', String(Date.now()));
         if (early) {
             url.searchParams.set('ctwpml_early_resume','1');
@@ -119,7 +125,7 @@
                 if (!email || !config.checkEmailNonce) throw new Error('CHECKOUT_ACCOUNT_CONTEXT_MISSING');
                 // Renova a identificação pelo e-mail do checkout antes de pedir a prova, sem autenticar por e-mail.
                 const route = await post('ctwpml_check_email', { _ajax_nonce: config.checkEmailNonce, email });
-                if (!route.exists) throw new Error('CHECKOUT_ACCOUNT_CONTEXT_MISSING');
+                if (!route.exists || route.auth_method !== 'passkey') throw new Error('CHECKOUT_ACCOUNT_CONTEXT_MISSING');
                 trace('ACCOUNT_CONTEXT_READY');
             }
             trace('CONTEXT_READY');
@@ -150,10 +156,13 @@
             if (create) {
                 await post('ctwpml_passkey_context').catch(() => trace('REGISTER_INDICATOR_SYNC', 'pending')); // A prova já foi aceita pelo motor.
                 card.replaceChildren();
+                card.classList.add('ctwpml-passkey-success');
                 const title = document.createElement('h2'); title.textContent = '✓ Tudo pronto!'; title.style.color = '#147746';
                 const message = document.createElement('p'); message.textContent = 'Na próxima compra, use o acesso rápido para recuperar seus dados.';
-                const next = document.createElement('button'); next.type = 'button'; next.className = 'ctwpml-passkey-primary'; next.dataset.ctwpmlPasskeyDismiss = ''; next.textContent = 'Continuar minha compra';
+                const next = document.createElement('p'); next.textContent = 'Retomando sua compra…'; next.setAttribute('role','status');
                 card.append(title,message,next);
+                trace('ENROLL_AUTO_CONTINUE_SCHEDULED');
+                inviteTimer = setTimeout(() => finishInvite(null, true), 2500);
             }
             else returnToPage(!!earlyTicket || (!button.closest('#ctwpml-view-auth') && window.CTWPML_EarlyLogin?.enabled));
         } catch (error) {
@@ -194,6 +203,7 @@
         }
     });
     document.addEventListener('keydown', event => {
+        if (document.getElementById('ctwpml-password-dialog')?.open) return;
         const enrollment = document.getElementById('ctwpml-passkey-enroll');
         const late = document.querySelector('.ctwpml-login-popup.ctwpml-passkey-first');
         const dialog = enrollment && !enrollment.hidden ? enrollment : late && late.getClientRects().length ? late : entry();
@@ -207,14 +217,25 @@
             else if (!event.shiftKey && (index === controls.length - 1 || index < 0)) { event.preventDefault(); controls[0].focus(); }
         }
     });
-    async function finishInvite(button) {
-        busy = true; button.disabled = true;
+    async function finishInvite(button, confirmed = false) {
+        if (inviteFinished || inviteFinishing) return;
+        inviteFinishing = true; clearTimeout(inviteTimer);
+        busy = true; if (button) button.disabled = true;
+        if (confirmed) {
+            // The native engine already persisted the credential. Acknowledgement is best effort;
+            // it must not add another round trip before the pending purchase continues.
+            inviteFinished = true; inviteFinishing = false; busy = false;
+            const enroll = document.getElementById('ctwpml-passkey-enroll'); if (enroll) enroll.hidden = true;
+            trace('ENROLL_CONTINUE'); const next = afterInvite; afterInvite = null;
+            post('ctwpml_passkey_context', { enrollment_done:1, nonce:enrollmentNonce || '', order_id:config.afterOrderId || 0 }).catch(() => trace('ENROLL_ACK_ERROR','error'));
+            if (next) next(); return;
+        }
         try { await post('ctwpml_passkey_context', { enrollment_done: 1, nonce: enrollmentNonce || '', order_id: config.afterOrderId || 0 }); }
         catch (_) { trace('ENROLL_ACK_ERROR', 'error'); }
         finally {
             busy = false;
             const enroll = document.getElementById('ctwpml-passkey-enroll'); if (enroll) enroll.hidden = true;
-            previousFocus?.focus(); inviteFinished = true; trace('ENROLL_CONTINUE');
+            previousFocus?.focus(); inviteFinished = true; inviteFinishing = false; trace('ENROLL_CONTINUE');
             const next = afterInvite; afterInvite = null; if (next) next();
         }
     }

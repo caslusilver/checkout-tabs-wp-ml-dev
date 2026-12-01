@@ -1,0 +1,4 @@
+#ctwpml-user-auth-test{max-width:740px;padding:20px;border:1px solid #c3ccd7!important;border-radius:12px;background:#fff!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+#ctwpml-user-auth-test :is(h2,p,strong){color:#17242d!important;-webkit-text-fill-color:#17242d!important}
+#ctwpml-user-auth-test button,#ctwpml-user-auth-test button:is(:hover,:focus,:active,:disabled){min-height:40px;margin:4px;padding:6px 12px;border:1px solid #075abd!important;background:#edf4ff!important;color:#075abd!important;-webkit-text-fill-color:#075abd!important;opacity:1!important;white-space:normal}
+#ctwpml-user-auth-test button:focus-visible{outline:3px solid #ef922d!important;outline-offset:2px}

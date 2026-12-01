@@ -7,12 +7,15 @@
     const started=performance.now(),page=uuid();
     let saved={},events=[],busy=false,begun=false,stopped=false,timer=null,contextTimer=null,stage='initial',sequence=0,failures=0;
     try{saved=JSON.parse(sessionStorage.getItem(key)||'{}');}catch(_){}
+    if(cfg.authPage&&cfg.authContext?.trace&&cfg.authContext?.proof){saved={...saved,...cfg.authContext,at:Date.now()};begun=true;}
     const technical=v=>typeof v==='string'&&/^[a-zA-Z0-9_.:/-]{1,100}$/.test(v)?v:undefined;
     function detail(input={}){
         const out={stage,version:cfg.version,sequence:++sequence,elapsed:Math.round(performance.now()-started)};
-        for(const k of ['stage','action','route','result','reason','field','navigation','request','source'])if(technical(input[k]))out[k]=input[k];
+        for(const k of ['stage','action','route','result','reason','field','navigation','request','source','owner'])if(technical(input[k]))out[k]=input[k];
+        if(typeof input.operation==='string'&&/^[a-f0-9-]{36}$/.test(input.operation))out.operation=input.operation;
+        if(['password','passkey','create','reset','unknown'].includes(input.authMethod))out.authMethod=input.authMethod;
         for(const k of ['status','duration','line','column','width','height','attempt'])if(Number.isFinite(input[k]))out[k]=input[k];
-        for(const k of ['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn'])if(typeof input[k]==='boolean')out[k]=input[k];
+        for(const k of ['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasCpf','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasActiveKeys','simulated','migrationVerified','sameBrowser'])if(typeof input[k]==='boolean')out[k]=input[k];
         for(const k of ['requested','applied'])if(typeof input[k]==='string'&&/^[a-zA-Z0-9_:-]{1,100}$/.test(input[k]))out[k]=input[k];
         if(Array.isArray(input.blockingReasons))out.blockingReasons=input.blockingReasons.filter(v=>['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected'].includes(v));
         return out;
@@ -22,13 +25,14 @@
     }
     function checkpoint(name,ok=true,data={}){
         if(stopped)return;
-        const code=String(name||'').toUpperCase().replace(/[^A-Z0-9_.-]/g,'').slice(0,80);if(!code)return;
+        let code=String(name||'').toUpperCase().replace(/[^A-Z0-9_.-]/g,'').slice(0,80);if(!code)return;
+        if(cfg.authPage&&!code.startsWith('AUTH_'))code='AUTH_'+code;
         if(/AUTH_|PASSKEY_LOGIN/.test(code))stage='authentication';
         if(technical(data.view))stage=data.view;
         if(!data.reason&&technical(data.outcome))data={...data,reason:data.outcome};
         if(!data.reason&&['login','create'].includes(data.mode||data.authMode))data={...data,reason:'auth_'+(data.mode||data.authMode)};
         // Readiness/espera/termos desmarcados são estados normais, não erros comprovados.
-        const failed=ok===false&&/ERROR|REJECT|TIMEOUT|FAILED|NO_FORM|CTA_SUBMIT|AUTH_RESUME|CONTACT_META_PERSIST/.test(code);
+        const failed=ok===false&&/ERROR|REJECT|TIMEOUT|FAILED|NO_FORM|CTA_SUBMIT|AUTH_|CONTACT_META_PERSIST/.test(code);
         events.push({key:uuid(),name:code,ok:!failed,detail:detail(data)});
         if(events.length>250)events.shift(); // Memória limitada; a compra nunca espera a coleta.
         clearTimeout(timer);timer=setTimeout(()=>flush(),failed?50:1500);
@@ -36,7 +40,7 @@
         if(/^(CHK_SHIPPING_SET_APPLIED|CHK_REVIEW_GATE_READY|CHK_BILLING_REHYDRATE|CHECKOUT_CONTEXT_UPDATED)$/.test(code)&&!contextTimer)
             contextTimer=setTimeout(()=>{contextTimer=null;flush();},300);
     }
-    window.CTWPMLRecovery={checkpoint};
+    window.CTWPMLRecovery={checkpoint,authContext:()=>saved.trace&&saved.proof?{ctwpml_recovery_trace:saved.trace,ctwpml_recovery_proof:saved.proof}:{},flush};
     function device(){
         const ua=navigator.userAgent||'';
         let os=/Android/i.test(ua)?'Android':/iPhone|iPad|iPod/i.test(ua)?'iOS':/Windows/i.test(ua)?'Windows':/Macintosh/i.test(ua)?'macOS':/Linux/i.test(ua)?'Linux':'unknown';
@@ -71,9 +75,10 @@
             }
         });
     }
-    function payload(batch){const snap=snapshot();return {operation:begun?'append':'begin',trace:saved.trace||'',proof:saved.proof||'',page,device:device(),contact:contact(snap),checkout:{address_id:String(snap.address?.id||''),method_id:String(snap.shipping?.methodId||'')},events:batch};}
+    function payload(batch){if(cfg.authPage)return {operation:'auth',trace:saved.trace||'',proof:saved.proof||'',page,events:batch};const snap=snapshot();return {operation:begun?'append':'begin',trace:saved.trace||'',proof:saved.proof||'',page,device:device(),contact:contact(snap),checkout:{address_id:String(snap.address?.id||''),method_id:String(snap.shipping?.methodId||'')},events:batch};}
     function form(body){const f=new FormData();f.set('action','ctwpml_recovery_capture');f.set('nonce',cfg.nonce);f.set('batch',JSON.stringify(body));return f;}
     async function flush(){
+        if(cfg.authPage&&(!saved.trace||!saved.proof))return;
         if(busy||stopped||(!events.length&&begun)||!navigator.onLine)return;
         busy=true;const batch=events.splice(0,20);
         while(batch.length>1&&JSON.stringify(payload(batch)).length>18000)events.unshift(batch.pop());
@@ -93,11 +98,11 @@
     function beacon(name,data){
         if(!saved.trace||stopped)return;
         checkpoint(name,true,data);clearTimeout(timer);
-        const batch=events.slice(0,20),body=payload(batch);body.operation='append';
+        const batch=events.slice(0,20),body=payload(batch);body.operation=cfg.authPage?'auth':'append';
         // Um lote pode ser reenviado: event_key é único e o servidor ignora duplicatas.
         if(navigator.sendBeacon)navigator.sendBeacon(cfg.url,form(body));
     }
-    if(!cfg.checkout){
+    if(!cfg.checkout&&!cfg.authPage){
         // Somente retorno de uma tentativa anterior, sem começar rastreio de visitantes da home.
         if(saved.trace&&saved.proof&&Date.now()-Number(saved.at||0)<7200000){
             const body={operation:'append',trace:saved.trace,proof:saved.proof,page:saved.page||page,events:[{key:uuid(),name:'PAGE_LANDED',ok:true,detail:{navigation:routeKind(location.href),version:cfg.version}}]};

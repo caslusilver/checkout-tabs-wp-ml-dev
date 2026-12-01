@@ -22,6 +22,7 @@ function sanitize_text_field($v){return $v;}function sanitize_email($v){return $
 class WP_Error {}
 function ctwpml_auth_request_guard(...$a){return true;}function ctwpml_verify_checkout_recaptcha(...$a){return true;}function is_wp_error($v){return $v instanceof WP_Error;}function is_ssl(){return true;}
 function ctwpml_auth_diagnostic(...$a){}
+function wp_set_current_user($id){$GLOBALS['auth']=$id;}
 function wp_signon($creds,$ssl){$GLOBALS['authCalls']++;return $GLOBALS['passwordError']?new WP_Error():get_user_by('email',$creds['user_login']);}
 function ctwpml_migrate_guest_data_to_user($id){$GLOBALS['migrations']++;}
 function wp_send_json_success($data){throw new RuntimeException(json_encode(['ok'=>true,'data'=>$data]));}function wp_send_json_error($data,$status=400){throw new RuntimeException(json_encode(['ok'=>false,'data'=>$data]));}

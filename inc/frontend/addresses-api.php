@@ -153,6 +153,11 @@ function ctwpml_preserve_auth_coupons(): void {
 	WC()->session->set('ctwpml_pk_enroll_user',0);
 	if (!WC()->cart) return;
 	WC()->session->set('ctwpml_auth_coupons', array_slice(WC()->cart->get_applied_coupons(), 0, 10));
+	// Persist the current cart before WordPress changes the authentication cookie.
+	if (is_callable([WC()->cart,'set_session'])) WC()->cart->set_session();
+	if (is_callable([WC()->session,'set_customer_session_cookie'])) WC()->session->set_customer_session_cookie(true);
+	if (is_callable([WC()->session,'save_data'])) WC()->session->save_data();
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('SESSION_PERSISTED',CTWPML_Auth_Flow::facts());
 }
 add_action('woocommerce_cart_loaded_from_session', static function ($cart) {
 	if (!is_user_logged_in() || !function_exists('WC') || !WC()->session) return;
@@ -174,6 +179,9 @@ function ctwpml_migrate_guest_data_to_user(int $user_id): void {
 	$guest_selected = ctwpml_guest_get_selected_id();
 	$guest_payload_map = ctwpml_guest_address_payload_map_get();
 	$guest_contact = ctwpml_guest_contact_meta_get();
+	$cpf_before = (string)get_user_meta($user_id, '_ctwpml_cpf', true);
+	$cpf_locked_before = (bool)get_user_meta($user_id, '_ctwpml_cpf_locked', true);
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('MIGRATION_START',CTWPML_Auth_Flow::facts());
 
 	if (!empty($guest_items)) {
 		$existing = ctwpml_addresses_get_all($user_id);
@@ -216,7 +224,27 @@ function ctwpml_migrate_guest_data_to_user(int $user_id): void {
 		ctwpml_apply_contact_meta_to_user($user_id, $guest_contact, $is_admin);
 	}
 
-	ctwpml_guest_clear_session();
+	// A failed meta write must not discard the only remaining checkout draft.
+	$verified = true;
+	$saved_items = ctwpml_addresses_get_all($user_id);
+	$saved_fingerprints = array_map('ctwpml_addresses_fingerprint', $saved_items);
+	foreach ($guest_items as $item) {
+		if (is_array($item) && !in_array(ctwpml_addresses_fingerprint($item), $saved_fingerprints, true)) $verified = false;
+	}
+	$saved_map = ctwpml_address_payload_map_get($user_id);
+	foreach ($guest_payload_map as $address_id => $payload) {
+		if (is_array($payload) && !isset($saved_map[$address_id])) $verified = false;
+	}
+	if (!empty($guest_contact['whatsapp']) || !empty($guest_contact['phone_full'])) {
+		$expected_phone = ctwpml_contact_phone_for_woo((string)($guest_contact['whatsapp']??''),(string)($guest_contact['phone_full']??''),(string)($guest_contact['country_code']??''),(string)($guest_contact['dial_code']??''));
+		if (!$expected_phone['valid'] || (string)get_user_meta($user_id, '_ctwpml_whatsapp', true)!==$expected_phone['woo_digits']) $verified = false;
+	}
+	if (!empty($guest_contact['cpf'])) {
+		$expected_cpf = $cpf_locked_before && !current_user_can('manage_woocommerce') ? $cpf_before : preg_replace('/\D/', '', (string)$guest_contact['cpf']);
+		if (!$expected_cpf || (string)get_user_meta($user_id, '_ctwpml_cpf', true)!==$expected_cpf) $verified = false;
+	}
+	if ($verified) ctwpml_guest_clear_session();
+	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('MIGRATION_RESULT', ['migrationVerified'=>$verified,'hasPhone'=>(bool)get_user_meta($user_id,'_ctwpml_whatsapp',true),'hasCpf'=>(bool)get_user_meta($user_id,'_ctwpml_cpf',true)],null,$verified);
 }
 
 function ctwpml_addresses_get_all(int $user_id): array {

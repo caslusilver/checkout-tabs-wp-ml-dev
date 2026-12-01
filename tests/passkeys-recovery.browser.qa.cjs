@@ -46,7 +46,7 @@ let logged=false,actions=[],challenge=Buffer.from('recovery-browser-fixture-32-b
   }
   // Depois de autenticar a conta pelo fluxo tradicional, o convite permite criar a chave neste aparelho.
   logged=true;await page.goto('https://recovery.example.test/checkout/');await page.evaluate(()=>{window.continued=0;CTWPMLPasskeys.beforeCheckout(()=>continued++)});await page.locator('[data-ctwpml-passkey-register]').click();await page.getByText('✓ Tudo pronto!',{exact:true}).waitFor();assert.equal(registrations,2);
-  await page.locator('[data-ctwpml-passkey-dismiss]').click();await page.waitForFunction(()=>continued===1);assert.deepEqual(pageErrors,[]);
+  assert.equal(await page.locator('[data-ctwpml-passkey-dismiss]').count(),0);await page.waitForFunction(()=>continued===1);assert.deepEqual(pageErrors,[]);
   console.log('Edge: Voltar acessível e sem sobreposição; chave de outra conta explica/foca senha; dados preservados em390/1280; nova chave somente após sessão autenticada e continuidade única. Endpoints simulados.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

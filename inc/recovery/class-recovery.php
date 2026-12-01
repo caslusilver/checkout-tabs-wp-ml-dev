@@ -155,7 +155,7 @@ final class CTWPML_Recovery {
     /** Allowlist: dados livres/PII nunca são copiados do logger para o histórico técnico. */
     public static function detail(array $data): array {
         $out=[];
-        foreach (['stage','action','route','result','reason','field','navigation','version','request','source'] as $key) {
+        foreach (['stage','action','route','result','reason','field','navigation','version','request','source','owner'] as $key) {
             if (isset($data[$key])&&is_scalar($data[$key])) {
                 $v=(string)$data[$key];
                 // Códigos técnicos, não mensagens arbitrárias/URLs com parâmetros ou segredos.
@@ -163,13 +163,15 @@ final class CTWPML_Recovery {
             }
         }
         if(isset($out['request'])&&!preg_match('/^[a-f0-9-]{36}$/D',$out['request']))unset($out['request']);
+        if(isset($data['operation'])&&is_string($data['operation'])&&preg_match('/^[a-f0-9-]{36}$/D',$data['operation']))$out['operation']=$data['operation'];
+        if(in_array($data['authMethod']??null,['password','passkey','create','reset','unknown'],true))$out['authMethod']=$data['authMethod'];
         if(isset($out['version'])&&!preg_match('/^\d+\.\d+\.\d+$/D',$out['version']))unset($out['version']);
         if(isset($out['navigation'])&&!in_array($out['navigation'],['home','checkout','cart','thankyou','other','external','same','unknown'],true))unset($out['navigation']);
         if(isset($out['route'])&&!in_array($out['route'],['woo_ajax','admin_ajax'],true))unset($out['route']);
         foreach (['status','duration','line','column','width','height','sequence','elapsed','cartItems'] as $key)
             if (isset($data[$key])&&is_numeric($data[$key])) $out[$key]=max(0,min(86400000,(int)$data[$key]));
         foreach(['offer_id','order_id','journey_id','attempt']as $key)if(isset($data[$key])&&is_numeric($data[$key])&&(int)$data[$key]>0)$out[$key]=(int)$data[$key];
-        foreach (['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasPendingOrder'] as $key)
+        foreach (['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasCpf','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasPendingOrder','hasActiveKeys','simulated','migrationVerified','sameBrowser'] as $key)
             if (isset($data[$key])&&is_bool($data[$key])) $out[$key]=$data[$key];
         foreach(['requested','applied']as $key)if(isset($data[$key])&&is_string($data[$key])&&preg_match('/^[a-zA-Z0-9_:-]{1,100}$/D',$data[$key]))$out[$key]=$data[$key];
         if(isset($data['blockingReasons'])&&is_array($data['blockingReasons']))$out['blockingReasons']=array_values(array_intersect($data['blockingReasons'],['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected']));
@@ -200,7 +202,8 @@ final class CTWPML_Recovery {
     public static function capture_assets(): void {
         if (!self::settings()['enabled']||ctwpml_is_visual_editor()) return;
         wp_enqueue_script('ctwpml-recovery-capture',CHECKOUT_TABS_WP_ML_URL.'assets/js/recovery-capture.js',['jquery'],checkout_tabs_wp_ml_get_version(),false);
-        wp_localize_script('ctwpml-recovery-capture','ctwpmlRecoveryCapture',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_recovery_capture'),'version'=>checkout_tabs_wp_ml_get_version(),'cart'=>function_exists('wc_get_cart_url')?wc_get_cart_url():'','checkout'=>ctwpml_is_checkout_ui_request()]);
+        $auth_page=class_exists('CTWPML_Password_Recovery')&&CTWPML_Password_Recovery::is_page();
+        wp_localize_script('ctwpml-recovery-capture','ctwpmlRecoveryCapture',['url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_recovery_capture'),'version'=>checkout_tabs_wp_ml_get_version(),'cart'=>function_exists('wc_get_cart_url')?wc_get_cart_url():'','checkout'=>ctwpml_is_checkout_ui_request(),'authPage'=>$auth_page,'authContext'=>$auth_page?CTWPML_Password_Recovery::capture_context():[]]);
     }
     public static function capture(): void {
         nocache_headers();
@@ -215,6 +218,16 @@ final class CTWPML_Recovery {
         if (!self::settings()['enabled']||get_option('ctwpml_recovery_schema')!==self::SCHEMA) wp_send_json_error(['code'=>'disabled'],409);
         if (!self::limit('capture',120)) wp_send_json_error(['code'=>'rate_limit'],429);
         if(!is_array($body))wp_send_json_error(['code'=>'invalid_body'],400);
+        // A reset tab only appends technical events to its signed existing attempt.
+        // It must never create a lead, replace the cart snapshot or merge identities.
+        if (($body['operation']??'')==='auth') {
+            if (!$signed) wp_send_json_error(['code'=>'invalid_request'],403);
+            foreach (array_slice((array)($body['events']??[]),0,20) as $event) {
+                if (!is_array($event)) continue;
+                self::auth_event($body,(string)($event['name']??''),(array)($event['detail']??[]),($event['ok']??true)!==false,(string)($event['key']??''));
+            }
+            wp_send_json_success(['trace'=>$body['trace'],'proof'=>$body['proof']]);
+        }
         if(function_exists('WC')&&!WC()->cart&&function_exists('wc_load_cart'))wc_load_cart();
         global $wpdb;$a=self::table('attempts');$c=self::table('cases');
         $trace=(string)($body['trace']??'');$proof=(string)($body['proof']??'');
@@ -376,6 +389,15 @@ final class CTWPML_Recovery {
         }
         if($resolved){$out['freight']=$freight;$out['shipping_source']='session_rates';}else $out['shipping']='';
         return $out;
+    }
+    /** Server auth events bind only to an existing signed checkout attempt. */
+    public static function auth_event(array $context,string $name,array $detail=[],bool $ok=true,string $key=''): void {
+        if (!self::settings()['enabled']||get_option('ctwpml_recovery_schema')!==self::SCHEMA||
+            !self::valid_proof((string)($context['trace']??''),(string)($context['proof']??''))||!preg_match('/^AUTH_[A-Z_]{1,65}$/D',$name)) return;
+        global $wpdb;$a=self::table('attempts');$e=self::table('events');
+        $attempt=(int)$wpdb->get_var($wpdb->prepare("SELECT id FROM $a WHERE trace_id=%s",$context['trace']));
+        if (!$key || !preg_match('/^[a-f0-9-]{36}$/D',$key)) $key=wp_generate_uuid4();
+        if ($attempt) $wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) VALUES (%d,%s,%s,%d,%s,%s)",$attempt,$key,$name,$ok?1:0,wp_json_encode(self::detail($detail)),self::now()));
     }
     public static function attach_order($order,$data=[]): void {
         if(!self::settings()['enabled'])return;

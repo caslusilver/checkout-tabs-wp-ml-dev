@@ -5,7 +5,7 @@ function check_ajax_referer(...$args){return $GLOBALS['nonce'];}
 function sanitize_email($s){return filter_var($s,FILTER_SANITIZE_EMAIL);}function wp_unslash($s){return $s;}function is_email($s){return filter_var($s,FILTER_VALIDATE_EMAIL);}
 function get_transient($key){return $GLOBALS['count'];}function set_transient($key,$n,...$args){$GLOBALS['count']=$n;}
 function email_exists($s){return $GLOBALS['existing'];}
-class CTWPML_Passkeys {static function has_keys($id){return $GLOBALS['has'];}}
+class CTWPML_Passkeys {static function route_has_keys($id){return $GLOBALS['has'];}}
 class Email_Session {
  public array $data=[];public array $operations=[];
  function set_customer_session_cookie($value){$this->operations[]='cookie';}
