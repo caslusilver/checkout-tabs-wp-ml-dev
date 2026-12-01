@@ -49,4 +49,11 @@
 #ctwpml-preparing-overlay.is-finalizing .ctwpml-preparing-spinner{border-color:rgba(255,255,255,.3)!important;border-top-color:#fff!important}
 @media(prefers-reduced-motion:reduce){#ctwpml-preparing-overlay .ctwpml-preparing-spinner{animation-duration:2.5s}}
 
+/* Recovery is neutral processing. The existing native-order success remains separate. */
+#ctwpml-preparing-overlay.ctwpml-preparing-overlay.is-auth-recovery{background:#fff!important;color:#0075ff!important;-webkit-text-fill-color:#0075ff!important;opacity:1!important}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-center{background:transparent!important;color:#0075ff!important;-webkit-text-fill-color:#0075ff!important;max-width:440px;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-title{background:transparent!important;color:#0075ff!important;-webkit-text-fill-color:#0075ff!important;opacity:1!important;font:600 18px/1.5 system-ui,-apple-system,sans-serif}
+#ctwpml-preparing-overlay.is-auth-recovery .ctwpml-preparing-spinner{background:transparent!important;border:4px solid #d9eaff!important;border-top-color:#0075ff!important;opacity:1!important;box-shadow:none!important}
+#ctwpml-preparing-overlay.is-auth-recovery:focus{outline:none}
+
 

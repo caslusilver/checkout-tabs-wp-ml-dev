@@ -1,4 +1,40 @@
-# Autenticação e recuperação no checkout — 3.4.53
+# Autenticação e recuperação no checkout — 3.4.54
+
+## Execução 63 — último gesto após senha e convite, 3.4.54
+
+Fonte: `63 recuperacao-14-2026-12-01.json` e transcrição em `fb9d6598-b753-4798-8e7b-3182add5dee1/Texto colado.txt`, com complemento explícito do operador nesta conversa. Exportador 3.4.53, histórico misto: os dois testes mais recentes usam 3.4.52 e 3.4.53. Ambos registram `REVIEW_CHECKED` com `review_ready`, métodos/total/carrinho/termos iguais e `autoSubmit=true`. Pedidos #7075 às 18:40:33 e #7076 às 18:50:41 (Brasília). Isso confirma a efetividade da comparação corrigida em 3.4.52 para essas execuções; criação não confirma pagamento. Houve primeiro envio de recuperação aceito pelo transporte `mail` em ambos, consistente com a chegada de primeira relatada. Não calcular latência subtraindo relógios navegador/servidor.
+
+### Escopo e sequência
+
+O operador aprovou o Pix e pediu somente o refinamento da recuperação: o último envio de senha deve levar ao convite opcional e à conclusão já solicitada, evitando controles intermediários expostos e outra confirmação do pedido. O comentário de subtotal/frete da transcrição permanece sugestão, sem mudança nesta versão.
+
+1. Salvar a nova senha valida o mesmo endpoint/prova nativos. A interface fica coberta em branco, texto azul e um único spinner, sem campos/links de fundo acionáveis por toque ou teclado.
+2. Mantém o refresh técnico necessário para reconhecer a nova sessão e obter nonces próprios. A página autenticada já é renderizada com a cobertura; não expõe os botões de retomada enquanto inicializa.
+3. O endpoint protegido existente restaura o rascunho. Só com termos e intenção anterior de finalizar, a recuperação chama o adaptador atual de acesso rápido. O footer/config de convite só é habilitado nessa página quando o handoff assinado pertence à conta autenticada; `ctwpml_password=reset` sozinho não libera cadastro.
+4. O contexto de registro decide elegibilidade. Quando há convite, libera a cobertura para a pessoa ativar ou continuar sem ativar. Cadastro aceito usa o mesmo motor, feedback breve e callback atual; cancelamento/erro permitem continuar sem ativar. Sem suporte/convite elegível, segue pelo callback existente. Não cadastrar chave automaticamente.
+5. O callback guarda somente a confirmação visual de que esse convite já foi tratado e retoma a cobertura/navegação. No checkout, esse indicador impede repetir o convite opcional. Não autentica, muda preço ou dispensa validação: o servidor ainda exige conta/dono, assinatura do carrinho, total/moeda, cupons, método de frete/pagamento, política e intenção prévia de uso único.
+6. A revisão nativa pronta libera a chamada atual de confirmação automaticamente uma vez. Durante o envio, a cobertura continua neutra para essa recuperação; o sucesso verde e obrigado existentes continuam sob resultado nativo. Conta nova e login sem recuperação conservam o convite no checkout.
+
+Não foram retiradas validações nem adicionadas pausas artificiais. A rede, cálculo de frete e processamento Woo continuam com seus tempos reais. A melhoria elimina o gesto e o convite duplicados e evita a aparência de tela parada à espera de clique. Não há percentual fictício de progresso nem reenvio automático de pedido após timeout.
+
+### Contestação e rastreabilidade
+
+| Caminho | Componente / evidência |
+| --- | --- |
+| Senha aceita → sessão nova → rascunho | Endpoint/nonce nativos e logs de recuperação existentes; cobertura `CHK_AUTH_PROCESSING_SHOWN/RELEASED`. |
+| Convite na recuperação autenticada | `AUTH_RESET_PURCHASE_INVITE_START/SHOWN/COMPLETE`; `checked` só indica convite tratado, sem prova de chave. |
+| Registro, recusa ou falha/cancelamento | Eventos `CHK_PASSKEY_*` do adaptador agora usam o coletor da recuperação quando não existe estado do checkout. Nunca registrar credenciais ou senha. |
+| Total/seleção diferente ou AJAX recusado | `REVIEW_CHECKED/REVALIDATED`, libera cobertura para conferência e não envia pedido automaticamente. |
+| Tempo excedido antes do envio | Até 60 s de cobertura por documento; `CHK_AUTH_PROCESSING_TIMEOUT`, devolve controles e cancela continuação atrasada. Espera do gate continua limitada; requisição nativa de pedido mantém seu próprio tratamento. |
+| Callback de recuperação termina durante pedido | Liberação com dono `auth` não pode apagar a cobertura do dono `checkout`; handler temporário de clique é retirado antes do acionamento automático. |
+
+`passkeyInviteHandled/passwordRecovery` são indicadores locais de apresentação. Endpoints e registro continuam autenticados; indicadores não autorizam compra. `inert` é restaurado ao estado anterior dos elementos, sem desabilitar/limpar valores de formulário ou perder o rascunho. A compra não depende dos logs. Pipeline JS → servidor → export administrativo exercita os novos eventos, sem contatos, tokens, senha ou payload bancário. Na página de senha, o coletor existente prefixa eventos CHK com AUTH: por exemplo `AUTH_CHK_PASSKEY_ENROLL_SHOWN` e `AUTH_CHK_AUTH_PROCESSING_TIMEOUT`; essa normalização também é conferida no teste de exportação. O convite da recuperação usa superfície opaca e contraste protegido para não expor os controles de retomada por trás.
+
+### Verificação e próximo teste
+
+Browser 390/1280 usando markup/respostas PHP, scripts de recuperação/adaptador e continuação reais com transporte WebAuthn/Woo isolado: cobertura/foco, convite antes da volta, ativar, recusar, cancelar autorização, confirmação automática única, preço realmente alterado e retomada recusada; testa também tempo excedido e passagem de propriedade do overlay. Suites anteriores de recuperação, transferência, chaves e loaders continuam sendo verificadas. Screenshots de convite e processamento inspecionados. Esses testes não são registro de chave real, envio de e-mail, criação de pedido ou teste físico iOS/Android/PWA.
+
+Atualizar pelo Git Updater para 3.4.54 e repetir a recuperação após Confirmar compra: salvar senha → processamento → ativar/recusar acesso rápido → processamento → resultado do pedido, sem voltar a clicar em Confirmar. Repetir com cadastro e recusa da chave. Divergência real devolve a revisão. Validar também login comum sem recuperação, que deve manter o convite onde já funcionava. Rollback 3.4.53, sem migração; instalação do site não é atualizada pelo agente.
 
 ## Pix aprovado — Cartão com ação, 3.4.53
 

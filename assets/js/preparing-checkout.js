@@ -102,6 +102,21 @@
     return el;
   }
 
+  var authOwnsOverlay = false, authTimer = null, authInert = [];
+  function authTrace(name, reason) {
+    var logger = window.CCCheckoutTabsState || window.CTWPMLRecovery;
+    logger?.checkpoint?.('CHK_AUTH_PROCESSING_' + name, name !== 'TIMEOUT', { reason: reason });
+  }
+  function releaseAuthControls() {
+    clearTimeout(authTimer); authTimer = null; authOwnsOverlay = false;
+    authInert.forEach(function (item) { if (item.node.isConnected) item.node.inert = item.inert; }); authInert = [];
+  }
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Tab' && (authOwnsOverlay || (checkoutOwnsOverlay && window.CCCheckoutTabsState?.__ctwpmlPasswordRecovery))) {
+      event.preventDefault(); document.getElementById('ctwpml-preparing-overlay')?.focus({ preventScroll: true });
+    }
+  });
+
   function showOverlay() {
     var el = ensureOverlay();
     el.classList.add('is-visible');
@@ -111,7 +126,7 @@
 
   function hideOverlay() {
     // Prefetch/endereço em paralelo não podem apagar o indicador do envio final.
-    if (checkoutOwnsOverlay) return;
+    if (checkoutOwnsOverlay || authOwnsOverlay) return;
     var el = ensureOverlay();
     el.classList.remove('is-visible');
     if (document.body.classList.contains('ctwpml-preparing-busy')) window.CCCheckoutTabsState?.checkpoint?.('CHK_LOADING_HIDDEN', true, {reason:'preparing_overlay'});
@@ -126,10 +141,22 @@
 
   window.CTWPMLPrepare.showPreparingOverlay = function (message, owner) {
     try {
-      if (owner === 'checkout') checkoutOwnsOverlay = true;
-      else if (checkoutOwnsOverlay) return;
+      if (owner === 'checkout') { releaseAuthControls(); checkoutOwnsOverlay = true; }
+      else if (checkoutOwnsOverlay || (authOwnsOverlay && owner !== 'auth')) return;
       var el = ensureOverlay();
+      var authMode = owner === 'auth' || (checkoutOwnsOverlay && window.CCCheckoutTabsState?.__ctwpmlPasswordRecovery === true);
+      if (owner === 'auth' && !authOwnsOverlay) {
+        authOwnsOverlay = true;
+        authTimer = setTimeout(function () {
+          var state = window.CCCheckoutTabsState;
+          if (state) { state.__ctwpmlAuthReviewContinuation = null; state.__ctwpmlAuthProcessingExpired = true; }
+          authTrace('TIMEOUT', 'manual_review'); window.CTWPMLPrepare.hidePreparingOverlay('auth');
+        }, 60000);
+        authTrace('SHOWN', 'password_recovery');
+      }
+      if (authMode && !authInert.length) authInert = Array.from(document.body.children).filter(function (node) { return node !== el && !/^(SCRIPT|STYLE|LINK)$/.test(node.tagName); }).map(function (node) { var item = { node: node, inert: node.inert }; node.inert = true; return item; });
       el.classList.toggle('is-finalizing', checkoutOwnsOverlay);
+      el.classList.toggle('is-auth-recovery', authMode);
       el.setAttribute('role', 'status');
       el.setAttribute('aria-live', 'polite');
       el.setAttribute('aria-busy', 'true');
@@ -138,20 +165,33 @@
         if (titleEl && message) titleEl.textContent = String(message);
       } catch (e1) {}
       showOverlay();
+      if (authMode) { el.tabIndex = -1; el.focus({ preventScroll: true }); }
       log('Overlay exibido', { message: message || '' });
     } catch (e0) {}
   };
 
-  window.CTWPMLPrepare.hidePreparingOverlay = function () {
+  window.CTWPMLPrepare.hidePreparingOverlay = function (owner) {
     try {
+      if (checkoutOwnsOverlay && owner === 'auth') return;
+      if (authOwnsOverlay && owner !== 'auth') return;
+      if (authOwnsOverlay) authTrace('RELEASED', 'password_recovery');
+      releaseAuthControls();
       checkoutOwnsOverlay = false;
       var el = ensureOverlay();
-      el.classList.remove('is-finalizing');
+      el.classList.remove('is-finalizing', 'is-auth-recovery');
       el.setAttribute('aria-busy', 'false');
       hideOverlay();
       log('Overlay ocultado');
     } catch (e0) {}
   };
+
+  // A protected server snapshot controls purchase authorization; this flag only covers its UI.
+  try {
+    var recoverySnapshot = JSON.parse(sessionStorage.getItem('ctwpml_password_purchase_snapshot_v1') || 'null');
+    if (recoverySnapshot?.passwordRecovery && recoverySnapshot.resumeAfterAuth && recoverySnapshot.termsChecked && (recoverySnapshot.autoSubmit || recoverySnapshot.verifyAutoSubmit)) {
+      window.CTWPMLPrepare.showPreparingOverlay('Conferindo os dados da sua compra…', 'auth');
+    }
+  } catch (_) {}
 
   // Preparar checkout quando usuário demonstra intenção de compra.
   // Não abre login (apenas informa needsLogin) e nunca deve “quebrar” o fluxo.

@@ -116,7 +116,11 @@ final class CTWPML_Passkeys {
         $version = checkout_tabs_wp_ml_get_version();
         wp_enqueue_style('ctwpml-passkeys', CHECKOUT_TABS_WP_ML_URL . 'assets/css/passkeys.css', [], $version);
         wp_enqueue_script('ctwpml-passkeys', CHECKOUT_TABS_WP_ML_URL . 'assets/js/passkeys.js', [], $version, true);
-        wp_localize_script('ctwpml-passkeys', 'ctwpmlPasskeyConfig', ['debug'=>function_exists('checkout_tabs_wp_ml_is_debug_enabled') && checkout_tabs_wp_ml_is_debug_enabled(), 'ajax'=>admin_url('admin-ajax.php'), 'checkEmailNonce'=>wp_create_nonce('ctwpml_check_email'), 'loginErrors'=>self::login_errors(), 'registerErrors'=>self::register_errors(), 'checkout'=>ctwpml_is_checkout_ui_request() || (bool)self::$handoff_order, 'cart'=>function_exists('is_cart') && is_cart(), 'checkoutUrl'=>function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : '', 'afterOrder'=>self::$handoff_order ? self::$handoff_order->get_checkout_order_received_url() : '', 'afterOrderId'=>self::$handoff_order ? self::$handoff_order->get_id() : 0, 'loggedIn'=>is_user_logged_in(), 'account'=>function_exists('wc_get_page_permalink') ? wc_get_page_permalink('myaccount') : wp_login_url()]);
+        wp_localize_script('ctwpml-passkeys', 'ctwpmlPasskeyConfig', ['debug'=>function_exists('checkout_tabs_wp_ml_is_debug_enabled') && checkout_tabs_wp_ml_is_debug_enabled(), 'ajax'=>admin_url('admin-ajax.php'), 'checkEmailNonce'=>wp_create_nonce('ctwpml_check_email'), 'loginErrors'=>self::login_errors(), 'registerErrors'=>self::register_errors(), 'checkout'=>ctwpml_is_checkout_ui_request() || self::password_purchase_ready() || (bool)self::$handoff_order, 'cart'=>function_exists('is_cart') && is_cart(), 'checkoutUrl'=>function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : '', 'afterOrder'=>self::$handoff_order ? self::$handoff_order->get_checkout_order_received_url() : '', 'afterOrderId'=>self::$handoff_order ? self::$handoff_order->get_id() : 0, 'loggedIn'=>is_user_logged_in(), 'account'=>function_exists('wc_get_page_permalink') ? wc_get_page_permalink('myaccount') : wp_login_url()]);
+    }
+    private static function password_purchase_ready(): bool {
+        return class_exists('CTWPML_Password_Recovery') && CTWPML_Password_Recovery::is_page() &&
+            class_exists('CTWPML_Password_Purchase') && CTWPML_Password_Purchase::available();
     }
     public static function context(): void {
         nocache_headers();
@@ -185,7 +189,7 @@ final class CTWPML_Passkeys {
         echo self::card('account');
     }
     public static function footer(): void {
-        if (!self::available() || (!ctwpml_is_checkout_ui_request() && !self::$handoff_order)) return;
+        if (!self::available() || (!ctwpml_is_checkout_ui_request() && !self::password_purchase_ready() && !self::$handoff_order)) return;
         if (is_user_logged_in()) { echo '<div id="ctwpml-passkey-enroll" hidden role="dialog" aria-modal="true" aria-label="Ativar acesso rápido">'.self::invitation().'</div>'; return; }
         echo '<div id="ctwpml-passkey-entry" hidden><div class="ctwpml-passkey-dialog" role="dialog" aria-modal="true" aria-label="Recuperar dados salvos">'.self::card().'<button type="button" class="ctwpml-passkey-other" data-ctwpml-passkey-skip>Continuar sem recuperar meus dados</button><p>Primeira compra ou sem acesso salvo? Você pode preencher seus dados e continuar.</p></div></div>';
     }
