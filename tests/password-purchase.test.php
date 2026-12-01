@@ -20,13 +20,13 @@ class PurchaseCart {
  function add_to_cart($id,$qty,$vid,$var,$extra){if($this->badProduct)return false;$this->items['item']=['product_id'=>$id,'quantity'=>$qty,'variation_id'=>$vid,'variation'=>$var,'key'=>'item']+$extra;return 'item';}
 }
 class PurchaseCustomer {public $props=[];function get_data(){return ['billing'=>['first_name'=>'Fixture','phone'=>'fixture-phone'],'shipping'=>['address_1'=>'Test street'],'password'=>'do-not-store'];}function set_props($v){$this->props=$v;}}
-function purchaseFlow($same=false){
- $GLOBALS['transients']=[];$GLOBALS['auth']=0;$GLOBALS['nonce']=true;$GLOBALS['locked']=true;$_COOKIE=[];
+function purchaseFlow($same=false,$accepted=true){
+ $GLOBALS['purchaseOptions']=[];$GLOBALS['transients']=[];$GLOBALS['auth']=0;$GLOBALS['nonce']=true;$GLOBALS['locked']=true;$_COOKIE=[];
  $_SERVER=['REQUEST_METHOD'=>'POST','HTTP_ORIGIN'=>'https://shop.example.test'];
  $GLOBALS['session']=new PurchaseSession();$GLOBALS['purchaseCart']=new PurchaseCart();$GLOBALS['purchaseCustomer']=new PurchaseCustomer();
  $c=$GLOBALS['purchaseCart'];$c->items=['item'=>['product_id'=>7,'quantity'=>2,'variation_id'=>0,'variation'=>[],'key'=>'item','ctwpml_grams'=>12]];
  $s=$GLOBALS['session'];$s->set('chosen_shipping_methods',['flat_rate:3']);$s->set('ctwpml_guest_address_payload_by_address',['addr'=>['rates'=>['flat_rate:3']]]);$s->set('ctwpml_guest_contact_meta',['cpf'=>'fixture-cpf']);
- $snapshot=['view'=>'review','resumeAfterAuth'=>true,'authEmail'=>'fixture@example.test','termsChecked'=>true,'autoSubmit'=>true,'selectedAddressId'=>'addr','selectedPaymentMethod'=>'pix',
+ $snapshot=['view'=>'review','resumeAfterAuth'=>true,'authEmail'=>'fixture@example.test','termsChecked'=>$accepted,'autoSubmit'=>true,'selectedAddressId'=>'addr','selectedPaymentMethod'=>'pix',
   'addressSnapshot'=>['id'=>'addr','number'=>'12','complement'=>'A'],'billingSnapshot'=>['phone'=>'fixture-phone'],'formSnapshot'=>['nome'=>'Fixture','comp'=>'A'],
   'selectedShipping'=>['methodId'=>'flat_rate:3','label'=>'Delivery','cost'=>0],'cart'=>['forged-product'=>999]];
  $GLOBALS['purchaseSnapshot']=$snapshot;$_POST=['checkout_snapshot'=>json_encode($snapshot),'ctwpml_recovery_trace'=>'trace','ctwpml_recovery_proof'=>'proof'];$flow=str_repeat('d',64);CTWPML_Password_Purchase::capture($flow,42,'fixture@example.test');
@@ -53,11 +53,14 @@ $r=purchaseCall();yes($r->ok&&$r->data['completed']&&str_contains($r->data['redi
 $currentHook='woocommerce_add_to_cart';CTWPML_Password_Purchase::changed();yes(!$session->get('ctwpml_password_purchase_flow'),'New intentional purchase blocked by previous order');$currentHook='';
 $flow=purchaseFlow(true);$r=purchaseCall();yes($r->ok&&$r->data['autoSubmit'],'Same-browser intent was lost');
 $flow=purchaseFlow();$purchaseCart->items=['other'=>['product_id'=>8,'quantity'=>1]];$r=purchaseCall();yes($r->ok&&$r->data['conflict']&&isset($purchaseCart->items['other']),'Different cart silently replaced');
-$_POST+=['replace_cart'=>'1','cart_revision'=>$r->data['cartRevision']];$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Explicit replacement bypassed review');
+$_POST+=['replace_cart'=>'1','cart_revision'=>$r->data['cartRevision']];$r=purchaseCall();yes($r->ok&&$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Explicit replacement lost terms or bypassed review');
 $flow=purchaseFlow();$purchaseCart->items=['other'=>['product_id'=>8,'quantity'=>1]];$r=purchaseCall();$_POST+=['replace_cart'=>'1','cart_revision'=>$r->data['cartRevision']];$purchaseCart->items['other']['quantity']=3;yes(!purchaseCall()->ok&&$purchaseCart->items['other']['quantity']===3,'Newer cart overwritten');
 $flow=purchaseFlow();$session->stored['guest']['cart']=[];yes(!purchaseCall()->ok&&!$purchaseCart->items,'Removed source product resurrected');
 $flow=purchaseFlow();$purchaseCart->badProduct=true;yes(!purchaseCall()->ok&&!$purchaseCart->items,'Unavailable product bypassed native validation');
-$flow=purchaseFlow(true);$purchaseCart->price=12;$r=purchaseCall();yes($r->ok&&!$r->data['autoSubmit']&&!$r->data['snapshot']['termsChecked'],'Changed price was auto-confirmed');
+$flow=purchaseFlow(true);$purchaseCart->price=12;$r=purchaseCall();yes($r->ok&&!$r->data['autoSubmit']&&$r->data['snapshot']['termsChecked'],'Changed price was auto-confirmed or policy acceptance lost');
+$flow=purchaseFlow(true,false);$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Policy acceptance was fabricated');
+$flow=purchaseFlow(true);$purchaseOptions['checkout_tabs_wp_ml_privacy_policy_url']='https://shop.example.test/new-policy/';$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Changed policy reused an old acceptance');yes(!purchaseCall()->data['snapshot']['termsChecked'],'Replay restored superseded policy acceptance');
+$flow=purchaseFlow(true);$record=pRecord($flow);$record['total']='25.0';$transients['ctwpml_reset_purchase_'.hash('sha256',$flow)]=$record;$r=purchaseCall();yes($r->ok&&$r->data['autoSubmit']&&$r->data['snapshot']['termsChecked'],'Money formatting alone invalidated a matching review');
 $flow=purchaseFlow();$auth=99;yes(purchaseCall()->status===403,'Wrong account received draft');
 $flow=purchaseFlow();$nonce=false;yes(purchaseCall()->status===403,'Nonce ignored');$nonce=true;$_SERVER['HTTP_ORIGIN']='https://evil.example';yes(purchaseCall()->status===403,'Origin ignored');
 $flow=purchaseFlow();$_COOKIE['ctwpml_password_purchase'].='x';yes(purchaseCall()->status===403,'Tampered cookie accepted');

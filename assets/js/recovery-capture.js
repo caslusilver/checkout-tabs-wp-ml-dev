@@ -15,7 +15,7 @@
         if(typeof input.operation==='string'&&/^[a-f0-9-]{36}$/.test(input.operation))out.operation=input.operation;
         if(['password','passkey','create','reset','unknown'].includes(input.authMethod))out.authMethod=input.authMethod;
         for(const k of ['status','duration','line','column','width','height','attempt'])if(Number.isFinite(input[k]))out[k]=input[k];
-        for(const k of ['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasCpf','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasActiveKeys','simulated','migrationVerified','sameBrowser'])if(typeof input[k]==='boolean')out[k]=input[k];
+        for(const k of ['hasRedirect','hidden','online','persisted','checked','pending','billingReady','paymentReady','appliedMatch','totalsReady','pendingWooUpdate','pendingShipping','hasEmail','hasPhone','hasCpf','hasAddressId','hasBillingSnapshot','hasFormSnapshot','autoSubmit','resumeAfterAuth','isLoggedIn','hasActiveKeys','simulated','migrationVerified','sameBrowser','sameTotal','sameCart','termsPreserved'])if(typeof input[k]==='boolean')out[k]=input[k];
         for(const k of ['requested','applied'])if(typeof input[k]==='string'&&/^[a-zA-Z0-9_:-]{1,100}$/.test(input[k]))out[k]=input[k];
         if(Array.isArray(input.blockingReasons))out.blockingReasons=input.blockingReasons.filter(v=>['shipping_pending','woo_update_pending','totals_unavailable','shipping_method_unconfirmed','billing_incomplete','payment_unselected'].includes(v));
         return out;

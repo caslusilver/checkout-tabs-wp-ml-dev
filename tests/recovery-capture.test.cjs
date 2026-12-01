@@ -85,7 +85,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_REQUESTED',true,{owner:'password_recovery'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_ERROR',false,{owner:'password_recovery',reason:'missing_dialog'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_FALLBACK',true,{owner:'password_recovery',reason:'native_link',navigation:'other'});
- c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_PURCHASE_RESTORED',true,{operation,owner:'password_recovery',sameBrowser:false,autoSubmit:false,reason:'review_ready'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_PURCHASE_RESTORED',true,{operation,owner:'password_recovery',sameBrowser:false,autoSubmit:false,sameTotal:false,sameCart:true,termsPreserved:true,reason:'review_changed'});
  await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED')));
  assert.ok(c.calls.every(b=>b.operation==='auth'&&!('contact' in b)&&!('checkout' in b)));
  const events=c.calls.flatMap(b=>b.events);const result=events.find(e=>e.name==='AUTH_REQUEST_RESULT');assert.equal(result.ok,false);assert.equal(result.detail.operation,operation);
@@ -95,6 +95,6 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  assert.equal(exported.ok,0);assert.equal(exported.detail.operation,operation);assert.equal(exported.detail.owner,'password_recovery');assert.equal(exported.detail.sameBrowser,false);
  const openError=report.events.find(e=>e.name==='AUTH_RESET_OPEN_ERROR');assert.equal(openError.ok,0);assert.equal(openError.detail.reason,'missing_dialog');
  assert.equal(report.events.find(e=>e.name==='AUTH_RESET_FALLBACK').detail.reason,'native_link');
- const handoff=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED');assert.equal(handoff.detail.sameBrowser,false);assert.equal(handoff.detail.autoSubmit,false);assert.equal(handoff.detail.reason,'review_ready');assert.equal(handoff.detail.operation,operation);
+ const handoff=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED');assert.equal(handoff.detail.sameBrowser,false);assert.equal(handoff.detail.autoSubmit,false);assert.equal(handoff.detail.reason,'review_changed');assert.equal(handoff.detail.operation,operation);assert.equal(handoff.detail.sameTotal,false);assert.equal(handoff.detail.sameCart,true);assert.equal(handoff.detail.termsPreserved,true);
  assert.ok(!out.stdout.includes('private-password')&&!out.stdout.includes('private@example.test'));
 });

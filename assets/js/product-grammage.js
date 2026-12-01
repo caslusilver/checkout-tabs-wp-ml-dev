@@ -143,7 +143,9 @@
             q('[data-confirm-total]').textContent = `${(selected + bonus) * quantity()} g`;
             q('[data-confirm-description]').textContent = `${quantity()} ${quantity() === 1 ? 'unidade' : 'unidades'} de ${selected} g${bonus ? ` + ${bonus} g de brinde por unidade` : ''}.`;
             confirmation.showModal();
-            q('[data-cancel]').focus();
+            // Announce the quantity without presenting an action as a highlighted warning.
+            const heading = confirmation.querySelector('h2');
+            if (heading) { heading.tabIndex = -1; heading.focus({preventScroll:true}); }
         }
         confirmation.addEventListener('close', () => { pendingSelection = null; });
         q('[data-cancel]').addEventListener('click', () => confirmation.close());

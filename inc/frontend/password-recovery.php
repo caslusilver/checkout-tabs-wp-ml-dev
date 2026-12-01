@@ -85,6 +85,7 @@ final class CTWPML_Password_Recovery {
         add_filter('pre_wp_mail',[__CLASS__,'mail_shortcircuit'],PHP_INT_MAX,2);
         add_action('wp_mail_succeeded',[__CLASS__,'mail_accepted']);
         add_action('wp_mail_failed',[__CLASS__,'mail_failed']);
+        $mailStarted=hrtime(true);
         try { $result=retrieve_password($email); }
         catch (Throwable $error) { $result=new WP_Error('mail_unavailable'); }
         finally {
@@ -96,7 +97,7 @@ final class CTWPML_Password_Recovery {
             remove_action('wp_mail_succeeded',[__CLASS__,'mail_accepted']);remove_action('wp_mail_failed',[__CLASS__,'mail_failed']);self::$mail=[];
         }
         $reason=$mail['transport']!=='not_observed'?$mail['transport']:(is_wp_error($result)?'request_failed':(($mail['allowed']??true)===false?'suppressed_by_policy':(!empty($mail['message_empty'])?'message_suppressed':'request_completed')));
-        CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>$reason],null,!is_wp_error($result));
+        CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>$reason,'result'=>$reuse?'resend':'first_request','duration'=>(int)round((hrtime(true)-$mailStarted)/1000000)],null,!is_wp_error($result));
         wp_send_json_success($answer+['statusNonce'=>$status_nonce,'retryAfter'=>10]);
     }
     public static function mail_policy($send,$login,$user) {
