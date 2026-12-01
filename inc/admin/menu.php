@@ -86,7 +86,7 @@ function checkout_tabs_wp_ml_render_admin_page(): void {
 	}
 
 	$tab = isset($_GET['tab']) ? sanitize_key((string) $_GET['tab']) : 'integracoes';
-	if (!in_array($tab, ['integracoes', 'horarios', 'campos', 'styles', 'debug', 'obrigado'], true)) {
+	if (!in_array($tab, ['integracoes', 'horarios', 'campos', 'styles', 'debug', 'obrigado', 'chat'], true)) {
 		$tab = 'integracoes';
 	}
 
@@ -152,6 +152,7 @@ function checkout_tabs_wp_ml_render_admin_page(): void {
 		($tab === 'debug' ? 'nav-tab-active' : '') .
 		'" data-tab="debug">Debug</a>';
 	echo '<a class="nav-tab ctwpml-admin-tab ' . ($tab === 'obrigado' ? 'nav-tab-active' : '') . '" data-tab="obrigado" href="' . esc_url(admin_url('admin.php?page=' . CHECKOUT_TABS_WP_ML_SETTINGS_PAGE . '&tab=obrigado')) . '">Página de obrigado</a>';
+	echo '<a class="nav-tab ctwpml-admin-tab ' . ($tab === 'chat' ? 'nav-tab-active' : '') . '" data-tab="chat" href="' . esc_url(admin_url('admin.php?page=' . CHECKOUT_TABS_WP_ML_SETTINGS_PAGE . '&tab=chat')) . '">Chat</a>';
 	echo '</nav>';
 
 	echo '<form method="post" action="options.php" style="margin-top: 16px;">';
@@ -160,6 +161,7 @@ function checkout_tabs_wp_ml_render_admin_page(): void {
 
 	echo '<div id="ctwpml-admin-tabs-content">';
 	CTWPML_Thankyou::admin($tab);
+	echo '<div class="ctwpml-admin-tab-panel" data-tab="chat" style="'.($tab==='chat'?'':'display:none;').'"><h2>Chat durante a compra</h2><p>Libere os campos e botões que o balão de atendimento pode cobrir no celular.</p><input type="hidden" name="ctwpml_hide_chatwoot_checkout" value="0"><label><input type="checkbox" name="ctwpml_hide_chatwoot_checkout" value="1" '.checked(1,(int)get_option('ctwpml_hide_chatwoot_checkout',0),false).'> Ocultar Chatwoot durante o checkout e a recuperação de senha</label><p class="description">Atua no SDK já instalado. Home, página de obrigado e demais páginas mantêm a configuração atual. Salve e recarregue o checkout para aplicar.</p></div>';
 
 	$style_integracoes = ($tab === 'integracoes') ? '' : 'display:none;';
 	echo '<div class="ctwpml-admin-tab-panel" data-tab="integracoes" style="' . esc_attr($style_integracoes) . '">';

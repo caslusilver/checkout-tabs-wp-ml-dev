@@ -15,7 +15,7 @@ function apply_filters($name,$value,...$args){$items=$GLOBALS['hooks'][$name]??[
 
 function nocache_headers(){}function wp_parse_url($url,$part=-1){return parse_url($url,$part);}function home_url($p='/'){return 'https://shop.example.test'.$p;}function site_url($p='/'){return home_url($p);}function network_site_url($p,$scheme=null){return home_url('/'.$p);}function wc_get_checkout_url(){return home_url('/checkout/');}function wc_get_cart_url(){return home_url('/cart/');}
 function wp_salt($s){return 'fixture-salt-'.$s;}function wp_json_encode($v){return json_encode($v);}function wp_generate_uuid4(){return '12345678-1234-1234-1234-123456789abc';}
-function checkout_tabs_wp_ml_get_version(){return '3.4.50';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
+function checkout_tabs_wp_ml_get_version(){return '3.4.51';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
 function get_user_meta($id,$k,$single){return $GLOBALS['meta'][$id][$k]??'';}function update_user_meta($id,$k,$v){$GLOBALS['meta'][$id][$k]=$v;}function delete_user_meta($id,$k){unset($GLOBALS['meta'][$id][$k]);}
 function current_user_can(...$a){return $GLOBALS['admin'];}function user_can($id,$cap){return $id===1;}function absint($v){return abs((int)$v);}
 function get_user_by($field,$v){return $GLOBALS['exists']?new WP_User():false;}function is_wp_error($v){return $v instanceof WP_Error;}function check_ajax_referer(...$a){return $GLOBALS['nonce'];}

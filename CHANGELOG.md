@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.51] - 2026-12-01
+
+- Recuperação dá 5 px de respiro aos campos e remove a rolagem interna estreita; a área completa rola com envio acessível. Confirmação de senha indica igualdade em verde e diferença em vermelho com mensagem acessível, sem registrar o conteúdo.
+- E-mail sugere Gmail, Hotmail e Outlook após o arroba, por escolha explícita, preservando o nome digitado e a sincronização existente. Domínios personalizados continuam livres; Hotmail/Outlook não são tratados como o mesmo endereço.
+- Retomada de compra já confirmada reaproveita a intenção após prova nativa de identidade, inclusive ao abrir o e-mail em outro contexto. Diferença provisória de total pode ser revalidada uma única vez após a revisão nativa pronta; valor, itens, política, cupom ou seleção realmente alterados mantêm conferência manual. Logs comparam componentes do total por booleanos, sem valores pessoais.
+- Nova aba Chat permite ocultar o Chatwoot só no checkout e na recuperação, via SDK existente e CSS restrito; desativada por padrão. Home, obrigado e demais páginas preservam a configuração. Pix permanece igual; alternativas visuais seguem em prévia para aprovação.
+
 ## [v3.4.50] - 2026-12-01
 
 - Nova senha, confirmação e alternativa de login na recuperação têm mostrar/ocultar senha acessível, preservando texto/foco; valores voltam a ficar mascarados ao ocultar a página ou limpar o formulário. Nenhuma senha entra nos logs.

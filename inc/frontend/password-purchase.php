@@ -61,6 +61,16 @@ final class CTWPML_Password_Purchase {
         $precision=function_exists('wc_get_price_decimals')?max(0,min(8,wc_get_price_decimals())):2;
         return is_numeric($before)&&is_numeric($after)&&number_format((float)$before,$precision,'.','')===number_format((float)$after,$precision,'.','');
     }
+    private static function parts(): array {
+        $out=[];$cart=WC()->cart;
+        foreach(['Shipping'=>'get_shipping_total','Products'=>'get_cart_contents_total','Discount'=>'get_discount_total','Tax'=>'get_total_tax','Fee'=>'get_fee_total']as $name=>$method)
+            if(is_callable([$cart,$method]))$out[$name]=(string)$cart->$method();
+        return $out;
+    }
+    private static function compare_parts(array $record): array {
+        $out=[];foreach(self::parts()as $name=>$value)if(isset($record['parts'][$name]))$out['same'.$name.'Total']=self::same_total($record['parts'][$name],$value);
+        return $out;
+    }
     public static function init(): void {
         add_action('wp_ajax_ctwpml_password_purchase_resume',[__CLASS__,'resume']);
         add_action('woocommerce_after_checkout_validation',[__CLASS__,'validate_order'],999,2);
@@ -97,7 +107,7 @@ final class CTWPML_Password_Purchase {
             $r=['user'=>$user,'source'=>(string)WC()->session->get_customer_id(),'cart'=>$cart,'signature'=>self::signature($cart),'session'=>$data,
                 'coupons'=>array_slice(WC()->cart->get_applied_coupons(),0,10),'total'=>(string)WC()->cart->get_total('edit'),'snapshot'=>$snapshot,
                 'customer'=>WC()->customer?array_intersect_key(WC()->customer->get_data(),['billing'=>true,'shipping'=>true]):[],
-                'termsRevision'=>self::terms_revision(),'currency'=>function_exists('get_woocommerce_currency')?get_woocommerce_currency():'',
+                'termsRevision'=>self::terms_revision(),'currency'=>function_exists('get_woocommerce_currency')?get_woocommerce_currency():'','parts'=>self::parts(),
                 'expires'=>time()+1800,'status'=>'waiting','context'=>CTWPML_Auth_Flow::context()];
             self::save($flow,$r);WC()->session->set(self::SESSION,$flow);WC()->cart->set_session();WC()->session->set_customer_session_cookie(true);WC()->session->save_data();
             self::event('SAVED',$r,['cartItems'=>count($cart),'hasBillingSnapshot'=>!empty($snapshot['billingSnapshot'])]);
@@ -146,9 +156,25 @@ final class CTWPML_Password_Purchase {
                 if (!hash_equals($r['owner'],hash('sha256',(string)$session->get_customer_id()))) throw new DomainException('another_context');
                 $snapshot=$r['snapshot'];$snapshot['autoSubmit']=false;
                 $snapshot['termsChecked']=!empty($snapshot['termsChecked'])&&isset($r['termsRevision'])&&hash_equals($r['termsRevision'],self::terms_revision());
-                // A replay never restores old items or repeats automatic submission.
+                // A replay never restores old items or repeats a consumed automatic intent.
                 if (self::signature(self::cart())!==$r['claimed_signature']) throw new DomainException('destination_changed');
-                $result=['snapshot'=>$snapshot,'redirect'=>wc_get_checkout_url(),'autoSubmit'=>false];
+                if(($_POST['confirm_review']??'')==='1'){
+                    // Recheck after the normal checkout has restored shipping/billing/totals.
+                    // This consumes only a prior explicit submit intent; never changes prices.
+                    $sameTotal=self::same_total($r['total'],$cart->get_total('edit'))&&($r['currency']??'')===(function_exists('get_woocommerce_currency')?get_woocommerce_currency():'');
+                    $shipping=(array)$session->get('chosen_shipping_methods',[]);
+                    $selection=$shipping===(array)($r['session']['chosen_shipping_methods']??[])&&
+                        (string)$session->get('chosen_payment_method','')===(string)($snapshot['selectedPaymentMethod']??'');
+                    $coupons=$cart->get_applied_coupons();$original=$r['coupons'];sort($coupons);sort($original);
+                    $allowed=!empty($r['autoReviewPending'])&&$snapshot['termsChecked']&&$sameTotal&&$selection&&$coupons===$original;
+                    $r['autoReviewPending']=false;self::save($flow,$r);
+                    $result=['autoSubmit'=>$allowed];
+                    self::event('REVIEW_CHECKED',$r,array_merge(['autoSubmit'=>$allowed,'sameTotal'=>$sameTotal,'sameCart'=>true,'termsPreserved'=>$snapshot['termsChecked'],
+                        'reason'=>$allowed?'review_ready':(!$selection?'selection_changed':'manual_review')],self::compare_parts($r)));
+                }else{
+                    $snapshot['verifyAutoSubmit']=!empty($r['autoReviewPending']);
+                    $result=['snapshot'=>$snapshot,'redirect'=>wc_get_checkout_url(),'autoSubmit'=>false];
+                }
             }
             else {
                 if (!empty($r['changed'])) throw new DomainException('source_changed');
@@ -187,8 +213,12 @@ final class CTWPML_Password_Purchase {
                     $sameCart=self::signature(self::cart())===$r['signature'];$unchanged=$sameTotal&&$sameCart&&!$different;
                     // Acceptance belongs to the policy, independently of a final review of updated prices/items.
                     $snapshot['termsChecked']=!empty($snapshot['termsChecked'])&&isset($r['termsRevision'])&&hash_equals($r['termsRevision'],self::terms_revision());
-                    // A different browser proves the account, but has not approved this browser's review.
-                    $snapshot['autoSubmit']=!empty($r['sameBrowser'])&&$unchanged&&!empty($snapshot['autoSubmit'])&&$snapshot['termsChecked'];
+                    // Native email proof binds the same account/intent even across browser contexts.
+                    // A provisional total difference is checked again only after native review readiness.
+                    $canAuto=!$different&&$sameCart&&!empty($snapshot['autoSubmit'])&&$snapshot['termsChecked'];
+                    $snapshot['autoSubmit']=$unchanged&&$canAuto;
+                    $snapshot['verifyAutoSubmit']=$canAuto&&!$snapshot['autoSubmit'];
+                    $r['autoReviewPending']=$snapshot['verifyAutoSubmit'];
                     $r['status']='claimed';$r['snapshot']=$snapshot;$r['owner']=hash('sha256',(string)$session->get_customer_id());$r['claimed_signature']=self::signature(self::cart());
                     self::save($flow,$r);$session->set(self::SESSION,$flow);
                     $session->set('ctwpml_pk_expected_user',(int)$r['user']);
@@ -197,8 +227,8 @@ final class CTWPML_Password_Purchase {
                     $session->set_customer_session_cookie(true);$session->save_data();
                     if (is_callable([$cart,'persistent_cart_update'])) $cart->persistent_cart_update();
                     $result=['snapshot'=>$snapshot,'redirect'=>add_query_arg(['ctwpml_session_refresh'=>time(),'ctwpml_password_resumed'=>'1'],wc_get_checkout_url()),'autoSubmit'=>$snapshot['autoSubmit']];
-                    self::event('RESTORED',$r,['sameBrowser'=>(bool)$r['sameBrowser'],'autoSubmit'=>$snapshot['autoSubmit'],'cartItems'=>count($r['cart']),
-                        'sameTotal'=>$sameTotal,'sameCart'=>$sameCart,'termsPreserved'=>$snapshot['termsChecked'],'reason'=>$unchanged?'review_ready':'review_changed']);
+                    self::event('RESTORED',$r,array_merge(['sameBrowser'=>(bool)$r['sameBrowser'],'autoSubmit'=>$snapshot['autoSubmit'],'cartItems'=>count($r['cart']),
+                        'sameTotal'=>$sameTotal,'sameCart'=>$sameCart,'termsPreserved'=>$snapshot['termsChecked'],'reason'=>$unchanged?'review_ready':'review_changed'],self::compare_parts($r)));
                 }
             }
         } catch (Throwable $error) { $failure=$error instanceof DomainException?$error->getMessage():'resume_failed';self::event('REJECTED',$r??[],['reason'=>$failure],false); }

@@ -280,7 +280,7 @@
     };
     function ctwpmlContinueAuthReview(snapshot) {
       var token = {}; state.__ctwpmlAuthReviewContinuation = token;
-      var deadline = Date.now() + 15000;
+      var deadline = Date.now() + 45000;
       function attempt() {
         if (state.__ctwpmlAuthReviewContinuation !== token) return;
         var sameSelection = snapshot.selectedShipping && state.selectedShipping && snapshot.selectedShipping.methodId === state.selectedShipping.methodId && snapshot.selectedPaymentMethod === state.selectedPaymentMethod;
@@ -291,6 +291,22 @@
         }
         var button = $('#ctwpml-review-confirm').first();
         if (!document.hidden && ctwpmlReviewGateIsReady() && button.length && !button.prop('disabled')) {
+          if(snapshot.verifyAutoSubmit){
+            snapshot.verifyAutoSubmit=false;
+            var config=window.ctwpmlPasswordConfig;
+            if(!config || !config.purchaseNonce){state.__ctwpmlAuthReviewContinuation=null;return;}
+            button.one('click.ctwpmlAutoReview',function(){state.__ctwpmlAuthReviewContinuation=null;});
+            state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATE',true,{});
+            $.ajax({url:config.ajax,type:'POST',data:Object.assign({},window.CTWPMLRecovery?.authContext?.(),{action:'ctwpml_password_purchase_resume',_ajax_nonce:config.purchaseNonce,confirm_review:'1'}),timeout:12000})
+              .done(function(response){
+                if(state.__ctwpmlAuthReviewContinuation!==token)return;
+                state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATED',!!(response&&response.success),{autoSubmit:!!response?.data?.autoSubmit});
+                if(response&&response.success&&response.data.autoSubmit){snapshot.autoSubmit=true;attempt();}
+                else state.__ctwpmlAuthReviewContinuation=null;
+              }).fail(function(){if(state.__ctwpmlAuthReviewContinuation===token)state.__ctwpmlAuthReviewContinuation=null;state.checkpoint?.('CHK_AUTH_RESUME_REVALIDATED',false,{reason:'request_failed'});})
+              .always(function(){button.off('click.ctwpmlAutoReview');});
+            return;
+          }
           state.__ctwpmlAuthReviewContinuation = null;
           state.checkpoint?.('CHK_AUTH_RESUME_AUTO_CONTINUE', true, {});
           button.trigger('click');return;
@@ -3282,7 +3298,7 @@
               if (typeof state.checkpoint === 'function') {
                 state.checkpoint('CHK_AUTH_RESUME_APPLIED', true, { termsChecked: resumeTerms, autoSubmit: !!authResumeContext.autoSubmit });
               }
-              if (authResumeContext.autoSubmit && resumeTerms) {
+              if ((authResumeContext.autoSubmit || authResumeContext.verifyAutoSubmit) && resumeTerms) {
                 ctwpmlContinueAuthReview(authResumeContext);
               }
               clearAuthResumeSnapshot();
