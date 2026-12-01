@@ -105,6 +105,8 @@
   function showOverlay() {
     var el = ensureOverlay();
     el.classList.add('is-visible');
+    if (!document.body.classList.contains('ctwpml-preparing-busy')) window.CCCheckoutTabsState?.checkpoint?.('CHK_LOADING_SHOWN', true, {reason:'preparing_overlay'});
+    document.body.classList.add('ctwpml-preparing-busy');
   }
 
   function hideOverlay() {
@@ -112,6 +114,8 @@
     if (checkoutOwnsOverlay) return;
     var el = ensureOverlay();
     el.classList.remove('is-visible');
+    if (document.body.classList.contains('ctwpml-preparing-busy')) window.CCCheckoutTabsState?.checkpoint?.('CHK_LOADING_HIDDEN', true, {reason:'preparing_overlay'});
+    document.body.classList.remove('ctwpml-preparing-busy');
   }
 
   // =========================================================

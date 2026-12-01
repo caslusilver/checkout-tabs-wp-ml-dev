@@ -15,11 +15,11 @@ function apply_filters($name,$value,...$args){$items=$GLOBALS['hooks'][$name]??[
 
 function nocache_headers(){}function wp_parse_url($url,$part=-1){return parse_url($url,$part);}function home_url($p='/'){return 'https://shop.example.test'.$p;}function site_url($p='/'){return home_url($p);}function network_site_url($p,$scheme=null){return home_url('/'.$p);}function wc_get_checkout_url(){return home_url('/checkout/');}function wc_get_cart_url(){return home_url('/cart/');}
 function wp_salt($s){return 'fixture-salt-'.$s;}function wp_json_encode($v){return json_encode($v);}function wp_generate_uuid4(){return '12345678-1234-1234-1234-123456789abc';}
-function checkout_tabs_wp_ml_get_version(){return '3.4.47';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
+function checkout_tabs_wp_ml_get_version(){return '3.4.48';}function is_ssl(){return true;}function is_user_logged_in(){return $GLOBALS['auth']>0;}function get_current_user_id(){return $GLOBALS['auth'];}
 function get_user_meta($id,$k,$single){return $GLOBALS['meta'][$id][$k]??'';}function update_user_meta($id,$k,$v){$GLOBALS['meta'][$id][$k]=$v;}function delete_user_meta($id,$k){unset($GLOBALS['meta'][$id][$k]);}
 function current_user_can(...$a){return $GLOBALS['admin'];}function user_can($id,$cap){return $id===1;}function absint($v){return abs((int)$v);}
 function get_user_by($field,$v){return $GLOBALS['exists']?new WP_User():false;}function is_wp_error($v){return $v instanceof WP_Error;}function check_ajax_referer(...$a){return $GLOBALS['nonce'];}
-function get_option($key,$default=false){if(in_array('--logo',$GLOBALS['argv'],true)){if($key==='ctwpml_thankyou_logo')return 'https://shop.example.test/logo.svg';if($key==='ctwpml_logo_height')return 34;}return $key==='checkout_tabs_wp_ml_recaptcha_enabled'?'0':$default;}
+function get_option($key,$default=false){if(in_array('--logo',$GLOBALS['argv'],true)){if($key==='ctwpml_thankyou_logo')return 'https://shop.example.test/logo.svg';if($key==='ctwpml_logo_height')return 34;}return $key==='checkout_tabs_wp_ml_recaptcha_enabled'?'0':($GLOBALS['purchaseOptions'][$key]??$default);}
 function get_transient($k){return $GLOBALS['transients'][$k]??false;}function set_transient($k,$v,...$a){$GLOBALS['transients'][$k]=$v;}
 function wp_send_json_error($v,$status=400){throw new JSON_Result(false,$v,$status);}function wp_send_json_success($v){throw new JSON_Result(true,$v);}
 class Reset_Redirect extends RuntimeException {function __construct(public $url){}}
@@ -86,6 +86,7 @@ function prepareReset($same=true){
 if(in_array('--bootstrap',$argv,true))return;
 $_SERVER=['REQUEST_METHOD'=>'POST','REMOTE_ADDR'=>'127.0.0.1','HTTP_ORIGIN'=>'https://shop.example.test'];
 $r=prepareReset();yes(isset($r->data['statusNonce']),'Missing scoped status nonce');$record=current(array_filter($transients,'is_array'));yes(!str_contains(json_encode($record),'native-reset-key'),'Stored reset key');
+$mailEvent=end($events);yes($mailEvent[2]['result']==='first_request'&&is_int($mailEvent[2]['duration'])&&$mailEvent[2]['duration']>=0,'First mail duration/kind missing');
 $r=callFlow('finish');yes($r->ok&&$r->data['loggedIn']&&$r->data['sameBrowser']&&$migrated===42&&$nativeReset===1,'Same-browser reset did not resume natively');
 $statusNonce=$record['status_nonce'];$_POST=['status_nonce'=>'wrong'];yes(callFlow('status')->status===403,'Status missing nonce accepted');
 // Recover original nonce from a fresh flow, then verify native sign-on and one-time status observation.
@@ -117,6 +118,7 @@ $r=prepareReset();$firstNonce=$r->data['statusNonce'];$firstFlow=$_COOKIE['ctwpm
 $_POST=['email'=>'fixture@example.test'];$cool=callFlow('request');yes($cool->data['retryAfter']>0&&$cool->data['retryAfter']<=10&&$_COOKIE['ctwpml_password_flow']===$firstFlow,'Cooldown rotated the flow');
 foreach(array_keys($transients) as $k)if(str_starts_with($k,'ctwpml_reset_wait_'))unset($transients[$k]);
 $_POST=['email'=>'fixture@example.test'];$second=callFlow('request');yes($second->ok&&$firstFlow===$_COOKIE['ctwpml_password_flow'],'Resend lost the original flow');
+yes(end($events)[2]['result']==='resend','Resend was not identified in mail diagnostics');
 $_POST=['password'=>'fixture-long-password','confirm'=>'fixture-long-password'];callFlow('finish');
 foreach([$firstNonce,$second->data['statusNonce']] as $watcher){$_POST=['status_nonce'=>$watcher];yes(callFlow('status')->data['ready'],'Resend invalidated a waiting tab');}
 $r=prepareReset();$nonceBefore=$r->data['statusNonce'];$session->data['ctwpml_pk_expected_user']=99;unset($GLOBALS['migrated']);callFlow('finish');$_POST=['status_nonce'=>$nonceBefore];$changed=callFlow('status');yes(!$changed->data['ready']&&$changed->data['state']==='checkout_changed'&&!isset($GLOBALS['migrated']),'Changed checkout identity resumed/migrated automatically');$session->data['ctwpml_pk_expected_user']=0;

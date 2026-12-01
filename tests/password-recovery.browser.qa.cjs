@@ -72,7 +72,9 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    const emailTab=await context.newPage();await emailTab.goto('https://shop.example.test/checkout/?ctwpml_password=reset');
    await emailTab.locator('[data-password-finish] [name=password]').fill('fixture-password');await emailTab.locator('[name=confirm]').fill('fixture-password');
    await emailTab.locator('[data-password-finish] button').click();await emailTab.waitForFunction(()=>document.querySelector('[data-password-title]').textContent.includes('Senha definida'));
-   await page.bringToFront();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForURL('**ctwpml_session_refresh=*');
+   // The successful reset broadcasts to the original tab even before it becomes foreground.
+   // Waiting for that actual navigation avoids evaluating inside the old, unloading document.
+   await page.waitForURL('**ctwpml_session_refresh=*');await page.bringToFront();
    assert.equal(resumes,1);assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('ctwpml_auth_resume_v1'))),snapshot);
    assert.ok(emailTab.url().includes('ctwpml_password=reset'));await emailTab.close();
    // When a native sign-on policy refuses auto-login, reuse the existing login module in this UI.

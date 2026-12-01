@@ -199,6 +199,21 @@ body.ctwpml-ml-only .blockUI.blockOverlay {
   pointer-events: none !important;
 }
 
+/* Keep blocking/ownership intact; only the foreground loader animates. */
+body.ctwpml-modal-busy #ctwpml-address-modal-overlay .ctwpml-modal-body .ctwpml-spinner,
+body.ctwpml-modal-busy #ctwpml-address-modal-overlay .ctwpml-coupon-spinner,
+body.ctwpml-preparing-busy #ctwpml-address-modal-overlay .ctwpml-spinner,
+body.ctwpml-preparing-busy #ctwpml-address-modal-overlay .ctwpml-coupon-spinner,
+body.ctwpml-preparing-busy #ctwpml-address-modal-overlay #ctwpml-modal-spinner {
+  visibility: hidden !important;
+}
+body.ctwpml-modal-busy #ctwpml-address-modal-overlay .ctwpml-modal-body .is-loading::after,
+body.ctwpml-modal-busy #ctwpml-address-modal-overlay .ctwpml-cta-loading::after,
+body.ctwpml-preparing-busy #ctwpml-address-modal-overlay .is-loading::after,
+body.ctwpml-preparing-busy #ctwpml-address-modal-overlay .ctwpml-cta-loading::after {
+  visibility: hidden !important;
+}
+
 /* Garante que views internas do modal tenham scroll se necessário */
 #ctwpml-view-initial,
 #ctwpml-view-list,

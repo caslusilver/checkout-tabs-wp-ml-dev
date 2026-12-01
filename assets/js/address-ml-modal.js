@@ -609,6 +609,8 @@
 
     // Spinner azul + blur backdrop para operações AJAX
     function showModalSpinner() {
+      var first = !document.body.classList.contains('ctwpml-modal-busy');
+      document.body.classList.add('ctwpml-modal-busy');
       if (!$('#ctwpml-modal-spinner').length) {
         $('#ctwpml-address-modal-overlay').append(
           '<div id="ctwpml-modal-spinner" style="' +
@@ -635,11 +637,15 @@
       // Bloqueia interação apenas dentro do overlay (evita “clique morto” global)
       $('#ctwpml-address-modal-overlay').css('pointer-events', 'none');
       $('#ctwpml-modal-spinner').css('pointer-events', 'auto');
+      if (first) state.checkpoint?.('CHK_LOADING_SHOWN', true, { reason: 'modal_overlay' });
     }
 
     function hideModalSpinner() {
+      if (ctwpmlSpinnerLocks > 0) return;
       $('#ctwpml-modal-spinner').hide();
       $('#ctwpml-address-modal-overlay').css('pointer-events', '');
+      if (document.body.classList.contains('ctwpml-modal-busy')) state.checkpoint?.('CHK_LOADING_HIDDEN', true, { reason: 'modal_overlay' });
+      document.body.classList.remove('ctwpml-modal-busy');
     }
 
     // Spinner lock/refcount: evita “janela” sem spinner em fluxos encadeados (contato -> endereço).
@@ -1453,7 +1459,40 @@
       ctwpmlScheduleFormFooter();
     }
 
+    var ctwpmlScreenScrollCleanup = null;
+    function ctwpmlResetScreenScroll(view) {
+      if (ctwpmlScreenScrollCleanup) ctwpmlScreenScrollCleanup();
+      var overlay = document.getElementById('ctwpml-address-modal-overlay');
+      var body = overlay && overlay.querySelector('.ctwpml-modal-body');
+      if (!body) return;
+      var active = document.activeElement;
+      if (active && overlay.contains(active) && active.matches('input,textarea,select')) active.blur();
+      var cancelled = false, viewport = window.visualViewport;
+      var clean = function () {
+        cancelled = true;
+        if (viewport) viewport.removeEventListener('resize', reset);
+        body.removeEventListener('pointerdown', clean);body.removeEventListener('touchstart', clean);body.removeEventListener('wheel', clean);
+      };
+      var reset = function () {
+        if (cancelled || currentView !== view) return;
+        body.scrollTop = 0;overlay.scrollTop = 0;
+        var target = document.getElementById('ctwpml-view-' + view);if (target) target.scrollTop = 0;
+      };
+      ctwpmlScreenScrollCleanup = clean;
+      body.addEventListener('pointerdown', clean, {passive:true});body.addEventListener('touchstart', clean, {passive:true});body.addEventListener('wheel', clean, {passive:true});
+      if (viewport) viewport.addEventListener('resize', reset, {passive:true});
+      window.requestAnimationFrame(function () {
+        reset();
+        if (!cancelled && currentView === view) {
+          var title = overlay.querySelector('#ctwpml-view-' + view + ' .ctwpml-section-title') || document.getElementById('ctwpml-modal-title');
+          if (title) { title.tabIndex = -1;title.focus({preventScroll:true}); }
+          state.checkpoint?.('CHK_VIEW_SCROLL_RESET', true, { reason: 'screen_transition' });
+        }
+      });
+      setTimeout(reset, 300);setTimeout(clean, 700);
+    }
     function showInitial() {
+      var screenChanged = currentView !== 'initial';
       state.log('UI        [DEBUG] showInitial() chamado', { selectedAddressId: selectedAddressId, addressesCacheLength: addressesCache.length }, 'UI');
       console.log('[CTWPML][DEBUG] showInitial() - selectedAddressId:', selectedAddressId, 'cache:', addressesCache.length);
 
@@ -1490,6 +1529,7 @@
       // Verificar se o HTML foi injetado
       var initialContent = $('#ctwpml-view-initial').html();
       console.log('[CTWPML][DEBUG] showInitial() - conteúdo final de #ctwpml-view-initial (primeiros 200 chars):', initialContent ? initialContent.substring(0, 200) : 'vazio');
+      if (screenChanged) ctwpmlResetScreenScroll('initial');
     }
 
     /**
@@ -4919,6 +4959,7 @@
     }
 
     function showList() {
+      var screenChanged = currentView !== 'list';
       currentView = 'list';
       formDirty = false;
       $('#ctwpml-modal-title').text('Meus endereços');
@@ -4932,6 +4973,7 @@
       $('#ctwpml-btn-secondary').text('Adicionar novo endereço');
       setFooterVisible(true);
       persistModalState({ view: 'list' });
+      if (screenChanged) ctwpmlResetScreenScroll('list');
     }
 
     function showForm() {

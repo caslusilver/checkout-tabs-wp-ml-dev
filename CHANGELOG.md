@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.48] - 2026-12-01
+
+- Retomada após redefinir senha preserva o aceite dos termos quando a política continua igual, independentemente de precisar conferir novamente itens/valor. Política alterada ou aceite ausente não é confirmado automaticamente. Comparação de totais respeita casas decimais/moeda e logs distinguem preço, carrinho e aceite preservado.
+- Transição do formulário para a lista de endereços reposiciona o conteúdo no topo, acompanha o fechamento do teclado e respeita nova rolagem intencional. A confirmação da quantidade anuncia o título sem destacar automaticamente “Corrigir”; foco de teclado continua visível.
+- Um único indicador de carregamento fica visível por vez, preservando bloqueio da tela, contagem de operações pendentes e prioridade da finalização. A etapa de pagamento Pix permanece igual.
+- Diagnóstico de recuperação diferencia primeira solicitação/reenvio e mede o tempo da chamada nativa de e-mail. Aceitação do transporte continua sem significar entrega na caixa postal; nenhum SMTP ou reenvio automático foi alterado.
+
 ## [v3.4.47] - 2026-12-01
 
 - Recuperação de senha conserva um rascunho temporário da compra no servidor e, após prova nativa/autenticação da conta, retoma a revisão automaticamente mesmo quando o e-mail abre fora da aba privada, sem repetir endereço/frete/Pix.
