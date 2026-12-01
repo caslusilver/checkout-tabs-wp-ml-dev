@@ -434,22 +434,23 @@
       // Conteúdo abaixo é apenas a "tela interna".
       // Seção Recomendados
       '  <p class="ctwpml-payment-section-label">Recomendados</p>' +
-      '  <div class="ctwpml-payment-group">' +
+      '  <div class="ctwpml-payment-group ctwpml-payment-group--recommended">' +
       // Pix
-      '    <a href="#" class="ctwpml-payment-option" data-method="pix">' +
-      '      <div class="ctwpml-payment-option-content">' +
-      '        <div class="ctwpml-payment-icon">' +
-      '          <img src="' + escapeHtml(pixIconUrl) + '" alt="Pix" />' +
-      '        </div>' +
-      '        <div class="ctwpml-payment-details">' +
-      '          <h3 class="ctwpml-payment-method-title">Pix</h3>' +
-      '          <p class="ctwpml-payment-method-subtitle">Aprovação imediata</p>' +
-      '        </div>' +
-      '      </div>' +
+      '    <button type="button" class="ctwpml-payment-option" data-method="pix">' +
+      '      <span class="ctwpml-payment-option-content">' +
+      '        <span class="ctwpml-payment-icon">' +
+      '          <img src="' + escapeHtml(pixIconUrl) + '" alt="" />' +
+      '        </span>' +
+      '        <span class="ctwpml-payment-details">' +
+      '          <span class="ctwpml-payment-method-title">Pix</span>' +
+      '          <span class="ctwpml-payment-method-subtitle">Pague com o código copia e cola.</span>' +
+      '        </span>' +
+      '      </span>' +
+      '      <span class="ctwpml-payment-pix-action"><span>Continuar com Pix</span>' +
       '      <span class="ctwpml-payment-chevron" aria-hidden="true">' +
       (chevronIconUrl ? ('        <img src="' + escapeHtml(chevronIconUrl) + '" alt="" />') : '›') +
-      '      </span>' +
-      '    </a>' +
+      '      </span></span>' +
+      '    </button>' +
       // Boleto
       '    <a href="#" class="ctwpml-payment-option" data-method="boleto">' +
       '      <div class="ctwpml-payment-option-content">' +

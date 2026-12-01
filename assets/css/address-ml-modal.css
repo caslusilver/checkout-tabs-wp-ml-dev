@@ -2462,8 +2462,25 @@ body.ctwpml-preparing-busy #ctwpml-address-modal-overlay .ctwpml-cta-loading::af
 #ctwpml-address-modal-overlay #ctwpml-review-readiness button,
 #ctwpml-address-modal-overlay #ctwpml-review-readiness button:is(:hover,:focus,:active){background-color:#005fcc!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #005fcc!important;opacity:1!important;box-shadow:none!important;padding:10px 14px;border-radius:6px;cursor:pointer}
 #ctwpml-address-modal-overlay #ctwpml-review-readiness button:focus-visible{outline:2px solid #17242d!important;outline-offset:3px}
+/* Approved Pix card: same delegated selection, with an explicit action and a light shadow. */
+#ctwpml-address-modal-overlay .ctwpml-payment-group--recommended{overflow:visible!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]{display:block;width:100%;box-sizing:border-box;padding:0!important;margin:0;border:1px solid #0075ff!important;border-radius:12px!important;overflow:hidden;text-align:left;text-transform:none!important;letter-spacing:normal!important;font:400 16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;cursor:pointer}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] *{box-shadow:none!important;font-family:inherit!important}
 #ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"],
-#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]:is(:hover,:focus,:active){border:1px solid #c5d6ea!important;border-radius:10px!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]:is(:hover,:focus,:active,:disabled,.is-disabled){background:#fff!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important;box-shadow:0 2px 8px rgba(18,43,74,.10)!important;opacity:1!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]::before,
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]::after{content:none!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-option-content,
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-option-content *{background-color:transparent!important;color:inherit!important;-webkit-text-fill-color:inherit!important;opacity:1!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-option-content{padding:18px;gap:14px;min-width:0}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-details{min-width:0}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-method-title{background:transparent!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important;margin:0!important;font-size:16px!important;font-weight:600!important;opacity:1!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-method-subtitle{background:transparent!important;color:#526273!important;-webkit-text-fill-color:#526273!important;margin:2px 0 0!important;font-size:14px!important;line-height:1.4!important;white-space:normal!important;opacity:1!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-pix-action{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;min-height:48px;box-sizing:border-box;background:#0075ff!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important;font-size:16px!important;line-height:1.4!important;font-weight:600!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-pix-action *{background-color:transparent!important;color:#fff!important;-webkit-text-fill-color:#fff!important;opacity:1!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-chevron img{filter:brightness(0) invert(1)!important}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]:focus-visible{outline:2px solid #17242d!important;outline-offset:3px}
+#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"]:is(:disabled,.is-disabled){cursor:wait;opacity:.72!important}
 #ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-chevron{animation:ctwpml-pix-hint 1.6s ease-in-out infinite}
 @keyframes ctwpml-pix-hint{50%{opacity:.55;transform:translateX(3px)}}
 @media(prefers-reduced-motion:reduce){#ctwpml-address-modal-overlay .ctwpml-payment-option[data-method="pix"] .ctwpml-payment-chevron{animation:none}}
