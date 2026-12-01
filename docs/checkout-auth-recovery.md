@@ -1,4 +1,34 @@
-# Autenticação e recuperação no checkout — 3.4.51
+# Autenticação e recuperação no checkout — 3.4.52
+
+## Execução 58 — correção 3.4.52
+
+Fonte local: `58 recuperacao-14-2026-12-01.json`, exportador 3.4.51, SHA256 `019f6bc73a336d65566f1ee87003e65d77f6218a5b19fc4006dd78e73a4c5e7f`. A transcrição anexada em `a12da85f-8d2b-4168-ac65-81a5889f6b9a/Texto colado.txt` é idêntica à origem da execução 53, já registrada; não é nova aprovação do visual do Pix. Não copiar contatos, tokens ou rascunhos do export para o repositório.
+
+Os eventos mais recentes são de 3.4.51. iOS criou #7073 às 17:35:08 e Android #7074 às 17:45:06 (Brasília), sem outra criação nessas execuções. Criação do pedido não confirma pagamento. Em ambos, a restauração inicial tinha diferença somente no componente frete; produtos, desconto, taxas e tarifas conferiam. Após o gate nativo restaurar a revisão, todos os totais conferiram, mas `AUTH_RESET_PURCHASE_REVIEW_CHECKED` recusou continuar com `selection_changed`.
+
+### Causa reproduzida e ajuste
+
+`CTWPML_Password_Purchase::resume` comparava `chosen_payment_method` do Woo com `selectedPaymentMethod` da apresentação. O segundo é `pix`, mas `WooHost.matchGatewayId` resolve esse alias para o ID real do gateway antes de selecionar o input nativo. A fixture anterior usava literalmente `pix` dos dois lados e não exercitava essa fronteira. Alterar a fixture para um ID nativo distinto reproduziu a falha antes da correção. O export antigo não separa frete de pagamento na seleção; o erro de comparação no código está demonstrado, mas uma divergência adicional de método nesses testes continua não observável no arquivo antigo.
+
+A revalidação agora compara o ID nativo da sessão capturada no servidor com o ID nativo atual, exigindo que o original não esteja vazio. Não faz correspondência aproximada por nome, não escolhe outro gateway e não aceita ausência dos dois lados como igualdade. Revisão nativa, conta/dono, cookie assinado, nonce/origem, carrinho, total/moeda, frete, cupons, política e intenção anterior permanecem obrigatórios. A intenção automática continua de uso único; revisão manual permanece quando algo realmente mudou ou a seleção original não está disponível.
+
+| Caminho | Evidência / validação |
+| --- | --- |
+| Frete provisório volta ao mesmo valor; UI `pix` e ID nativo diferentes | Fixture PHP reproduz a restauração e permite a intenção anterior uma vez; browser usa resposta do PHP real no gate/handler existente. |
+| Frete muda de método mantendo o preço | Recusa; `sameShippingMethod=false` e `samePaymentMethod=true`. |
+| Pagamento muda ou desaparece | Recusa; `samePaymentMethod=false`. Seleção original ausente indica `hasPaymentSnapshot=false`. |
+| Preço realmente muda, replay, sessão/conta errada, nonce inválido, corrida ou clique manual | Guardas anteriores preservadas nas suítes existentes; não cria pedido de teste real. |
+| Diagnóstico até o export | Os três booleanos passam pelas listas permitidas JS/PHP e pela cópia administrativa na fixture; gateway/payload arbitrários são descartados. |
+
+### O que o teste já permite afirmar
+
+Há eventos de escolha do domínio Hotmail, igualdade/diferença de senhas e chat oculto, consistentes com as funções 3.4.51. iOS solicitou o e-mail uma vez; Android registrou primeiro envio e reenvio. Todos tiveram `transport_accepted` e transporte `mail`; isso confirma aceitação pelo transporte da hospedagem, sem provar chegada à caixa nem explicar atraso. Não alterar o envio nem presumir influência de aba anônima com esse arquivo. `browserMode=unknown` permanece correto quando o teste não declara o modo.
+
+### Próximo teste / rollback
+
+Atualizar pelo Git Updater para 3.4.52, recarregar e repetir a recuperação após clicar em Confirmar compra. Com revisão igual, esperar `REVIEW_CHECKED` com `sameShippingMethod=true`, `samePaymentMethod=true`, `autoSubmit=true`, seguido de `CHK_AUTH_RESUME_AUTO_CONTINUE` e do fluxo atual de convite opcional/chamada Woo. Se recusar, os booleanos indicarão qual seleção mudou ou faltou. Nenhum novo clique de confirmação deve ser necessário para a retomada por si; validações existentes e erros reais continuam disponíveis. Não dispensar convite opcional nem inventar aprovação bancária.
+
+Validação local não substitui teste físico de iOS/Android/PWA, entrega de e-mail ou gateway instalado. Rollback 3.4.51, sem migração. Pix segue apenas em prévia para aprovação explícita; nenhuma mudança visual do pagamento nesta versão.
 
 ## Refinamento após execução 53 — 3.4.51
 

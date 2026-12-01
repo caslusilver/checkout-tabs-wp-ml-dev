@@ -163,13 +163,19 @@ final class CTWPML_Password_Purchase {
                     // This consumes only a prior explicit submit intent; never changes prices.
                     $sameTotal=self::same_total($r['total'],$cart->get_total('edit'))&&($r['currency']??'')===(function_exists('get_woocommerce_currency')?get_woocommerce_currency():'');
                     $shipping=(array)$session->get('chosen_shipping_methods',[]);
-                    $selection=$shipping===(array)($r['session']['chosen_shipping_methods']??[])&&
-                        (string)$session->get('chosen_payment_method','')===(string)($snapshot['selectedPaymentMethod']??'');
+                    $sameShippingMethod=$shipping===(array)($r['session']['chosen_shipping_methods']??[]);
+                    // Compare Woo IDs with Woo IDs, never with the modal's alias (e.g. pix).
+                    // An absent native selection is not evidence of an unchanged payment.
+                    $originalPayment=(string)($r['session']['chosen_payment_method']??'');
+                    $hasPaymentSnapshot=$originalPayment!=='';
+                    $samePaymentMethod=$hasPaymentSnapshot&&hash_equals($originalPayment,(string)$session->get('chosen_payment_method',''));
+                    $selection=$sameShippingMethod&&$samePaymentMethod;
                     $coupons=$cart->get_applied_coupons();$original=$r['coupons'];sort($coupons);sort($original);
                     $allowed=!empty($r['autoReviewPending'])&&$snapshot['termsChecked']&&$sameTotal&&$selection&&$coupons===$original;
                     $r['autoReviewPending']=false;self::save($flow,$r);
                     $result=['autoSubmit'=>$allowed];
                     self::event('REVIEW_CHECKED',$r,array_merge(['autoSubmit'=>$allowed,'sameTotal'=>$sameTotal,'sameCart'=>true,'termsPreserved'=>$snapshot['termsChecked'],
+                        'sameShippingMethod'=>$sameShippingMethod,'samePaymentMethod'=>$samePaymentMethod,'hasPaymentSnapshot'=>$hasPaymentSnapshot,
                         'reason'=>$allowed?'review_ready':(!$selection?'selection_changed':'manual_review')],self::compare_parts($r)));
                 }else{
                     $snapshot['verifyAutoSubmit']=!empty($r['autoReviewPending']);

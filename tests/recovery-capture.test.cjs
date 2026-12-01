@@ -87,6 +87,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_OPEN_ERROR',false,{owner:'password_recovery',reason:'missing_dialog'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_FALLBACK',true,{owner:'password_recovery',reason:'native_link',navigation:'other'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_PURCHASE_RESTORED',true,{operation,owner:'password_recovery',sameBrowser:false,autoSubmit:false,sameTotal:false,sameCart:true,termsPreserved:true,reason:'review_changed'});
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_PURCHASE_REVIEW_CHECKED',true,{sameShippingMethod:true,samePaymentMethod:false,hasPaymentSnapshot:true,gateway:'private-gateway',paymentPayload:'private-payload'});
  c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_MAIL_RESULT',true,{operation,mailTransport:'smtp',host:'private-mail-host'});
  await until(()=>c.calls.some(b=>b.events.some(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED')));
  assert.ok(c.calls.every(b=>b.operation==='auth'&&!('contact' in b)&&!('checkout' in b)));
@@ -101,6 +102,7 @@ test('reset tab appends only technical events; correlated outcomes survive serve
  const handoff=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_RESTORED');assert.equal(handoff.detail.sameBrowser,false);assert.equal(handoff.detail.autoSubmit,false);assert.equal(handoff.detail.reason,'review_changed');assert.equal(handoff.detail.operation,operation);assert.equal(handoff.detail.sameTotal,false);assert.equal(handoff.detail.sameCart,true);assert.equal(handoff.detail.termsPreserved,true);
  assert.ok(!out.stdout.includes('private-password')&&!out.stdout.includes('private@example.test'));
  assert.equal(report.events.find(e=>e.name==='AUTH_RESET_MAIL_RESULT').detail.mailTransport,'smtp');assert.ok(!out.stdout.includes('private-mail-host'));
+ const checked=report.events.find(e=>e.name==='AUTH_RESET_PURCHASE_REVIEW_CHECKED');assert.equal(checked.detail.sameShippingMethod,true);assert.equal(checked.detail.samePaymentMethod,false);assert.equal(checked.detail.hasPaymentSnapshot,true);assert.ok(!out.stdout.includes('private-gateway')&&!out.stdout.includes('private-payload'));
 });
 
 test('private/normal browser mode is explicitly declared or unknown, never inferred from browser features',async t=>{
