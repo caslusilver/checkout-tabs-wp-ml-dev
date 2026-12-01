@@ -12,9 +12,9 @@ class PurchaseSession {
  function save_data(){}function set_customer_session_cookie($v){}
 }
 class PurchaseCart {
- public $items=[],$coupons=[],$badProduct=false,$price=10;
- function get_cart(){return $this->items;}function get_shipping_total(){return 5;}function get_applied_coupons(){return $this->coupons;}
- function get_total($context){return number_format(array_sum(array_column($this->items,'quantity'))*$this->price+5,2,'.','');}
+ public $items=[],$coupons=[],$badProduct=false,$price=10,$shipping=5;
+ function get_cart(){return $this->items;}function get_shipping_total(){return $this->shipping;}function get_applied_coupons(){return $this->coupons;}
+ function get_total($context){return number_format(array_sum(array_column($this->items,'quantity'))*$this->price+$this->shipping,2,'.','');}
  function get_cart_contents_total(){return array_sum(array_column($this->items,'quantity'))*$this->price;}
  function set_session(){$GLOBALS['session']->set('cart',$this->items);}function set_cart_contents($v){$this->items=$v;}function set_applied_coupons($v){$this->coupons=$v;}
  function apply_coupon($c){$this->coupons[]=$c;}function calculate_totals(){}
@@ -26,7 +26,8 @@ function purchaseFlow($same=false,$accepted=true,$intent=true){
  $_SERVER=['REQUEST_METHOD'=>'POST','HTTP_ORIGIN'=>'https://shop.example.test'];
  $GLOBALS['session']=new PurchaseSession();$GLOBALS['purchaseCart']=new PurchaseCart();$GLOBALS['purchaseCustomer']=new PurchaseCustomer();
  $c=$GLOBALS['purchaseCart'];$c->items=['item'=>['product_id'=>7,'quantity'=>2,'variation_id'=>0,'variation'=>[],'key'=>'item','ctwpml_grams'=>12]];
- $s=$GLOBALS['session'];$s->set('chosen_shipping_methods',['flat_rate:3']);$s->set('chosen_payment_method','pix');$s->set('ctwpml_guest_address_payload_by_address',['addr'=>['rates'=>['flat_rate:3']]]);$s->set('ctwpml_guest_contact_meta',['cpf'=>'fixture-cpf']);
+ // The modal uses the presentation alias pix; Woo persists the gateway's native ID.
+ $s=$GLOBALS['session'];$s->set('chosen_shipping_methods',['flat_rate:3']);$s->set('chosen_payment_method','fixture_pix_gateway');$s->set('ctwpml_guest_address_payload_by_address',['addr'=>['rates'=>['flat_rate:3']]]);$s->set('ctwpml_guest_contact_meta',['cpf'=>'fixture-cpf']);
  $snapshot=['view'=>'review','resumeAfterAuth'=>true,'authEmail'=>'fixture@example.test','termsChecked'=>$accepted,'autoSubmit'=>$intent,'selectedAddressId'=>'addr','selectedPaymentMethod'=>'pix',
   'addressSnapshot'=>['id'=>'addr','number'=>'12','complement'=>'A'],'billingSnapshot'=>['phone'=>'fixture-phone'],'formSnapshot'=>['nome'=>'Fixture','comp'=>'A'],
   'selectedShipping'=>['methodId'=>'flat_rate:3','label'=>'Delivery','cost'=>0],'cart'=>['forged-product'=>999]];
@@ -38,7 +39,7 @@ function purchaseCall(){try{CTWPML_Password_Purchase::resume();}catch(JSON_Resul
 function pRecord($flow){return $GLOBALS['transients']['ctwpml_reset_purchase_'.hash('sha256',$flow)]??[];}
 if(in_array('--response',$argv,true)){purchaseFlow(false,true,false);echo json_encode(purchaseCall()->data);exit;}
 if(in_array('--auto-review',$argv,true)||in_array('--auto-review-rejected',$argv,true)){
- purchaseFlow(false);$purchaseCart->price=12;purchaseCall();if(!in_array('--auto-review-rejected',$argv,true))$purchaseCart->price=10;$_POST['confirm_review']='1';echo json_encode(purchaseCall()->data);exit;
+ purchaseFlow(false);$purchaseCart->shipping=0;purchaseCall();if(!in_array('--auto-review-rejected',$argv,true))$purchaseCart->shipping=5;$_POST['confirm_review']='1';echo json_encode(purchaseCall()->data);exit;
 }
 if(in_array('--purchase-markup',$argv,true)){
  function wp_enqueue_style(...$a){}function wp_enqueue_script(...$a){}function wp_localize_script(...$a){}function wp_create_nonce($s){return 'fixture';}function admin_url($s){return home_url('/wp-admin/'.$s);}function esc_attr($s){return htmlspecialchars($s,ENT_QUOTES);}function esc_html($s){return htmlspecialchars($s,ENT_QUOTES);}function esc_url($s){return $s;}function get_bloginfo($s){return 'Fixture';}function wp_head(){}function wp_footer(){}
@@ -67,6 +68,17 @@ $purchaseCart->price=10;$_POST['confirm_review']='1';yes(purchaseCall()->data['a
 $flow=purchaseFlow(false);$purchaseCart->price=12;purchaseCall();$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Real price change bypassed consent');
 $comparison=end($events)[2];yes($comparison['sameProductsTotal']===false&&$comparison['sameShippingTotal']===true,'Price comparison has no component evidence');
 $flow=purchaseFlow(false);$purchaseCart->price=12;purchaseCall();$purchaseCart->price=10;$session->set('chosen_payment_method','another');$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Changed payment reused intent');
+$comparison=end($events)[2];yes($comparison['sameShippingMethod']===true&&$comparison['samePaymentMethod']===false&&$comparison['hasPaymentSnapshot']===true,'Changed gateway has no isolated evidence');
+// Reproduce execution 58: shipping initially absent, then restored; UI pix != native gateway ID.
+$flow=purchaseFlow(false);$purchaseCart->shipping=0;$r=purchaseCall();yes($r->data['snapshot']['verifyAutoSubmit'],'Missing provisional shipping did not wait for native review');
+$comparison=end($events)[2];yes($comparison['sameShippingTotal']===false&&$comparison['sameProductsTotal']===true,'Provisional shipping cause was lost');
+$purchaseCart->shipping=5;$_POST['confirm_review']='1';yes(purchaseCall()->data['autoSubmit'],'Same native gateway was rejected because of the modal alias');
+$comparison=end($events)[2];yes($comparison['sameShippingMethod']&&$comparison['samePaymentMethod']&&$comparison['sameTotal'],'Recovered selections have no isolated evidence');yes(!purchaseCall()->data['autoSubmit'],'Shipping recheck reused the prior intent');
+$flow=purchaseFlow(false);$purchaseCart->shipping=0;purchaseCall();$purchaseCart->shipping=5;$session->set('chosen_shipping_methods',['flat_rate:99']);$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Same-cost different shipping reused intent');
+$comparison=end($events)[2];yes($comparison['sameShippingMethod']===false&&$comparison['samePaymentMethod']===true,'Shipping mismatch was attributed to payment');
+$flow=purchaseFlow(false);$record=pRecord($flow);$record['session']['chosen_payment_method']='';$transients['ctwpml_reset_purchase_'.hash('sha256',$flow)]=$record;$purchaseCart->shipping=0;purchaseCall();$purchaseCart->shipping=5;$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Two absent payment IDs manufactured an unchanged selection');
+$comparison=end($events)[2];yes($comparison['hasPaymentSnapshot']===false&&$comparison['samePaymentMethod']===false,'Missing gateway cannot be distinguished');
+$flow=purchaseFlow(false);$purchaseCart->shipping=0;purchaseCall();$purchaseCart->shipping=5;$session->__unset('chosen_payment_method');$_POST['confirm_review']='1';yes(!purchaseCall()->data['autoSubmit'],'Missing current gateway reused intent');
 $flow=purchaseFlow(false,true,false);$r=purchaseCall();yes(!$r->data['autoSubmit']&&!$r->data['snapshot']['verifyAutoSubmit'],'Opening recovery without submit manufactured intent');
 $flow=purchaseFlow(true,false);$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Policy acceptance was fabricated');
 $flow=purchaseFlow(true);$purchaseOptions['checkout_tabs_wp_ml_privacy_policy_url']='https://shop.example.test/new-policy/';$r=purchaseCall();yes($r->ok&&!$r->data['snapshot']['termsChecked']&&!$r->data['autoSubmit'],'Changed policy reused an old acceptance');yes(!purchaseCall()->data['snapshot']['termsChecked'],'Replay restored superseded policy acceptance');

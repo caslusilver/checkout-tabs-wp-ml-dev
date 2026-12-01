@@ -2,6 +2,11 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.52] - 2026-12-01
+
+- Corrige a revalidação após recuperar a senha: o pagamento original e o atual são comparados pelos identificadores nativos do WooCommerce, sem confundir o alias visual `pix` com o ID do gateway. Mantém a exigência de seleção existente, valores/frete/cupons/termos iguais e intenção prévia, consumida uma única vez.
+- Logs separam a igualdade do método de frete e do pagamento e a presença da seleção original, somente por booleanos. Regressão reproduz o frete provisoriamente ausente dos testes iOS/Android e confere mudanças reais, ausência de gateway e exportação administrativa. Visual do Pix permanece em aprovação.
+
 ## [v3.4.51] - 2026-12-01
 
 - Recuperação dá 5 px de respiro aos campos e remove a rolagem interna estreita; a área completa rola com envio acessível. Confirmação de senha indica igualdade em verde e diferença em vermelho com mensagem acessível, sem registrar o conteúdo.
