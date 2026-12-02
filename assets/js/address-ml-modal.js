@@ -9403,9 +9403,8 @@
       var viewportTop = viewport ? viewport.offsetTop : 0;
       var viewportBottom = viewportTop + (viewport ? viewport.height : window.innerHeight);
       var rect = body.getBoundingClientRect();
-      var footer = $('.ctwpml-footer:visible').first()[0];
       var bottom = Math.min(rect.bottom, viewportBottom);
-      if (footer) bottom = Math.min(bottom, footer.getBoundingClientRect().top);
+      $('.ctwpml-footer:visible').each(function () {var edge=this.getBoundingClientRect();if(edge.bottom>viewportTop&&edge.top<viewportBottom)bottom=Math.min(bottom,edge.top);});
       var gap = typeof clearance === 'number' ? clearance : 12;
       return { top: Math.max(rect.top, viewportTop) + 12, bottom: bottom - gap };
     }
@@ -9432,7 +9431,7 @@
       var rect = target.getBoundingClientRect();
       if (target.id === 'ctwpml-input-email') {
         // Include the generated suggestions/help in the space reserved above the footer.
-        bounds = ctwpmlVisibleFormBounds(body, 5);
+        bounds = ctwpmlVisibleFormBounds(body, 17);
         var group = target.closest('.ctwpml-form-group') || target.parentElement;
         var groupRect = group ? group.getBoundingClientRect() : rect;
         var suggestions = group && group.querySelector('.ctwpml-email-domains:not([hidden])');

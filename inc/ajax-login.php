@@ -67,6 +67,7 @@ function checkout_tabs_wp_ml_ajax_login(): void {
 
 	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('PASSWORD_RESULT', CTWPML_Auth_Flow::facts());
 	wp_send_json_success([
+		'checkout_url' => class_exists('CTWPML_Auth_Flow') ? CTWPML_Auth_Flow::checkout_return((int)$user->ID) : '',
 		'message' => 'Login realizado com sucesso.',
 		'user_email' => $user->user_email,
 	]);

@@ -110,9 +110,17 @@
         const attempts=el('div','Carregando…');history.append(attempts);
         request('detail',{id:row.id}).then(data=>{
             if(!attempts.isConnected)return;attempts.replaceChildren();
+            const chosen=new Set(),toolbar=el('div',undefined,'cr-detail-actions');
+            const allLabel=el('label','Selecionar execuções exibidas (até 50) '),all=el('input');all.type='checkbox';allLabel.prepend(all);
+            toolbar.append(allLabel,button('Limpar logs selecionados',()=>clearLogs([row.id],[...chosen])));attempts.append(toolbar);
+            const checks=[];all.onchange=()=>{chosen.clear();checks.forEach((n,i)=>{n.checked=all.checked&&i<50;if(n.checked)chosen.add(Number(n.value));});};
             for(const a of data.attempts||[]){
                 const block=el('div',undefined,'cr-attempt');
-                block.append(el('strong','Execução #'+a.id),el('p',date(a.created_at),'cr-muted'),el('p',[a.device.type==='mobile'?'Celular':'Computador',a.device.os,a.device.browser].join(' · '),'cr-muted'),el('small',a.trace_id));
+                const choose=el('input');choose.type='checkbox';choose.value=a.id;choose.setAttribute('aria-label','Selecionar execução '+a.id);checks.push(choose);
+                choose.onchange=()=>{if(choose.checked&&chosen.size>=50){choose.checked=false;notice('Selecione até 50 execuções por limpeza.');return;}choose.checked?chosen.add(Number(a.id)):chosen.delete(Number(a.id));};
+                const choice=el('label',undefined,'cr-attempt-choice');choice.append(choose,el('strong','Execução #'+a.id));block.append(choice);
+                block.append(el('p',date(a.created_at),'cr-muted'),el('p',[a.device.type==='mobile'?'Celular':'Computador',a.device.os,a.device.browser].join(' · '),'cr-muted'),el('small',a.trace_id));
+                if(a.log_count!==undefined)block.append(el('p',Number(a.log_count)+' eventos de log','cr-muted'));
                 attempts.append(block);
             }
             if(!data.attempts?.length)attempts.textContent='Sem execuções.';
@@ -123,7 +131,7 @@
         for(const key of ['active','attention','contact','recovered','lost']){const o=el('option',labels[key]);o.value=key;o.selected=row.state===key;select.append(o);}
         if(row.order_id){const o=el('option','Compra detectada');o.value='bought';o.selected=true;select.append(o);select.disabled=true;}
         select.onchange=()=>change([row.id],select.value);
-        actions.append(select,button('Associar pedido',()=>link(row)),el('span','Pedido: '+(row.manual_order_id||row.order_id||'nenhum'),'cr-muted'),button('Pix copia e cola',()=>pix(row)),button('Copiar logs',()=>exportLogs([row.id],true)),button('Baixar logs',()=>exportLogs([row.id],false)));
+        actions.append(select,button('Associar pedido',()=>link(row)),el('span','Pedido: '+(row.manual_order_id||row.order_id||'nenhum'),'cr-muted'),button('Pix copia e cola',()=>pix(row)),button('Copiar logs',()=>exportLogs([row.id],true)),button('Baixar logs',()=>exportLogs([row.id],false)),button('Limpar todos os logs',()=>clearLogs([row.id])));
         out.append(cart,history,actions);if(window.ctwpmlRecoveryOffersAdmin)window.ctwpmlRecoveryOffersAdmin.detail(row,out);return out;
     }
     function render(){
@@ -158,6 +166,7 @@
     }
     async function change(ids,state,order){
         if(busy||!ids.length)return;
+        if(state==='clear_logs'){await clearLogs(ids);return;}
         if(!['active','attention','contact','recovered','lost','delete','link'].includes(state)){notice('Escolha uma ação.');return;}
         if(state==='delete'&&!await dialog('Excluir '+ids.length+' atendimentos?','Os contatos e logs selecionados serão removidos desta central. Pedidos não serão excluídos.')){render();return;}
         controls(true);
@@ -167,6 +176,19 @@
             selected.clear();controls(false);await load();
             notice(data.updated.length+' atualizado(s).'+(data.conflicts.length?' '+data.conflicts.length+' registro(s) mudaram durante a ação. Confira antes de tentar novamente.':''));
         }catch(_){notice('Não foi possível alterar. Recarregue os dados e tente novamente. Nenhuma mudança visual foi confirmada.');render();}
+        finally{controls(false);}
+    }
+    async function clearLogs(ids,attempts=null){
+        if(busy||!ids.length)return;
+        if(attempts&&!attempts.length){notice('Selecione as execuções que deseja limpar.');return;}
+        controls(true);
+        try{
+            const scope={ids,...(attempts?{attempts}:{})};const preview=await request('clear_logs_preview',scope);
+            if(!preview.upper){notice('Não há logs para limpar nesta seleção.');return;}
+            if(!await dialog('Limpar logs das execuções?','Os eventos selecionados serão apagados definitivamente. Contatos, pedidos, métricas e um recibo mínimo de limpeza por execução serão preservados. Logs recebidos depois desta confirmação ficam salvos.',null,'Limpar logs'))return;
+            const result=await request('clear_logs',{...scope,upper:preview.upper,confirm:'clear-execution-logs'});
+            controls(false);await load();notice(result.removed+' evento(s) removido(s). Contatos e pedidos preservados.');
+        }catch(_){notice('Não foi possível confirmar a limpeza. Atualize antes de tentar novamente.');}
         finally{controls(false);}
     }
     async function link(row){

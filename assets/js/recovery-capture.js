@@ -42,7 +42,9 @@
         if(!data.reason&&['login','create'].includes(data.mode||data.authMode))data={...data,reason:'auth_'+(data.mode||data.authMode)};
         // Readiness/espera/termos desmarcados são estados normais, não erros comprovados.
         const failed=ok===false&&/ERROR|REJECT|TIMEOUT|FAILED|NO_FORM|CTA_SUBMIT|AUTH_|CONTACT_META_PERSIST/.test(code);
-        events.push({key:uuid(),name:code,ok:!failed,detail:detail(data)});
+        const safe=detail(data);
+        events.push({key:uuid(),name:code,ok:!failed,detail:safe});
+        if(code.startsWith('AUTH_'))try{window.CCCheckoutTabsState?.log?.(code,safe,'AUTH');}catch(_){}
         if(events.length>250)events.shift(); // Memória limitada; a compra nunca espera a coleta.
         clearTimeout(timer);timer=setTimeout(()=>flush(),failed?50:1500);
         // Readiness polling must not postpone a confirmed address/shipping snapshot indefinitely.

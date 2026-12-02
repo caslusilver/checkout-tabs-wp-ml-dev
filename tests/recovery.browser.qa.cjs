@@ -29,6 +29,8 @@ let events=[],mutations=0;
       let rows=records.filter(r=>body.state==='all'||body.state==='closed'&&['bought','lost','recovered'].includes(r.state)||r.state===body.state);
       data={rows,count:rows.length,page:1,stats:{people:2,errors:1,recovered:records.filter(r=>r.state==='recovered').length,linked:records.filter(r=>r.manual_order_id).length,bought:1,devices:[]},settings:{enabled:true,idle:15},board_counts:{attention:records.filter(r=>r.state==='attention').length,contact:records.filter(r=>r.state==='contact').length,closed:records.filter(r=>['bought','lost','recovered'].includes(r.state)).length,active:0}};
      }else if(op==='detail')data={attempts:[{id:8,trace_id:'trace-example',created_at:'2026-11-27 13:00:00',device:{type:'desktop',os:'Windows',browser:'Edge'}}]};
+     else if(op==='clear_logs_preview')data={upper:17};
+     else if(op==='clear_logs'){assert.deepEqual(body['ids[]'],['1']);assert.deepEqual(body['attempts[]'],['8']);assert.equal(body.upper,'17');assert.equal(body.confirm,'clear-execution-logs');data={removed:50};}
      else if(op==='update'){
       mutations++;const ids=body['ids[]'].map(Number);
       for(const r of records)if(ids.includes(r.id)&&!r.order_id){assert.equal(body['revisions['+r.id+']'],String(r.revision));if(body.state==='link')r.manual_order_id=Number(body.order);else r.state=body.state;r.revision++;}
@@ -76,6 +78,17 @@ let events=[],mutations=0;
   await page.locator('dialog').getByRole('button',{name:'Copiar Pix',exact:true}).click();assert.equal(await page.evaluate(()=>fixtureCopied),'000201BR.GOV.BCB.PIXabcABC6304FFFF');
   await page.locator('dialog button[value="confirm"]').click();
   const downloading=page.waitForEvent('download');await page.locator('[data-case-id="1"]').getByRole('button',{name:'Baixar logs',exact:true}).click();assert.ok((await downloading).suggestedFilename().includes('recuperacao-1-'));
+  await page.locator('[data-view]').selectOption('list');await page.locator('[data-queue="closed"]').click();await page.locator('[data-case-id="1"] .cr-detail').waitFor();
+  for(const width of [320,390,1280]){
+   await page.setViewportSize({width,height:844});await page.waitForTimeout(500);
+   const choice=page.locator('[aria-label="Selecionar execução 8"]');await choice.check();
+   assert.equal(await page.locator('.cr-attempt-choice strong').first().evaluate(n=>getComputedStyle(n).webkitTextFillColor),'rgb(27, 41, 58)');
+   assert.equal(await choice.evaluate(n=>getComputedStyle(n).appearance),'auto');
+   await page.getByRole('button',{name:'Limpar logs selecionados',exact:true}).click();await page.locator('dialog[open]').waitFor();
+   if(process.env.AUTH_QA_OUTPUT)await page.screenshot({path:process.env.AUTH_QA_OUTPUT+'/cleanup-'+width+'.png'});
+   await page.locator('dialog button[value="confirm"]').click();await page.waitForFunction(()=>document.querySelector('[data-notice]').textContent.includes('50 evento(s)'));
+   assert.equal(records[0].state,'recovered');assert.equal(records[0].manual_order_id,1054);
+  }
   await page.goto('https://shop.example.test/checkout/');await page.waitForFunction(()=>document.querySelector('[name="ctwpml_recovery_trace"]'));
   await page.locator('#ctwpml-review-confirm').click();
   await page.evaluate(()=>CTWPMLRecovery.checkpoint('CHK_EXAMPLE_ERROR',false,{email:'private@example.test',status:500}));

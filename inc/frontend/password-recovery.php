@@ -63,10 +63,13 @@ final class CTWPML_Password_Recovery {
         // Cooldown per address is private and returns the same public answer for unknown accounts.
         $cooldown='ctwpml_reset_wait_'.hash_hmac('sha256',strtolower($email),wp_salt('nonce'));
         $answer=['message'=>'Se houver uma conta com este e-mail, você receberá um link para definir sua senha. Seu preenchimento continua salvo.'];
+        $browser=self::clean_cookie(self::BROWSER)?:self::token();self::cookie(self::BROWSER,$browser);
+        $attempt_key=$cooldown.'_'.hash('sha256',$browser);$attempts=(int)get_transient($attempt_key);
         $until=(int)get_transient($cooldown);
-        if ($until>time()) { CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>'cooldown']);wp_send_json_success($answer+['retryAfter'=>min(self::RESEND_SECONDS,$until-time())]); }
-        set_transient($cooldown,time()+self::RESEND_SECONDS,self::RESEND_SECONDS);
-        $user=get_user_by('email',$email);$browser=self::clean_cookie(self::BROWSER)?:self::token();
+        if ($until>time()) { CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>'cooldown','attempt'=>$attempts]);wp_send_json_success($answer+['attempt'=>$attempts,'retryAfter'=>min(60,$until-time())]); }
+        $attempts++;$wait=$attempts===1?self::RESEND_SECONDS:($attempts===2?35:($attempts===3?45:60));
+        set_transient($attempt_key,$attempts,900);set_transient($cooldown,time()+$wait,$wait);
+        $user=get_user_by('email',$email);
         $flow=self::clean_cookie(self::FLOW);$previous=$flow?get_transient(self::flow_key($flow)):false;
         $reuse=$user&&is_array($previous)&&(int)$previous['user']===(int)$user->ID&&($previous['status']??'')==='waiting'&&hash_equals($previous['browser'],self::binding($browser));
         if (!$reuse) $flow=self::token();
@@ -100,8 +103,8 @@ final class CTWPML_Password_Recovery {
         }
         $reason=$mail['transport']!=='not_observed'?$mail['transport']:(is_wp_error($result)?'request_failed':(($mail['allowed']??true)===false?'suppressed_by_policy':(!empty($mail['message_empty'])?'message_suppressed':'request_completed')));
         CTWPML_Auth_Flow::event('RESET_MAIL_RESULT',['reason'=>$reason,'result'=>$reuse?'resend':'first_request','mailTransport'=>$mail['mailTransport'],
-            'duration'=>(int)round((hrtime(true)-$mailStarted)/1000000)],null,!is_wp_error($result));
-        wp_send_json_success($answer+['statusNonce'=>$status_nonce,'retryAfter'=>self::RESEND_SECONDS]);
+            'attempt'=>$attempts,'duration'=>(int)round((hrtime(true)-$mailStarted)/1000000)],null,!is_wp_error($result));
+        wp_send_json_success($answer+['statusNonce'=>$status_nonce,'attempt'=>$attempts,'retryAfter'=>$wait]);
     }
     public static function mail_policy($send,$login,$user) {
         if ((int)($user->ID??0)===(int)(self::$mail['user']??0)) self::$mail['allowed']=(bool)$send;
@@ -264,6 +267,7 @@ final class CTWPML_Password_Recovery {
         if ($error) { CTWPML_Auth_Flow::event('RESET_SAVE_REJECTED',['reason'=>'invalid_reset'],$context,false);wp_send_json_error(['message'=>$error],400); }
         CTWPML_Auth_Flow::event('RESET_SAVE_RESULT',['isLoggedIn'=>$logged,'sameBrowser'=>$same],$context);
         $purchase=$reset_done&&!empty($record['resume_allowed'])&&CTWPML_Password_Purchase::verified($flow,(int)$record['user'],$same);
+        if ($purchase) { $record['purchase_elsewhere']=true;set_transient(self::flow_key($flow),$record,900); }
         wp_send_json_success(['loggedIn'=>$logged,'sameBrowser'=>$same,'redirect'=>add_query_arg('ctwpml_session_refresh',time(),wc_get_checkout_url()),
             'purchasePending'=>$purchase,
             'message'=>$logged?'Senha salva. Retomando sua compra…':'Senha salva. Entre com sua nova senha para continuar.']);
@@ -279,7 +283,7 @@ final class CTWPML_Password_Recovery {
         if ($count>=30) wp_send_json_error(['message'=>'Aguarde um minuto para conferir novamente.'],429);
         set_transient($bucket,$count+1,60);
         $matches=($record['status']??'')!=='done'||(self::checkout_matches((int)$record['user'])&&($record['resume_allowed']??true));
-        $elsewhere=CTWPML_Password_Purchase::pending($flow);
+        $elsewhere=!empty($record['purchase_elsewhere'])||CTWPML_Password_Purchase::pending($flow);
         $done=!$elsewhere&&is_array($record)&&$matches&&hash_equals($record['browser'],self::binding($browser))&&($record['status']??'')==='done'&&is_user_logged_in()&&(int)$record['user']===get_current_user_id();
         if ($done && empty($record['observed'])) { CTWPML_Auth_Flow::event('RESET_RESUME_READY',['isLoggedIn'=>true],$record['context']??[]);$record['observed']=true;set_transient(self::flow_key($flow),$record,900); }
         $state=!$matches?'checkout_changed':($elsewhere?'resume_elsewhere':($done?'ready':(hash_equals($record['browser'],self::binding($browser))&&($record['status']??'')==='done'?'login_required':'waiting')));

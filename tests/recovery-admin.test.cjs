@@ -12,6 +12,8 @@ function setup(t,{reject=false,logsPages=null}={}){
   const operation=opts.body.get('operation');calls.push({operation,body:opts.body});let data;
   if(operation==='list'||operation==='board')data={rows:[row,purchased],count:2,stats:{people:2,errors:1,recovered:state.recovered,linked:0,bought:1,devices:[]},settings:{enabled:false,idle:15},board_counts:{attention:1,closed:1}};
   else if(operation==='detail')data={attempts:[{id:8,trace_id:'fixture',created_at:'2026-11-27 14:00:00',device:{type:'desktop',os:'Windows',browser:'Chrome'}}]};
+  else if(operation==='clear_logs_preview')data={upper:17};
+  else if(operation==='clear_logs')data={removed:5};
   else if(operation==='update'){if(reject)return{ok:false,json:async()=>({success:false})};state.recovered++;data={updated:[1],conflicts:[]};row.state='recovered';}
   else if(operation==='pix')data={available:true,payload:'000201BR.GOV.BCB.PIXabcABC6304FFFF',order_id:1052,pending:opts.body.get('id')==='1',message:'Saved gateway code'};
   else if(operation==='logs')data=logsPages?logsPages.shift():{rows:[{id:1,case_id:1,name:'RUNTIME_ERROR',detail:{status:500}}],upper:1,cursor:1,more:false};
@@ -33,6 +35,21 @@ test('reversible bulk state includes optimistic revision; manual recovery requir
  c.d.querySelector('article input').click();c.d.querySelector('[data-bulk-action]').value='recovered';c.d.querySelector('[data-apply]').click();
  await until(()=>c.calls.some(x=>x.operation==='update'));assert.equal(c.d.querySelector('dialog').open,false);
  const call=c.calls.find(x=>x.operation==='update');assert.equal(call.body.get('revisions[1]'),'3');assert.equal(call.body.get('ids[]'),'1');assert.equal(call.body.has('order'),false);
+});
+
+test('log cleanup confirms a bounded selection, can be cancelled and never deletes the customer',async t=>{
+ const c=setup(t);await until(()=>c.d.querySelector('article'));
+ c.d.querySelector('article input').click();c.d.querySelector('[data-bulk-action]').value='clear_logs';c.d.querySelector('[data-apply]').click();
+ await until(()=>c.d.querySelector('dialog').open);c.d.querySelector('dialog').close('cancel');await until(()=>!c.d.querySelector('[data-apply]').disabled);
+ assert.equal(c.calls.some(x=>x.operation==='clear_logs'),false);
+ c.d.querySelector('[data-apply]').click();await until(()=>c.d.querySelector('dialog').open);c.d.querySelector('dialog').close('confirm');
+ await until(()=>c.calls.some(x=>x.operation==='clear_logs'));const call=c.calls.find(x=>x.operation==='clear_logs');
+ assert.equal(call.body.get('upper'),'17');assert.equal(call.body.get('ids[]'),'1');assert.equal(call.body.get('confirm'),'clear-execution-logs');
+ assert.equal(c.calls.some(x=>x.operation==='update'),false);
+ await until(()=>c.d.querySelector('.cr-row'));c.d.querySelector('.cr-row').click();await until(()=>c.d.querySelector('[aria-label="Selecionar execução 8"]'));
+ c.d.querySelector('[aria-label="Selecionar execução 8"]').click();[...c.d.querySelectorAll('button')].find(n=>n.textContent==='Limpar logs selecionados').click();
+ await until(()=>c.d.querySelector('dialog').open);c.d.querySelector('dialog').close('confirm');await until(()=>c.calls.filter(x=>x.operation==='clear_logs').length===2);
+ assert.equal(c.calls.filter(x=>x.operation==='clear_logs').at(-1).body.get('attempts[]'),'8');
 });
 test('cancelled drag/bulk does not mutate; server error preserves a usable interface',async t=>{
  const c=setup(t,{reject:true});await until(()=>c.d.querySelector('article'));

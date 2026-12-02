@@ -54,3 +54,7 @@
 .ctwpml-recovery .cr-pull-refresh :is(span,.dashicons,.dashicons::before){color:#36516b!important;-webkit-text-fill-color:currentColor!important;opacity:1!important}
 .ctwpml-recovery .cr-pull-refresh progress{width:36px;height:4px;accent-color:#0075ff}
 .ctwpml-recovery .cr-pull-refresh:focus-visible{outline:3px solid #0075ff!important;outline-offset:2px}
+
+.ctwpml-recovery .cr-attempt-choice{min-height:44px;max-width:100%;cursor:pointer;background:transparent!important;color:#1b293a!important;-webkit-text-fill-color:#1b293a!important}
+.ctwpml-recovery .cr-attempt-choice strong{color:#1b293a!important;-webkit-text-fill-color:#1b293a!important}
+.ctwpml-recovery .cr-attempt-choice input[type=checkbox]{appearance:auto!important;opacity:1!important;accent-color:#0066df!important;width:18px!important;height:18px!important}
