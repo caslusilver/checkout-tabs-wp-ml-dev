@@ -20,6 +20,7 @@ final class CTWPML_Grammage {
         add_action('admin_enqueue_scripts', [__CLASS__, 'admin_assets']);
         add_filter('woocommerce_post_class', [__CLASS__, 'catalog_classes'], 10, 2);
         add_filter('woocommerce_product_add_to_cart_text', [__CLASS__, 'catalog_button'], 10, 2);
+        add_filter('woocommerce_get_price_html', [__CLASS__, 'catalog_price'], 20, 2);
         add_action('woocommerce_before_shop_loop_item', [__CLASS__, 'catalog_assets'], 5);
         add_action('woocommerce_after_shop_loop_item_title', [__CLASS__, 'catalog_hint'], 11);
         add_filter('woocommerce_is_sold_individually', [__CLASS__, 'generated_multiplier'], 10, 2);
@@ -38,7 +39,7 @@ final class CTWPML_Grammage {
 
     public static function config($product): array {
         $value = $product ? $product->get_meta(self::META, true) : [];
-        return array_replace(['enabled'=>false, 'replace'=>false, 'unit'=>'', 'minimum_price'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[], 'mode'=>is_array($value)&&!empty($value['map'])?'existing':'auto', 'digits'=>4, 'sku_basis'=>'delivered', 'minimum'=>4, 'minimum_basis'=>is_array($value)&&!empty($value['map'])?'purchased':'delivered', 'extra'=>'', 'packing'=>0, 'available'=>true], is_array($value) ? $value : []);
+        return array_replace(['enabled'=>false, 'replace'=>false, 'unit'=>'', 'minimum_price'=>'', 'catalog_regular_price'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[], 'mode'=>is_array($value)&&!empty($value['map'])?'existing':'auto', 'digits'=>4, 'sku_basis'=>'delivered', 'minimum'=>4, 'minimum_basis'=>is_array($value)&&!empty($value['map'])?'purchased':'delivered', 'extra'=>'', 'packing'=>0, 'available'=>true], is_array($value) ? $value : []);
     }
 
     public static function admin_assets(): void {
@@ -57,7 +58,8 @@ final class CTWPML_Grammage {
         woocommerce_wp_checkbox(['id'=>'ctwpml_grams_replace','label'=>'Usar na página nativa','value'=>$c['replace']?'yes':'no','description'=>'Marcado: usa a roldana na página normal do produto. Para testar somente pelo shortcode, pode deixar desmarcado.']);
         woocommerce_wp_select(['id'=>'ctwpml_grams_mode','label'=>'Como preparar os tamanhos','value'=>$c['mode'],'options'=>['auto'=>'Criar tamanhos automaticamente','existing'=>'Usar produtos que já existem'],'description'=>'Automático prepara os tamanhos ao salvar. Produtos existentes permite pesquisar e escolher cada produto.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_unit','label'=>'Preço por grama comprada','value'=>$c['unit'],'data_type'=>'price','description'=>'Preço dos tamanhos = gramas comprados × este valor. No modo automático, salvar atualiza somente os produtos gerados por este módulo.']);
-        woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum_price','label'=>'Preço fixo do tamanho mínimo','value'=>$c['minimum_price'],'data_type'=>'price','description'=>'Opcional. Ex.: 4 g custam 110,00; tamanhos maiores continuam a 27,00 por grama. Deixe vazio para usar a regra por grama também no mínimo. O multiplicador cobra esse valor por unidade. Produtos associados manualmente precisam ter o mesmo preço no cadastro.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum_price','label'=>'Preço atual do mínimo (cobrado)','value'=>$c['minimum_price'],'data_type'=>'price','description'=>'Opcional. É o preço cobrado pelo tamanho mínimo e exibido após A partir de na Home. Ex.: 4 g por 110,00. Vazio usa gramas × preço por grama. Tamanhos maiores mantêm essa regra. Produtos associados manualmente precisam ter o mesmo preço no cadastro.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_catalog_regular_price','label'=>'Preço anterior do mínimo (riscado)','value'=>$c['catalog_regular_price'],'data_type'=>'price','description'=>'Opcional, somente para exibição na Home/listagem. Ex.: anterior 147,00 e atual 110,00. Aparece riscado apenas se for maior que o preço atual do mesmo tamanho mínimo. Deixe vazio para não mostrar. Não muda o valor cobrado, SKU ou cupom.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_bonus','label'=>'Brinde por embalagem (g)','value'=>$c['bonus'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'0 = sem brinde. Exemplo: 4 g comprados + 2 g de brinde = 6 g entregues; o cliente paga somente os 4 g.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum','label'=>'Pedido mínimo (g)','value'=>$c['minimum'],'type'=>'number','custom_attributes'=>['min'=>'2','step'=>'2']]);
         woocommerce_wp_select(['id'=>'ctwpml_grams_minimum_basis','label'=>'O mínimo considera','value'=>$c['minimum_basis'],'options'=>['delivered'=>'O que o cliente recebe (compra + brinde)','purchased'=>'O que o cliente paga (sem brinde)'],'description'=>'Com mínimo 4 e brinde 2: recebe permite comprar 2 + ganhar 2; paga exige comprar 4 + ganhar 2. Sem brinde, as opções dão o mesmo resultado.']);
@@ -152,6 +154,14 @@ final class CTWPML_Grammage {
                 if ($fixed!=='' && !preg_match('/^\d{1,12}(?:[.,]\d{1,6})?$/D',$fixed)) throw new DomainException('Informe o preço fixo mínimo sem separador de milhar, por exemplo 110,00.',422);
                 $new['minimum_price']=$fixed===''?'':wc_format_decimal(str_replace(',','.',$fixed),wc_get_price_decimals());
                 if ($fixed!=='' && (!is_finite((float)$new['minimum_price']) || (float)$new['minimum_price']<=0)) throw new DomainException('O preço fixo do tamanho mínimo precisa ser maior que zero.',422);
+            }
+            if (array_key_exists('ctwpml_grams_catalog_regular_price',$_POST)) {
+                $reference=$_POST['ctwpml_grams_catalog_regular_price'];
+                if (!is_string($reference)) throw new DomainException('Informe um preço anterior válido ou deixe vazio.',422);
+                $reference=trim(wp_unslash($reference));
+                if ($reference!==''&&!preg_match('/^\d{1,12}(?:[.,]\d{1,6})?$/D',$reference)) throw new DomainException('Informe o preço anterior sem separador de milhar, por exemplo 147,00.',422);
+                $new['catalog_regular_price']=$reference===''?'':wc_format_decimal(str_replace(',','.',$reference),wc_get_price_decimals());
+                if ($reference!==''&&(!is_finite((float)$new['catalog_regular_price'])||(float)$new['catalog_regular_price']<=0)) throw new DomainException('O preço anterior precisa ser maior que zero.',422);
             }
             if (isset($_POST['ctwpml_grams_minimum'])) {
                 $new=CTWPML_Grammage_Catalog::settings($_POST,$new); $new['mode']=$mode;
@@ -321,6 +331,25 @@ final class CTWPML_Grammage {
 
     public static function catalog_button(string $text, $product): string {
         return self::catalog_family($product)?'Escolher quantidade (g)':$text;
+    }
+
+    public static function catalog_price(string $html, $product): string {
+        if (!self::catalog_family($product)) return $html;
+        if (function_exists('is_admin')&&is_admin()&&(!function_exists('wp_doing_ajax')||!wp_doing_ajax())) return $html;
+        if (function_exists('is_product')&&is_product()&&(!function_exists('doing_action')||!doing_action('woocommerce_after_shop_loop_item_title'))) return $html;
+        $c=self::config($product);$best=null;$size=0;$child=null;
+        foreach ($c['map'] as $grams=>$row) try {
+            [$candidate]=self::resolve($product->get_id(),(string)$grams);
+            $price=(float)wc_get_price_to_display($candidate);
+            if ($best===null||$price<$best) {$best=$price;$child=$candidate;$size=(int)$grams;}
+        } catch (DomainException $error) { /* Do not advertise an unavailable size. */ }
+        if ($best===null) return '<span class="cg-catalog-from">Indisponível</span>';
+        $before='';
+        if ($size===CTWPML_Grammage_Catalog::minimum($c)&&$c['catalog_regular_price']!=='') {
+            $reference=(float)wc_get_price_to_display($child,['price'=>(float)$c['catalog_regular_price']]);
+            if ($reference>$best) $before='<del class="cg-catalog-before" aria-label="Preço anterior do tamanho mínimo">'.wc_price($reference).'</del> ';
+        }
+        return '<span class="cg-catalog-from">A partir de</span> '.$before.'<ins class="cg-catalog-current" aria-label="Preço atual a partir de">'.wc_price($best).'</ins>';
     }
 
     public static function catalog_assets(): void {

@@ -24,5 +24,9 @@ receipt();foreach($transients as &$r)$r['at']=time()-121;unset($r);$_SERVER['REQ
 receipt();$empty=true;checkReturn(CTWPML_Auth_Flow::return_destination()==='','Empty cart forced to checkout');$empty=false;
 receipt();$_COOKIE['ctwpml_checkout_return']='https://external.test/';checkReturn(CTWPML_Auth_Flow::return_destination()==='','Malformed receipt accepted');
 CTWPML_Auth_Flow::event('PASSWORD_RESULT',['email'=>'private@example.test','password'=>'private-password','reason'=>'private@example.test','isLoggedIn'=>true,'attempt'=>1]);
+CTWPML_Auth_Flow::event('SESSION_MIGRATION_RESULT',['reason'=>'native_migration','sameCart'=>true,'cartItems'=>2],[]);
+CTWPML_Auth_Flow::event('REDIRECT',['owner'=>'wp_redirect','component'=>'secure-passkeys/helper.php','line'=>123,'navigation'=>'home'],[]);
 $logs=json_encode($isolated);checkReturn(str_contains($logs,'CHECKOUT_RETURN_REPAIRED')&&str_contains($logs,'3.4.56')&&!str_contains($logs,'private@example.test')&&!str_contains($logs,'private-password'),'Isolated authentication log coverage/privacy failed');
+$redirect=json_decode(substr(end($isolated),strlen('AUTH_REDIRECT ')),true);
+checkReturn(str_contains($logs,'sameCart')&&str_contains($logs,'cartItems')&&($redirect['component']??'')==='secure-passkeys/helper.php','Safe session/redirect evidence missing from general download');
 echo "Checkout return: canonical target, same authenticated owner, expiry, replay, subdirectory, unrelated navigation and empty cart passed.\n";

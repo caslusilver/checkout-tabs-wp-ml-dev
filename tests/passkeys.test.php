@@ -7,10 +7,11 @@ namespace Secure_Passkeys\Models {
 }
 namespace {
 define('ABSPATH',__DIR__);define('SECURE_PASSKEYS_VERSION','1.3.0');define('SECURE_PASSKEYS_NONCE','engine-nonce');define('CHECKOUT_TABS_WP_ML_URL','https://shop.example.test/plugin/');
-class CTWPML_Auth_Flow { static function simulated($id){return $GLOBALS['simulated']??false;} }
+class CTWPML_Auth_Flow { static function simulated($id){return $GLOBALS['simulated']??false;} static function checkout_return($id){$GLOBALS['return_user']=$id;}static function event(...$args){} }
 class CTWPML_Password_Recovery { static function is_page(){return $GLOBALS['resetPage']??false;} }
 class CTWPML_Password_Purchase { static function available(){return !empty($GLOBALS['signedPurchase'])&&!empty($GLOBALS['logged']);} }
 function ctwpml_is_checkout_ui_request(){return $GLOBALS['checkoutUi']??false;}
+function ctwpml_is_visual_editor(){return false;}function wp_dequeue_script($handle){$GLOBALS['dequeued'][]=$handle;}
 function add_action(...$a){}function add_shortcode(...$a){}function add_filter(...$a){}function nocache_headers(){}function is_admin(){return $GLOBALS['admin']??false;}function wp_doing_ajax(){return $GLOBALS['ajax']??false;}
 function is_user_logged_in(){return $GLOBALS['logged'];}function get_current_user_id(){return $GLOBALS['logged']?42:0;}
 function get_transient($key){return $GLOBALS['count'];}function set_transient(...$args){}function wp_create_nonce($action){return 'native-'.$action;}
@@ -92,5 +93,9 @@ expect(\CTWPML_Passkeys::translate('native','private fixture error','secure-pass
 $_POST['action']='other';expect(\CTWPML_Passkeys::translate('native','The maximum number of registered passkeys has been reached.','secure-passkeys'),'native');
 $ajax=false;$_POST=$registration;expect(\CTWPML_Passkeys::translate('native','This passkey is already registered. Please use a different one.','secure-passkeys'),'native');
 $excluded=false;$keys=[['is_active'=>true]];$simulated=false;expect(CTWPML_Passkeys::route_has_keys(42),true);$simulated=true;expect(CTWPML_Passkeys::route_has_keys(42),false);expect(CTWPML_Passkeys::has_keys(42),true);$simulated=false;expect(CTWPML_Passkeys::route_has_keys(42),true);
-echo "Passkeys: versão, contexto mínimo, proprietário, roles, método, limite e traduções passaram.\n";
+$logged=false;$_POST=['ctwpml_context'=>'checkout-late'];expect(CTWPML_Passkeys::checkout_redirect('HOME'),'HOME');
+$logged=true;expect(CTWPML_Passkeys::checkout_redirect('HOME'),wc_get_checkout_url());expect($return_user,42);
+$_POST=['ctwpml_context'=>'entry'];expect(CTWPML_Passkeys::checkout_redirect('ACCOUNT'),'ACCOUNT');
+$checkoutUi=false;$dequeued=[];CTWPML_Passkeys::suppress_native_login();expect($dequeued,[]);$checkoutUi=true;CTWPML_Passkeys::suppress_native_login();expect($dequeued,['secure-passkeys-login-script']);
+echo "Passkeys: version, owner, permissions, translation, scoped canonical redirect and competing script suppression passed.\n";
 }

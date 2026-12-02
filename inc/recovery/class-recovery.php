@@ -155,7 +155,7 @@ final class CTWPML_Recovery {
     /** Allowlist: dados livres/PII nunca são copiados do logger para o histórico técnico. */
     public static function detail(array $data): array {
         $out=[];
-        foreach (['stage','action','route','result','reason','field','navigation','version','serverVersion','request','source','owner'] as $key) {
+        foreach (['stage','action','route','result','reason','field','navigation','version','serverVersion','request','source','owner','component'] as $key) {
             if (isset($data[$key])&&is_scalar($data[$key])) {
                 $v=(string)$data[$key];
                 // Códigos técnicos, não mensagens arbitrárias/URLs com parâmetros ou segredos.
@@ -577,19 +577,32 @@ final class CTWPML_Recovery {
             if(!empty($_POST['attempts'])){$attempt_ids=self::ids($_POST['attempts']);if(!$attempt_ids)wp_send_json_error(['message'=>'Execuções inválidas.'],400);$scope.=' AND a.id IN ('.implode(',',$attempt_ids).')';}
             if($op==='clear_logs_preview'){
                 $upper=(int)$wpdb->get_var("SELECT MAX(e.id) FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope");
+                if(!empty($wpdb->last_error))wp_send_json_error(['message'=>'Não foi possível preparar a limpeza.','code'=>'cleanup_preview'],500);
                 wp_send_json_success(['upper'=>$upper]);
             }
             if(($_POST['confirm']??'')!=='clear-execution-logs')wp_send_json_error(['message'=>'Confirme a limpeza.'],400);
             $upper=absint($_POST['upper']??0);
             $removed=0;
             if($upper){
-                $wpdb->query('START TRANSACTION');
-                // One minimal receipt preserves error-per-device metrics, without retaining the old payloads.
-                $receipt=$wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,CONCAT('clear-',%d,'-',a.id),'EXECUTION_LOGS_CLEARED',MIN(e.ok),%s,%s FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope AND e.id<=%d GROUP BY a.id",$upper,wp_json_encode(self::event_detail(['source'=>'server','reason'=>'admin_cleanup'],true)),self::now(),$upper));
-                $removed=$receipt===false?false:$wpdb->query($wpdb->prepare("DELETE e FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope AND e.id<=%d",$upper));
-                $wpdb->query($removed===false?'ROLLBACK':'COMMIT');
+                $phase='begin';
+                try{
+                    if($wpdb->query('START TRANSACTION')===false)throw new RuntimeException();
+                    $phase='summary';
+                    $summaries=$wpdb->get_results($wpdb->prepare("SELECT a.id,MIN(e.ok) AS was_ok FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope AND e.id<=%d GROUP BY a.id",$upper),ARRAY_A);
+                    if(!is_array($summaries)||!empty($wpdb->last_error))throw new RuntimeException();
+                    $phase='receipt';$values=[];$detail=wp_json_encode(self::event_detail(['source'=>'server','reason'=>'admin_cleanup'],true));$now=self::now();
+                    foreach($summaries as $summary)$values[]=$wpdb->prepare("(%d,%s,'EXECUTION_LOGS_CLEARED',%d,%s,%s)",(int)$summary['id'],'clear-'.$upper.'-'.(int)$summary['id'],(int)$summary['was_ok'],$detail,$now);
+                    // Avoid INSERT/SELECT against the same table; bounded batches work on host DB variants.
+                    foreach(array_chunk($values,200) as $chunk)if($wpdb->query("INSERT INTO $e (attempt_id,event_key,name,ok,detail,created_at) VALUES ".implode(',',$chunk)." ON DUPLICATE KEY UPDATE ok=LEAST(ok,VALUES(ok))")===false)throw new RuntimeException();
+                    $phase='delete';$removed=$wpdb->query($wpdb->prepare("DELETE e FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope AND e.id<=%d",$upper));
+                    if($removed===false)throw new RuntimeException();
+                    $phase='commit';if($wpdb->query('COMMIT')===false)throw new RuntimeException();
+                }catch(Throwable $failure){
+                    $wpdb->query('ROLLBACK');
+                    if(function_exists('ctwpml_write_isolated_debug_log'))ctwpml_write_isolated_debug_log('WARN','RECOVERY_LOG_CLEANUP '.wp_json_encode(['reason'=>'cleanup_'.$phase,'version'=>checkout_tabs_wp_ml_get_version()]));
+                    wp_send_json_error(['message'=>'Não foi possível limpar os logs.','code'=>'cleanup_'.$phase],500);
+                }
             }
-            if($removed===false)wp_send_json_error(['message'=>'Não foi possível limpar os logs.'],500);
             // Keep attempt receipts: order/Pix associations and conversion metrics depend on them.
             wp_send_json_success(['removed'=>(int)$removed]);
         }

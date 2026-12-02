@@ -147,6 +147,31 @@ function ctwpml_guest_clear_session(): void {
 	ctwpml_guest_session_set(CTWPML_GUEST_CONTACT_META_SESSION_KEY, []);
 }
 
+/** Consistency fingerprint only; never an authentication or payment proof. */
+function ctwpml_auth_cart_signature(?array $items=null): string {
+    if($items===null)$items=function_exists('WC')&&WC()->cart?(array)WC()->cart->get_cart():[];
+    if(!$items)return '';
+    foreach($items as &$item){unset($item['data'],$item['data_hash']);foreach(array_keys($item)as $key)if(strpos($key,'line_')===0)unset($item[$key]);ksort($item);}unset($item);
+    ksort($items);return hash('sha256',wp_json_encode($items));
+}
+
+/** Migrate via Woo's public initializer, rather than changing protected session IDs. */
+function ctwpml_finish_auth_session(int $user): void {
+    if(!is_user_logged_in()||get_current_user_id()!==$user||!function_exists('WC')||!WC()->session||!WC()->cart)return;
+    try{
+        $session=WC()->session;$cart=WC()->cart;$before=ctwpml_auth_cart_signature();
+        if(is_callable([$cart,'set_session']))$cart->set_session();
+        if(is_callable([$session,'save_data']))$session->save_data();
+        $migrate=is_callable([$session,'get_customer_id'])&&(string)$session->get_customer_id()!==(string)$user&&is_callable([$session,'init_session_cookie']);
+        if($migrate)$session->init_session_cookie();
+        if(is_callable([$cart,'set_session']))$cart->set_session();
+        if(is_callable([$session,'set_customer_session_cookie']))$session->set_customer_session_cookie(true);
+        if(is_callable([$session,'save_data']))$session->save_data();
+        $owned=is_callable([$session,'get_customer_id'])&&(string)$session->get_customer_id()===(string)$user;
+        if(class_exists('CTWPML_Auth_Flow'))CTWPML_Auth_Flow::event('SESSION_MIGRATION_RESULT',['reason'=>$owned?($migrate?'native_migration':'session_retained'):'session_owner_unconfirmed','migrationVerified'=>$owned,'sameCart'=>$before===ctwpml_auth_cart_signature(),'cartItems'=>count($cart->get_cart())],null,$owned);
+    }catch(Throwable $error){if(class_exists('CTWPML_Auth_Flow'))CTWPML_Auth_Flow::event('SESSION_MIGRATION_RESULT',['reason'=>'session_migration_failed'],null,false);}
+}
+
 function ctwpml_preserve_auth_coupons(): void {
 	if (!function_exists('WC') || !WC()->session) return;
 	WC()->session->set('ctwpml_pk_login_user',0);

@@ -15,3 +15,8 @@
  .woocommerce ul.products:has(>li.ctwpml-grams-card):not(:has(>li.product:not(.ctwpml-grams-card)))::before,.woocommerce ul.products:has(>li.ctwpml-grams-card):not(:has(>li.product:not(.ctwpml-grams-card)))::after{display:none!important;content:none!important}
  .woocommerce ul.products:has(>li.ctwpml-grams-card):not(:has(>li.product:not(.ctwpml-grams-card)))>li.ctwpml-grams-card{float:none!important;clear:none!important;width:100%!important;max-width:340px!important;margin:0!important}
 }
+
+/* Starting offer: actual native minimum, optional previous price for the same size. */
+.woocommerce ul.products li.product.ctwpml-grams-card .price .cg-catalog-from{font-size:12px!important;font-weight:500!important;color:#536879!important;-webkit-text-fill-color:#536879!important}
+.woocommerce ul.products li.product.ctwpml-grams-card .price .cg-catalog-before,.woocommerce ul.products li.product.ctwpml-grams-card .price .cg-catalog-before *{font-size:14px!important;font-weight:400!important;color:#536879!important;-webkit-text-fill-color:#536879!important;text-decoration:line-through!important}
+.woocommerce ul.products li.product.ctwpml-grams-card .price .cg-catalog-current,.woocommerce ul.products li.product.ctwpml-grams-card .price .cg-catalog-current *{font-weight:700!important;color:#0759bb!important;-webkit-text-fill-color:#0759bb!important;text-decoration:none!important;background:transparent!important}

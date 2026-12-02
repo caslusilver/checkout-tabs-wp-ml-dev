@@ -28,8 +28,8 @@
         const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
         try{
             const res=await fetch(cfg.url,{method:'POST',credentials:'same-origin',cache:'no-store',body:f,signal:controller.signal});
-            const data=await res.json();
-            if(!res.ok||!data.success)throw new Error('server_rejected');
+            let data;try{data=await res.json();}catch(_){const error=new Error('invalid_response');error.code='invalid_response';error.status=res.status;throw error;}
+            if(!res.ok||!data.success){const error=new Error('server_rejected');error.code=/^[a-z_]{1,40}$/.test(data.data?.code||'')?data.data.code:'server_rejected';error.status=res.status;throw error;}
             return data.data;
         }finally{clearTimeout(timeout);}
     }
@@ -181,14 +181,14 @@
     async function clearLogs(ids,attempts=null){
         if(busy||!ids.length)return;
         if(attempts&&!attempts.length){notice('Selecione as execuções que deseja limpar.');return;}
-        controls(true);
+        controls(true);let phase='preview';
         try{
             const scope={ids,...(attempts?{attempts}:{})};const preview=await request('clear_logs_preview',scope);
             if(!preview.upper){notice('Não há logs para limpar nesta seleção.');return;}
             if(!await dialog('Limpar logs das execuções?','Os eventos selecionados serão apagados definitivamente. Contatos, pedidos, métricas e um recibo mínimo de limpeza por execução serão preservados. Logs recebidos depois desta confirmação ficam salvos.',null,'Limpar logs'))return;
-            const result=await request('clear_logs',{...scope,upper:preview.upper,confirm:'clear-execution-logs'});
+            phase='delete';const result=await request('clear_logs',{...scope,upper:preview.upper,confirm:'clear-execution-logs'});
             controls(false);await load();notice(result.removed+' evento(s) removido(s). Contatos e pedidos preservados.');
-        }catch(_){notice('Não foi possível confirmar a limpeza. Atualize antes de tentar novamente.');}
+        }catch(error){const code=error.name==='AbortError'?'timeout':error.code||'request_failed';notice('Não foi possível '+(phase==='preview'?'preparar':'confirmar')+' a limpeza. Código: '+phase+' / '+code+(error.status?' / HTTP '+error.status:'')+'. Atualize antes de tentar novamente.');}
         finally{controls(false);}
     }
     async function link(row){

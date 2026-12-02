@@ -20,6 +20,15 @@ test('handoff takes priority over an older address-stage local draft',()=>{
 test('stored purchase data never authenticates a logged-out browser',()=>{
  const {c,storage,opened}=setup(false);storage.set('ctwpml_password_purchase_snapshot_v1',JSON.stringify({view:'review',autoSubmit:true}));assert.equal(c.resumeAfterAuthIfNeeded(),false);assert.equal(opened.length,0);
 });
+
+test('ordinary login continues only the same server cart; changed/empty/legacy carts require review',()=>{
+ for(const [saved,current,automatic]of [['cart-a','cart-a',true],['cart-a','cart-b',false],['cart-a','',false],['','cart-a',false]]){
+  const {c,storage,opened}=setup();c.state.params={cart_signature:current,user_email:'fixture@example.test'};storage.set('scoped_old',JSON.stringify({view:'review',resumeAfterAuth:true,autoSubmit:true,termsChecked:true,cartSignature:saved,authEmail:'fixture@example.test'}));
+  c.resumeAfterAuthIfNeeded();assert.equal(opened[0].resumeSnapshot.autoSubmit,automatic);assert.equal(opened[0].resumeSnapshot.termsChecked,true);
+ }
+ const {c,storage,opened}=setup();c.state.params={cart_signature:'cart-a',user_email:'other@example.test'};storage.set('scoped_old',JSON.stringify({view:'review',autoSubmit:true,cartSignature:'cart-a',authEmail:'fixture@example.test'}));
+ c.resumeAfterAuthIfNeeded();assert.equal(opened[0].resumeSnapshot.autoSubmit,false,'Another account cannot submit the old intention');
+});
 test('automatic continuation waits for real readiness, runs once and stops when the selection changes',()=>{
  const queue=[];let ready=false,clicks=0;
  const c={state:{selectedShipping:{methodId:'flat_rate:3'},selectedPaymentMethod:'pix'},currentView:'review',document:{hidden:false},Date,setTimeout:f=>queue.push(f),ctwpmlReviewGateIsReady:()=>ready,

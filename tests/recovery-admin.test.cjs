@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),{readFile
 const markup=spawnSync(process.env.VAULT_PHP,['tests/recovery.test.php','--markup'],{encoding:'utf8'});assert.equal(markup.status,0,markup.stderr+markup.stdout);
 const source=readFileSync('assets/js/recovery-admin.js','utf8');
 const until=async f=>{for(let i=0;i<200&&!f();i++)await new Promise(r=>setTimeout(r,5));assert.ok(f());};
-function setup(t,{reject=false,logsPages=null}={}){
+function setup(t,{reject=false,logsPages=null,cleanupError=false}={}){
  const dom=new JSDOM(markup.stdout,{url:'https://shop.example.test/recuperacao/',runScripts:'outside-only',pretendToBeVisual:true});t.after(()=>dom.window.close());
  const w=dom.window,d=w.document,calls=[],state={recovered:0};w.matchMedia=()=>({matches:false});w.ctwpmlRecoveryAdmin={url:'/ajax',nonce:'admin-fixture'};
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(value){this.returnValue=value;this.open=false;this.dispatchEvent(new w.Event('close'));};
@@ -13,7 +13,7 @@ function setup(t,{reject=false,logsPages=null}={}){
   if(operation==='list'||operation==='board')data={rows:[row,purchased],count:2,stats:{people:2,errors:1,recovered:state.recovered,linked:0,bought:1,devices:[]},settings:{enabled:false,idle:15},board_counts:{attention:1,closed:1}};
   else if(operation==='detail')data={attempts:[{id:8,trace_id:'fixture',created_at:'2026-11-27 14:00:00',device:{type:'desktop',os:'Windows',browser:'Chrome'}}]};
   else if(operation==='clear_logs_preview')data={upper:17};
-  else if(operation==='clear_logs')data={removed:5};
+  else if(operation==='clear_logs'){if(cleanupError)return {ok:false,status:500,json:async()=>({success:false,data:{code:'cleanup_receipt',message:'private-sql'}})};data={removed:5};}
   else if(operation==='update'){if(reject)return{ok:false,json:async()=>({success:false})};state.recovered++;data={updated:[1],conflicts:[]};row.state='recovered';}
   else if(operation==='pix')data={available:true,payload:'000201BR.GOV.BCB.PIXabcABC6304FFFF',order_id:1052,pending:opts.body.get('id')==='1',message:'Saved gateway code'};
   else if(operation==='logs')data=logsPages?logsPages.shift():{rows:[{id:1,case_id:1,name:'RUNTIME_ERROR',detail:{status:500}}],upper:1,cursor:1,more:false};
@@ -57,6 +57,13 @@ test('cancelled drag/bulk does not mutate; server error preserves a usable inter
  await until(()=>c.d.querySelector('dialog').open);c.d.querySelector('dialog').close('cancel');await new Promise(r=>setTimeout(r,20));assert.equal(c.calls.some(x=>x.operation==='update'),false);
  c.d.querySelector('[data-apply]').click();await until(()=>c.d.querySelector('dialog').open);c.d.querySelector('dialog').close('confirm');
  await until(()=>c.d.querySelector('[data-notice]').textContent.includes('Não foi possível alterar'));assert.equal(c.d.querySelector('[data-refresh]').disabled,false);
+});
+
+test('cleanup failures expose safe phase/status and keep controls available',async t=>{
+ const c=setup(t,{cleanupError:true});await until(()=>c.d.querySelector('article'));
+ c.d.querySelector('article input').click();c.d.querySelector('[data-bulk-action]').value='clear_logs';c.d.querySelector('[data-apply]').click();await until(()=>c.d.querySelector('dialog').open);c.d.querySelector('dialog').close('confirm');
+ await until(()=>c.d.querySelector('[data-notice]').textContent.includes('cleanup_receipt'));
+ assert.match(c.d.querySelector('[data-notice]').textContent,/delete.*cleanup_receipt.*500/);assert.equal(c.d.querySelector('[data-refresh]').disabled,false);assert.equal(c.d.body.textContent.includes('private-sql'),false);
 });
 test('copy exports technical data only and offers manual copy when clipboard is unavailable',async t=>{
  const c=setup(t);await until(()=>c.d.querySelector('article'));c.d.querySelector('article input').click();c.d.querySelector('[data-copy]').click();

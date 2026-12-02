@@ -78,6 +78,7 @@ add_filter('woocommerce_checkout_customer_id', function ($customer_id, $checkout
 
 	$password = wp_generate_password(20, true, true);
 	$user_id = 0;
+	if (function_exists('ctwpml_preserve_auth_coupons')) ctwpml_preserve_auth_coupons();
 	if (function_exists('wc_create_new_customer')) {
 		$user_id = wc_create_new_customer($email, $username, $password);
 	} else {
@@ -99,6 +100,7 @@ add_filter('woocommerce_checkout_customer_id', function ($customer_id, $checkout
 	if (function_exists('wc_set_customer_auth_cookie')) {
 		if ($session && is_callable([$session, 'save_data'])) $session->save_data();
 		wc_set_customer_auth_cookie($user_id);
+		if (function_exists('ctwpml_finish_auth_session')) ctwpml_finish_auth_session($user_id);
 		if (function_exists('WC') && WC()->cart && is_callable([WC()->cart, 'calculate_totals'])) WC()->cart->calculate_totals();
 	}
 

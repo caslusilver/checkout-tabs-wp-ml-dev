@@ -33,6 +33,7 @@ function ctwpml_ajax_check_email_exists(): void {
 	}
 	$exists = $user_id > 0 ? 1 : 0;
 	$data = [
+		'cart_signature' => function_exists('ctwpml_auth_cart_signature') ? ctwpml_auth_cart_signature() : '',
 		'exists' => $exists,
 		'auth_method' => $user_id && class_exists('CTWPML_Passkeys') && CTWPML_Passkeys::route_has_keys($user_id) ? 'passkey' : 'password',
 	];

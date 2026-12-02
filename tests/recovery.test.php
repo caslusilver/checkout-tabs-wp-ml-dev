@@ -66,7 +66,7 @@ class Recovery_DB {
         if(str_contains($sql,'SELECT case_id'))return $this->attempt['case_id']??0;
         return 0;
     }
-    function get_results($sql,$type=null){$GLOBALS['queries'][]=$sql;return [];}
+    function get_results($sql,$type=null){$GLOBALS['queries'][]=$sql;return str_contains($sql,'MIN(e.ok) AS was_ok')?[['id'=>7,'was_ok'=>0]]:[];}
     function get_col($sql){$GLOBALS['queries'][]=$sql;return $this->columns;}
     function query($sql){$GLOBALS['queries'][]=$sql;return $this->result;}
     function update($table,$data,$where){$this->updates[]=[$table,$data,$where];return 1;}
@@ -244,6 +244,6 @@ checkRecovery(callRecovery('admin')->status===400,'Cleanup omitted confirmation'
 $_POST['confirm']='clear-execution-logs';$queries=[];$r=callRecovery('admin');checkRecovery($r->ok,'Cleanup rejected');
 $deletes=array_values(array_filter($queries,fn($q)=>str_starts_with($q,'DELETE ')));
 checkRecovery(count($deletes)===1&&str_contains($deletes[0],'a.case_id IN (9)')&&str_contains($deletes[0],'a.id IN (7)')&&str_contains($deletes[0],'e.id<=120'),'Cleanup escaped selection or upper boundary');
-checkRecovery((bool)array_filter($queries,fn($q)=>str_contains($q,'EXECUTION_LOGS_CLEARED')&&str_contains($q,'MIN(e.ok)')),'Error metrics receipt missing');
+checkRecovery((bool)array_filter($queries,fn($q)=>str_contains($q,'EXECUTION_LOGS_CLEARED'))&&(bool)array_filter($queries,fn($q)=>str_contains($q,'MIN(e.ok)')),'Error metrics receipt missing');
 checkRecovery(end($queries)==='COMMIT','Cleanup did not commit');$wpdb->result=false;$queries=[];checkRecovery(callRecovery('admin')->status===500&&end($queries)==='ROLLBACK','Failed cleanup did not roll back');$wpdb->result=1;
 $nonce=false;checkRecovery(callRecovery('admin')->status===403,'Cleanup accepted missing nonce');$nonce=true;$admin=false;checkRecovery(callRecovery('admin')->status===403,'Cleanup accepted non-admin');$admin=true;

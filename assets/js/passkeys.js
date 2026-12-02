@@ -147,6 +147,7 @@
             }
             const earlyTicket = !create && button.dataset.ctwpmlEarlyTicket || '';
             await post(create ? 'secure_passkeys_frontend_register_passkey' : 'secure_passkeys_frontend_login', {
+                ...(!create?{redirect_to:config.checkout?config.checkoutUrl:location.href}:{}),
                 nonce: context.nonce, challenge: options.challenge, id: credential.id, rawId: encode(credential.rawId), type: credential.type, response,
                 ...(create ? { security_key_name: registrationName(), ctwpml_registration_context: 'checkout' } :
                     { ctwpml_context: earlyTicket ? 'checkout-early' : config.checkout && button.closest('#ctwpml-view-auth') ? 'checkout-late' : 'entry', ctwpml_early_ticket: earlyTicket })
