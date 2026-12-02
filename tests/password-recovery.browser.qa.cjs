@@ -4,7 +4,7 @@ const output=process.env.AUTH_QA_OUTPUT;assert.ok(output);mkdirSync(output,{recu
 const php=(...mode)=>{const r=spawnSync(process.env.VAULT_PHP,['tests/password-recovery.test.php',...mode],{encoding:'utf8'});assert.equal(r.status,0,r.stderr+r.stdout);return r.stdout;};
 const dialog=php('--markup'),reset=php('--reset-markup','--logo'),footer=php('--footer-markup'),css=readFileSync('assets/css/password-recovery.css','utf8'),js=readFileSync('assets/js/password-recovery.js','utf8');
 const hostile='<style>button,input,label,p,h1,h2{color:white;-webkit-text-fill-color:white;background:magenta}button:hover{opacity:.1;color:white}input::placeholder{color:white}</style>';
-let calls=[],events=[],fail=false,ready=false,finishLogged=true,pendingPurchase=false;
+let calls=[],events=[],fail=false,ready=false,finishLogged=true,pendingPurchase=false,elsewhere=false;
 const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync(require.resolve('jquery'),'utf8');
 (async()=>{
  const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});
@@ -17,7 +17,7 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
     if(url.pathname==='/logo.svg'){await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 34"><rect width="180" height="34" rx="6" fill="#075abd"/><text x="15" y="24" font-family="Arial" font-size="20" fill="white">Loja exemplo</text></svg>'});return;}
     if(url.pathname==='/ajax'){
      const body=Object.fromEntries(new URLSearchParams(route.request().postData()));calls.push(body);
-     const data=body.action.endsWith('request')?{message:'Se houver uma conta, você receberá o link.',statusNonce:'fixture-status',retryAfter:25}:body.action.endsWith('status')?{ready}:{loggedIn:finishLogged,sameBrowser:true,purchasePending:pendingPurchase,message:'Senha salva. Retomando sua compra…'};if(body.action.endsWith('finish'))ready=finishLogged;
+     const data=body.action.endsWith('request')?{message:'Se houver uma conta, você receberá o link.',statusNonce:'fixture-status',attempt:1,retryAfter:25}:body.action.endsWith('status')?{ready:elsewhere?false:ready,state:elsewhere?'resume_elsewhere':undefined}:{loggedIn:finishLogged,sameBrowser:true,purchasePending:pendingPurchase,message:'Senha salva. Retomando sua compra…'};if(body.action.endsWith('finish'))ready=finishLogged;
      await route.fulfill({status:fail?503:200,contentType:'application/json',body:JSON.stringify({success:!fail,data:fail?{message:'Tente novamente.'}:data})});return;
     }
     if(url.searchParams.has('ctwpml_session_refresh')){await route.fulfill({contentType:'text/html',body:'<h1>Compra retomada</h1>'});return;}
@@ -90,6 +90,18 @@ const auth=readFileSync('assets/js/login-auth-v2.js','utf8'),jquery=readFileSync
    await page.waitForSelector('#ctwpml-auth-form:visible');assert.equal(await page.evaluate(()=>ctwpmlPasswordConfig.purchasePending),true);
    await page.locator('#ctwpml-login-password').fill('fixture-password');await page.locator('#ctwpml-auth-submit').click();await page.waitForURL('**ctwpml_session_refresh=*');
    assert.equal(new URL(page.url()).searchParams.get('ctwpml_password'),'reset');pendingPurchase=false;finishLogged=true;
+   await page.evaluate(()=>sessionStorage.clear());ready=false;elsewhere=false;await page.goto('https://shop.example.test/footer-order/');
+   await page.evaluate(()=>sessionStorage.setItem('ctwpml_auth_resume_v1',JSON.stringify({autoSubmit:true,termsChecked:true,selectedAddressId:'fixture-address'})));
+   await page.locator('#ctwpml-view-auth a').click();await page.locator('dialog button[type=submit]').click();await page.waitForFunction(()=>document.querySelector('dialog [data-password-feedback]').textContent.includes('Solicitação 1 de 3'));
+   elsewhere=true;await page.clock.fastForward(3001);await page.evaluate(()=>dispatchEvent(new Event('focus')));await page.waitForFunction(()=>document.querySelector('dialog h2').textContent.includes('Tudo certo'));
+   assert.equal(await page.locator('dialog form').isVisible(),false);assert.equal(await page.locator('dialog button:visible').count(),0);
+   assert.equal(await page.locator('dialog h2').isVisible(),true);assert.equal(await page.locator('dialog [data-password-feedback]').isVisible(),true);
+   assert.ok((await page.locator('dialog h2').boundingBox()).x>=(await page.locator('dialog').boundingBox()).x+19);
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('ctwpml_auth_resume_v1'))),{autoSubmit:false,verifyAutoSubmit:false,termsChecked:true,selectedAddressId:'fixture-address'});
+   await page.screenshot({path:output+'/previous-tab-complete-'+viewport.width+'.png'});
+   const count=calls.filter(c=>c.action==='ctwpml_password_request').length;
+   await page.locator('dialog form').dispatchEvent('submit');await page.clock.fastForward(60000);assert.equal(calls.filter(c=>c.action==='ctwpml_password_request').length,count);
+   assert.equal(await page.locator('#checkout-kept').inputValue(),'Edited address');elsewhere=false;
    await context.close();
   }
   assert.ok(events.some(e=>e.name==='AUTH_RESET_CLOSE'));assert.ok(events.some(e=>e.name==='AUTH_REQUEST_ERROR'&&!e.ok));

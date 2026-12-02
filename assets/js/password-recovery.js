@@ -46,7 +46,7 @@
     document.addEventListener('reset',event=>{maskPasswords(event.target);const input=event.target.querySelector('[name=confirm]'),note=event.target.querySelector('[data-password-match]');if(input){delete input.dataset.passwordMatchState;input.removeAttribute('aria-invalid');}if(note){note.hidden=true;note.textContent='';}});
     const operation=()=>crypto.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]%16;return(c==='x'?r:(r&3)|8).toString(16);});
     async function post(action,values={},op=operation()){
-        const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),action.endsWith('finish')?40000:15000);
+        const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),/_(finish|request)$/.test(action)?40000:15000);
         trace('REQUEST_START',true,{action,operation:op});
         try{
             const response=await fetch(config.ajax,{method:'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,
@@ -101,9 +101,27 @@
         clearTimeout(resendTimer);const target=getDialog();if(!target)return;
         const form=target.querySelector('[data-password-request]'),button=form?.querySelector('[type=submit]');if(!button)return;
         const seconds=Math.max(0,Math.ceil(((waiting?.resendAt||0)-Date.now())/1000));
-        button.disabled=!!form.dataset.busy||seconds>0;
+        button.disabled=!!form.dataset.busy||seconds>0||!!waiting?.completed;
         button.textContent=seconds?'Enviar novamente em '+seconds+' s':waiting?'Tentar novamente':'Enviar link de recuperação';
         if(seconds&&target.open&&!document.hidden)resendTimer=setTimeout(updateResend,500);
+    }
+    function completedElsewhere(){
+        const first=!waiting?.completed;
+        if(first)try{
+            for(const key of ['ctwpml_auth_resume_v1','ctwpml_password_purchase_snapshot_v1']){
+                const snapshot=JSON.parse(sessionStorage.getItem(key)||'null');if(!snapshot)continue;
+                snapshot.autoSubmit=false;snapshot.verifyAutoSubmit=false;sessionStorage.setItem(key,JSON.stringify(snapshot));
+            }
+            if(window.CCCheckoutTabsState)window.CCCheckoutTabsState.__ctwpmlAuthReviewContinuation=null;
+        }catch(_){}
+        waiting={...waiting,completed:true};saveWaiting();clearTimeout(resendTimer);
+        const target=getDialog();if(!target)return;
+        target.querySelectorAll('form,[data-password-check],[data-password-close],.ctwpml-password-card > p:not([data-password-feedback])').forEach(n=>n.hidden=true);
+        const result=target.querySelector('.ctwpml-password-complete')||document.createElement('div');result.className='ctwpml-password-complete';
+        const title=target.querySelector('h2');if(title){title.textContent='✓ Tudo certo';result.append(title);}
+        const note=target.querySelector('[data-password-feedback]');if(note){note.hidden=false;note.textContent='Sua senha foi definida. Continue na página aberta pelo e-mail; sua compra será recuperada lá.';result.append(note);}target.append(result);
+        target.tabIndex=-1;target.focus({preventScroll:true});scheduleViewport();
+        if(first)trace('RESET_PURCHASE_ELSEWHERE');
     }
     function showLogin(){
         const view=document.getElementById('ctwpml-view-auth'),form=view?.querySelector('#ctwpml-auth-form');if(!form)return;
@@ -116,11 +134,11 @@
     let channel=null;try{if(window.BroadcastChannel){channel=new BroadcastChannel('ctwpml-checkout-password');channel.onmessage=event=>{if(event.data?.type==='reset_completed'){lastCheck=0;check();}};}}catch(_){}
     async function check(){
         if(waiting&&Date.now()-waiting.at>3600000)waiting=null;
-        if(config.resetPage||!waiting?.nonce||statusBusy||document.hidden||Date.now()-lastCheck<3000||navigating)return;
+        if(config.resetPage||waiting?.completed||!waiting?.nonce||statusBusy||document.hidden||Date.now()-lastCheck<3000||navigating)return;
         statusBusy=true;lastCheck=Date.now();
         try{const result=await post('ctwpml_password_status',{status_nonce:waiting.nonce});
             if(result.ready){trace('RESET_RESUME_READY');resume('reset_return');}
-            else if(result.state==='resume_elsewhere'){const note=getDialog()?.querySelector('[data-password-feedback]');if(note)note.textContent='Senha definida. Continue na página aberta pelo e-mail; sua compra será recuperada lá.';trace('RESET_PURCHASE_ELSEWHERE');}
+            else if(result.state==='resume_elsewhere')completedElsewhere();
             else if(result.state==='login_required')showLogin();
             else if(result.state==='checkout_changed'){const note=getDialog()?.querySelector('[data-password-feedback]');if(note)note.textContent='A identificação desta compra mudou. Volte à compra para conferir seus dados antes de continuar.';trace('RESET_RESUME_REJECTED',false,{reason:'checkout_changed'});}
             else trace('RESET_STILL_WAITING',true,{reason:'password_not_completed'});
@@ -142,6 +160,7 @@
         const target=getDialog();
         if(!target||typeof target.showModal!=='function'){trace('RESET_OPEN_ERROR',false,{reason:target?'unsupported_dialog':'missing_dialog'});return false;}
         if(target.open)return true;
+        if(waiting?.completed){completedElsewhere();target.showModal();scheduleViewport();return true;}
         const email=document.querySelector('#ctwpml-login-email')?.value||document.querySelector('#ctwpml-early-email')?.value||document.querySelector('#ctwpml-menu-password-form [name="email"]')?.value||document.querySelector('#ctwpml-input-email')?.value||'';
         dialog.querySelector('[name="email"]').value=email;
         try{dialog.showModal();}catch(_){trace('RESET_OPEN_ERROR',false,{reason:'dialog_open_failed'});return false;}
@@ -182,6 +201,7 @@
     document.addEventListener('submit',async event=>{
         const form=event.target;if(!form.matches('[data-password-request],[data-password-finish]'))return;
         event.preventDefault();if(form.dataset.busy)return;
+        if(form.matches('[data-password-request]')&&waiting?.completed)return;
         if(form.matches('[data-password-request]')&&Date.now()<(waiting?.resendAt||0)){updateResend();return;}
         form.dataset.busy='1';
         const card=form.closest('.ctwpml-password-card'),feedback=card.querySelector('[data-password-feedback]'),submit=form.querySelector('[type="submit"]');submit.disabled=true;
@@ -190,11 +210,13 @@
             if(form.matches('[data-password-request]')){
                 trace('RESET_REQUESTED');const snapshot=window.CCCheckoutTabs?.passwordPurchaseSnapshot?.();
                 const data=await post('ctwpml_password_request',{_ajax_nonce:config.requestNonce,email:form.elements.email.value,checkout_snapshot:JSON.stringify(snapshot||{})});
-                feedback.textContent=data.message+' Confira também o spam e use o e-mail mais recente.';
-                waiting={...waiting,at:Date.now(),resendAt:Date.now()+Math.max(1,Math.min(60,Number(data.retryAfter)||25))*1000};
+                if(waiting?.completed)return;
+                const attempt=Number(data.attempt)||1;
+                feedback.textContent=(attempt<=3?'Solicitação '+attempt+' de 3. ':'Você já solicitou vários links. Aguarde um pouco. ')+data.message+' A entrega pode demorar. Confira o spam e use o e-mail mais recente.';
+                waiting={...waiting,at:Date.now(),completed:false,attempt,resendAt:Date.now()+Math.max(1,Math.min(60,Number(data.retryAfter)||25))*1000};
                 if(data.statusNonce)waiting.nonce=data.statusNonce;saveWaiting();
                 if(form.contains(document.activeElement))document.activeElement.blur();
-                dialog.querySelector('[data-password-check]').hidden=!waiting?.nonce;trace('RESET_WAIT_EMAIL');
+                dialog.querySelector('[data-password-check]').hidden=!waiting?.nonce;trace('RESET_WAIT_EMAIL',true,{attempt});
             }else{
                 if(form.elements.password.value!==form.elements.confirm.value)throw Error('Repita a mesma senha nos dois campos.');
                 processing('Salvando sua senha…','saving');

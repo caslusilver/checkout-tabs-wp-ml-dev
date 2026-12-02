@@ -123,6 +123,7 @@ function ctwpml_ajax_auth_email(): void {
 	if (class_exists('CTWPML_Auth_Flow')) CTWPML_Auth_Flow::event('CREATE_RESULT', CTWPML_Auth_Flow::facts());
 	wp_send_json_success([
 		'user_id' => $user->ID,
+		'checkout_url' => class_exists('CTWPML_Auth_Flow') ? CTWPML_Auth_Flow::checkout_return((int)$user->ID) : '',
 		'user_email' => $user->user_email,
 		'is_new' => $is_new ? 1 : 0,
 	]);

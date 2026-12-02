@@ -51,7 +51,7 @@ class Recovery_Order {
 }
 class Recovery_DB {
     public string $prefix='wp_';public int $insert_id=0;public array $current=[],$attempt=[],$target=[],$updates=[],$deleted=[];
-    public int $result=1;public bool $locked=true;public array $columns=[];
+    public int|false $result=1;public bool $locked=true;public array $columns=[];
     function prepare($query,...$values){foreach($values as $v){$query=preg_replace_callback('/%[sd]/',static fn($m)=>$m[0]==='%d'?(string)(int)$v:"'".str_replace("'","''",(string)$v)."'",$query,1);}return $query;}
     function get_row($sql,$type=null){
         $GLOBALS['queries'][]=$sql;
@@ -236,3 +236,14 @@ checkRecovery(str_contains(end($queries),'"version":"3.4.22"')&&str_contains(end
 $helper=new ReflectionMethod(CTWPML_Recovery::class,'event_detail');
 $invalid=$helper->invoke(null,['version'=>'not-a-version','serverVersion'=>'99.0.0'],false);
 checkRecovery(!isset($invalid['version'])&&$invalid['serverVersion']==='3.4.22','Invalid browser version was accepted or guessed');
+
+// Cleanup restricts both the selected customer group and attempt; preserves records and new logs.
+$admin=true;$nonce=true;$_SERVER['REQUEST_METHOD']='POST';$wpdb->columns=[9];
+$_POST=['operation'=>'clear_logs','ids'=>[9],'attempts'=>[7],'upper'=>120];
+checkRecovery(callRecovery('admin')->status===400,'Cleanup omitted confirmation');
+$_POST['confirm']='clear-execution-logs';$queries=[];$r=callRecovery('admin');checkRecovery($r->ok,'Cleanup rejected');
+$deletes=array_values(array_filter($queries,fn($q)=>str_starts_with($q,'DELETE ')));
+checkRecovery(count($deletes)===1&&str_contains($deletes[0],'a.case_id IN (9)')&&str_contains($deletes[0],'a.id IN (7)')&&str_contains($deletes[0],'e.id<=120'),'Cleanup escaped selection or upper boundary');
+checkRecovery((bool)array_filter($queries,fn($q)=>str_contains($q,'EXECUTION_LOGS_CLEARED')&&str_contains($q,'MIN(e.ok)')),'Error metrics receipt missing');
+checkRecovery(end($queries)==='COMMIT','Cleanup did not commit');$wpdb->result=false;$queries=[];checkRecovery(callRecovery('admin')->status===500&&end($queries)==='ROLLBACK','Failed cleanup did not roll back');$wpdb->result=1;
+$nonce=false;checkRecovery(callRecovery('admin')->status===403,'Cleanup accepted missing nonce');$nonce=true;$admin=false;checkRecovery(callRecovery('admin')->status===403,'Cleanup accepted non-admin');$admin=true;

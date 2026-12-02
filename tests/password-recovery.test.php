@@ -155,4 +155,19 @@ try{CTWPML_Password_Recovery::bridge_native_link();throw new LogicException('Val
 $browser=$_COOKIE['ctwpml_password_browser'];unset($_COOKIE['ctwpml_password_browser']);CTWPML_Password_Recovery::bridge_native_link();$_COOKIE['ctwpml_password_browser']=$browser;
 $_GET['key']='invalid';CTWPML_Password_Recovery::bridge_native_link();$_GET=[];$_SERVER['REQUEST_METHOD']='POST';
 $all=json_encode($events);foreach(['fixture@example.test','fixture-long-password','native-reset-key','private-mail-failure','private-smtp-host','private-smtp-password'] as $secret)yes(!str_contains($all,$secret),'Recovery diagnostics leaked a secret');
-echo "Password recovery: native key/policy/sign-on, same/cross-browser draft isolation, status nonce, expiry/tamper, origin, nonce, concurrency, test-user permissions and privacy passed.\n";
+// Public counters/cooldowns are identical for known and unknown accounts; never claim delivery.
+foreach([true,false] as $accountExists){
+ $exists=$accountExists;$transients=[];$_POST=['email'=>'fixture@example.test'];
+ foreach([25,35,45,60] as $i=>$seconds){
+  $cooldown='ctwpml_reset_wait_'.hash_hmac('sha256','fixture@example.test',wp_salt('nonce'));unset($transients[$cooldown]);
+  $transients['ctwpml_auth_'.hash('sha256','ctwpml_password_request|127.0.0.1|'.floor(time()/60))]=0;
+  $r=callFlow('request');yes($r->data['attempt']===$i+1&&$r->data['retryAfter']===$seconds,'Resend count/interval diverged');
+  $cool=callFlow('request');yes($cool->data['attempt']===$i+1,'Cooldown counted a send that never happened');
+ }
+ unset($transients[$cooldown]);$_COOKIE['ctwpml_password_browser']=str_repeat($accountExists?'b':'c',64);
+ $r=callFlow('request');yes($r->data['attempt']===1,'Another browser learned prior attempt counts');
+}
+$exists=true;$r=prepareReset();$statusNonce=$r->data['statusNonce'];callFlow('finish');
+$flowKey=privateCall('flow_key',$_COOKIE['ctwpml_password_flow']);$transients[$flowKey]['purchase_elsewhere']=true;
+$_POST=['status_nonce'=>$statusNonce];$r=callFlow('status');yes($r->data['state']==='resume_elsewhere'&&!$r->data['ready'],'Old tab reactivated after delegated purchase finished');
+echo "Password recovery: native proof, policy, sign-on, tab isolation, expiry, nonce, concurrency, privacy, progressive resend and terminal previous tab passed.\n";

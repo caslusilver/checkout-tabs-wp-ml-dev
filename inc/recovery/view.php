@@ -42,7 +42,7 @@
     </div>
     <div class="cr-bulk">
         <label><input type="checkbox" data-select-all> Selecionar esta página</label><span data-selected>0 selecionados</span>
-        <select data-bulk-action aria-label="Ação nos selecionados"><option value="">Ação em lote…</option><option value="contact">Em contato</option><option value="recovered">Recuperado</option><option value="lost">Não recuperado</option><option value="delete">Excluir</option></select>
+        <select data-bulk-action aria-label="Ação nos selecionados"><option value="">Ação em lote…</option><option value="contact">Em contato</option><option value="recovered">Recuperado</option><option value="lost">Não recuperado</option><option value="clear_logs">Limpar logs das execuções</option><option value="delete">Excluir</option></select>
         <button type="button" data-apply>Aplicar</button>
         <button type="button" data-copy><span class="dashicons dashicons-admin-page" aria-hidden="true"></span> Copiar logs</button>
         <button type="button" data-download><span class="dashicons dashicons-download" aria-hidden="true"></span> Baixar logs</button>

@@ -4,6 +4,7 @@ if (!defined('ABSPATH')) exit;
 /** Diagnostics and reversible presentation scenarios; never an authentication provider. */
 final class CTWPML_Auth_Flow {
     private static string $operation = '';
+    private const RETURN_COOKIE = 'ctwpml_checkout_return';
     public static function init(): void {
         add_action('show_user_profile', [__CLASS__, 'profile']);
         add_action('edit_user_profile', [__CLASS__, 'profile']);
@@ -12,12 +13,46 @@ final class CTWPML_Auth_Flow {
                 wp_enqueue_style('ctwpml-auth-test',CHECKOUT_TABS_WP_ML_URL.'assets/css/auth-test-profile.css',[],checkout_tabs_wp_ml_get_version());
         });
         add_action('wp_ajax_ctwpml_auth_test_set', [__CLASS__, 'test_set']);
+        add_action('template_redirect', [__CLASS__, 'return_guard'], -1);
+        add_action('wp_footer', static function(){ self::return_destination(true); }, PHP_INT_MAX);
         add_action('woocommerce_created_customer', static function() { self::event('CUSTOMER_CREATED',self::facts()); });
         add_action('wp_login', static function() { self::event('NATIVE_LOGIN_RESULT',['result'=>'cookie_issued']); });
         add_filter('wp_redirect', static function($url) {
             try { self::event('REDIRECT', ['owner'=>'wp_redirect','navigation'=>self::destination($url)]); } catch (Throwable $error) {}
             return $url;
         });
+    }
+    /** A return receipt is navigation only. It never signs in or authorizes an order. */
+    public static function checkout_return(int $user): string {
+        if (($_POST['ctwpml_context']??'')!=='checkout-final'||!is_user_logged_in()||get_current_user_id()!==$user) return '';
+        $token=wp_generate_uuid4();
+        set_transient('ctwpml_return_'.hash('sha256',$token),['user'=>$user,'at'=>time()],120);
+        if (!headers_sent()) setcookie(self::RETURN_COOKIE,$token,['expires'=>time()+120,'path'=>'/','secure'=>is_ssl(),'httponly'=>true,'samesite'=>'Lax']);
+        self::event('CHECKOUT_RETURN_ARMED',['navigation'=>'checkout']);
+        return wc_get_checkout_url();
+    }
+    public static function return_destination(bool $rendered=false): string {
+        $token=$_COOKIE[self::RETURN_COOKIE]??'';
+        if (($_SERVER['REQUEST_METHOD']??'GET')!=='GET'||!is_string($token)||!preg_match('/^[a-f0-9-]{36}$/D',$token)) return '';
+        $key='ctwpml_return_'.hash('sha256',$token);$record=get_transient($key);
+        if (!is_array($record)||time()-(int)$record['at']>120||!is_user_logged_in()||(int)$record['user']!==get_current_user_id()) return '';
+        $path=(string)wp_parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH);
+        $checkout=wc_get_checkout_url();$home=rtrim((string)wp_parse_url(home_url('/'),PHP_URL_PATH),'/');
+        $arrived=rtrim($path,'/')===rtrim((string)wp_parse_url($checkout,PHP_URL_PATH),'/');
+        // Do not consume before later template_redirect hooks have had a chance to run.
+        if ($arrived&&!$rendered) return '';
+        if ($rendered&&!$arrived) return '';
+        if (!$arrived&&rtrim($path,'/')!==$home) return '';
+        delete_transient($key);
+        if (!headers_sent()) setcookie(self::RETURN_COOKIE,'',['expires'=>time()-3600,'path'=>'/','secure'=>is_ssl(),'httponly'=>true,'samesite'=>'Lax']);
+        if ($arrived) { self::event('CHECKOUT_RETURN_ARRIVED',['navigation'=>'checkout']);return ''; }
+        if (!function_exists('WC')||!WC()->cart||WC()->cart->is_empty()) return '';
+        self::event('CHECKOUT_RETURN_REPAIRED',['navigation'=>'checkout','reason'=>'unexpected_home']);
+        return add_query_arg('ctwpml_session_refresh',time(),$checkout);
+    }
+    public static function return_guard(): void {
+        $target=self::return_destination();if (!$target) return;
+        nocache_headers();wp_safe_redirect($target,302,'Checkout Tabs WP ML');exit;
     }
     public static function destination($url): string {
         if (!is_string($url)) return 'unknown';
@@ -48,6 +83,15 @@ final class CTWPML_Auth_Flow {
             }
             if (class_exists('CTWPML_Recovery')) CTWPML_Recovery::auth_event($context??self::context(),'AUTH_'.$name,array_merge($data,
                 ['source'=>'server','stage'=>'authentication','operation'=>self::$operation,'version'=>checkout_tabs_wp_ml_get_version()]),$ok);
+            // The general checkout download must expose the same safe authentication boundaries.
+            if (function_exists('ctwpml_write_isolated_debug_log')&&function_exists('checkout_tabs_wp_ml_is_debug_enabled')&&checkout_tabs_wp_ml_is_debug_enabled()) {
+                $safe=['version'=>checkout_tabs_wp_ml_get_version(),'operation'=>self::$operation];
+                foreach (['reason','result','navigation','owner','mailTransport','attempt','duration','status','isLoggedIn','sameBrowser'] as $key) {
+                    $value=$data[$key]??null;
+                    if (is_bool($value)||is_int($value)||(is_string($value)&&preg_match('/^[a-zA-Z0-9_.:-]{1,80}$/D',$value))) $safe[$key]=$value;
+                }
+                if (preg_match('/^[A-Z0-9_]{1,80}$/D',$name)) ctwpml_write_isolated_debug_log($ok?'INFO':'WARN','AUTH_'.$name.' '.wp_json_encode($safe));
+            }
         } catch (Throwable $error) { /* Diagnostics cannot affect authentication. */ }
     }
     public static function facts(): array {

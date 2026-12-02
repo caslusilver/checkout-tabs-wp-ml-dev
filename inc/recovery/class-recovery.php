@@ -571,9 +571,31 @@ final class CTWPML_Recovery {
             $stats['devices']=$wpdb->get_results($wpdb->prepare("SELECT a.device_type,COUNT(DISTINCT c.identity_hash) AS people,COUNT(DISTINCT CASE WHEN EXISTS(SELECT 1 FROM $e e WHERE e.attempt_id=a.id AND e.ok=0) THEN c.identity_hash END) AS errors FROM $a a JOIN $c c ON c.id=a.case_id WHERE c.updated_at>=%s AND c.identified=1 GROUP BY a.device_type",$since),ARRAY_A);
             wp_send_json_success(['rows'=>array_map([__CLASS__,'hydrate'],$rows?:[]),'count'=>$count,'page'=>$page,'stats'=>$stats,'settings'=>self::settings(),'board_counts'=>$board_counts]);
         }
+        if(in_array($op,['clear_logs_preview','clear_logs'],true)){
+            $ids=self::ids($_POST['ids']??[]);if(!$ids)wp_send_json_error(['message'=>'Selecione um atendimento.'],400);
+            $in=implode(',',self::related_cases($ids));$scope="a.case_id IN ($in)";
+            if(!empty($_POST['attempts'])){$attempt_ids=self::ids($_POST['attempts']);if(!$attempt_ids)wp_send_json_error(['message'=>'Execuções inválidas.'],400);$scope.=' AND a.id IN ('.implode(',',$attempt_ids).')';}
+            if($op==='clear_logs_preview'){
+                $upper=(int)$wpdb->get_var("SELECT MAX(e.id) FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope");
+                wp_send_json_success(['upper'=>$upper]);
+            }
+            if(($_POST['confirm']??'')!=='clear-execution-logs')wp_send_json_error(['message'=>'Confirme a limpeza.'],400);
+            $upper=absint($_POST['upper']??0);
+            $removed=0;
+            if($upper){
+                $wpdb->query('START TRANSACTION');
+                // One minimal receipt preserves error-per-device metrics, without retaining the old payloads.
+                $receipt=$wpdb->query($wpdb->prepare("INSERT IGNORE INTO $e (attempt_id,event_key,name,ok,detail,created_at) SELECT a.id,CONCAT('clear-',%d,'-',a.id),'EXECUTION_LOGS_CLEARED',MIN(e.ok),%s,%s FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope AND e.id<=%d GROUP BY a.id",$upper,wp_json_encode(self::event_detail(['source'=>'server','reason'=>'admin_cleanup'],true)),self::now(),$upper));
+                $removed=$receipt===false?false:$wpdb->query($wpdb->prepare("DELETE e FROM $e e JOIN $a a ON a.id=e.attempt_id WHERE $scope AND e.id<=%d",$upper));
+                $wpdb->query($removed===false?'ROLLBACK':'COMMIT');
+            }
+            if($removed===false)wp_send_json_error(['message'=>'Não foi possível limpar os logs.'],500);
+            // Keep attempt receipts: order/Pix associations and conversion metrics depend on them.
+            wp_send_json_success(['removed'=>(int)$removed]);
+        }
         if($op==='detail'){
             $id=absint($_POST['id']??0);$related=implode(',',self::related_cases([$id]));
-            $attempts=$wpdb->get_results("SELECT id,trace_id,device,created_at,updated_at FROM $a WHERE case_id IN ($related) ORDER BY id DESC LIMIT 100",ARRAY_A);
+            $attempts=$wpdb->get_results("SELECT a.id,a.trace_id,a.device,a.created_at,a.updated_at,(SELECT COUNT(*) FROM $e e WHERE e.attempt_id=a.id) AS log_count FROM $a a WHERE a.case_id IN ($related) ORDER BY a.id DESC LIMIT 100",ARRAY_A);
             foreach($attempts as &$attempt){$attempt['device']=(array)json_decode($attempt['device'],true);}
             wp_send_json_success(['attempts'=>$attempts]);
         }

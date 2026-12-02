@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.56] - 2026-12-01
+
+- Login/cadastro na conclusão recebem destino explícito de checkout. Recibo curto, opaco e vinculado à conta autenticada corrige pouso inesperado na Home com carrinho ativo, sem autenticar ou autorizar pedido. Só é consumido no checkout depois de renderizar, preservando a proteção contra redirecionamentos tardios.
+- Aba anterior de recuperação mostra apenas “Tudo certo” depois que a senha foi concluída na página do e-mail. Remove formulário/ações concorrentes e desarma a intenção automática daquela aba, preservando o rascunho e a continuação na aba responsável.
+- Solicitações de e-mail mostram contagem com espera gradual de 25/35/45 s e 60 s após isso, igual para contas existentes/inexistentes. Aguarda até 40 s pela resposta do pedido de envio; sem envio automático nem promessa de entrega. Eventos de autenticação/transporte também chegam ao log geral com versão e sem dados pessoais.
+- Sugestões de e-mail consideram todos os rodapés visíveis e ganham mais 12 px de folga no enquadramento móvel.
+- CRM permite limpar logs de execuções selecionadas ou em lote, com confirmação administrativa. Preserva contatos, pedidos/Pix, métricas e recibo mínimo por execução; logs recebidos depois da prévia são preservados.
+
 ## [v3.4.55] - 2026-12-01
 
 - Recuperação da compra usa o anel aprovado: preenchimento por etapas confirmadas, brilho discreto durante a espera e conclusão somente após sucesso nativo do WooCommerce. Movimento reduzido respeitado; erros e timeout continuam liberando controles.

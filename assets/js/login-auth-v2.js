@@ -288,6 +288,7 @@
         _ajax_nonce: (flow === 'login') ? loginNonce : createNonce,
         email: (flow === 'login') ? loginEmail : createEmail,
         password: (flow === 'login') ? loginPassword : undefined,
+        ctwpml_context: window.ctwpmlPasswordConfig?.resetPage ? 'password-reset' : 'checkout-final',
         recaptcha_response: recaptchaResponse
       };
       var checkoutName = getCheckoutBillingName();
@@ -308,7 +309,7 @@
             setMsg($msg, 'Entrando... Aguarde.', false);
             if (window.CTWPMLPrepare) window.CTWPMLPrepare.showPreparingOverlay('Acesso confirmado. Carregando seus dados…');
             var currentUrl = new URL(window.location.href);
-            var resumeUrl = new URL(window.ctwpmlPasswordConfig?.checkout || currentUrl.href, currentUrl);
+            var resumeUrl = new URL(resp.data?.checkout_url || p.checkout_url || window.ctwpmlPasswordConfig?.checkout || window.ctwpmlPasskeyConfig?.checkoutUrl || currentUrl.href, currentUrl);
             if (resumeUrl.origin !== currentUrl.origin) resumeUrl = currentUrl;
             resumeUrl.search = window.ctwpmlPasswordConfig?.resetPage ? (window.ctwpmlPasswordConfig?.purchasePending ? '?ctwpml_password=reset' : '') : currentUrl.search;
             resumeUrl.searchParams.set('ctwpml_session_refresh', String(Date.now()));

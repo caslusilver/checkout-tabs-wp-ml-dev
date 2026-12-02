@@ -28,6 +28,13 @@ test('capture isolates contact from events and never captures typed password/CPF
  const events=JSON.stringify(batch.events);for(const secret of ['private-log-email','private-password','private-pix','private-cpf','secret'])assert.equal(events.includes(secret),false);
  assert.ok(batch.events.every(e=>e.key));assert.ok(c.calls[0].device.width>0);assert.equal(c.w.document.querySelector('input[type=password]').value,'private-password');
 });
+
+test('authentication boundaries also reach the general logger with filtered versioned details',async t=>{
+ const c=setup(t),logs=[];c.w.CCCheckoutTabsState={log:(name,detail)=>logs.push({name,detail})};await until(()=>c.calls.length);
+ c.w.CTWPMLRecovery.checkpoint('AUTH_RESET_WAIT_EMAIL',true,{attempt:2,reason:'waiting_email',email:'private@example.test',password:'private-password'});
+ assert.equal(logs.length,1);assert.equal(logs[0].detail.version,'3.4.22');assert.equal(logs[0].detail.attempt,2);
+ assert.equal(JSON.stringify(logs).includes('private'),false);
+});
 test('slow observation does not stop checkout or overwrite fields; replaced Woo form retains correlation',async t=>{
  const c=setup(t,{defer:true});await until(()=>c.pending.length>0);let clicked=0;c.w.document.querySelector('button').addEventListener('click',()=>clicked++);
  c.w.document.querySelector('button').click();assert.equal(clicked,1);assert.equal(c.w.document.querySelector('input[type=password]').value,'private-password');
