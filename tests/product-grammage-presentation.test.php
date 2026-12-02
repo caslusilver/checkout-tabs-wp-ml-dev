@@ -25,7 +25,7 @@ if (($argv[1]??'')==='catalog') {
         if($tag==='woocommerce_before_shop_loop_item'){CTWPML_Grammage::catalog_assets();echo '<a class="woocommerce-LoopProduct-link" href="/produto-1/">';}
         if($tag==='woocommerce_before_shop_loop_item_title')echo $product->get_image();
         if($tag==='woocommerce_shop_loop_item_title')echo '<h2 class="woocommerce-loop-product__title">'.esc_html($product->get_name()).'</h2>';
-        if($tag==='woocommerce_after_shop_loop_item_title'){echo '<span class="price">R$ 48,00 – R$ 408,00</span>';CTWPML_Grammage::catalog_hint();}
+        if($tag==='woocommerce_after_shop_loop_item_title'){echo '<span class="price">'.CTWPML_Grammage::catalog_price('RANGE',$product).'</span>';CTWPML_Grammage::catalog_hint();}
         if($tag==='woocommerce_after_shop_loop_item')echo '</a><a class="button" href="/produto-1/">'.esc_html(CTWPML_Grammage::catalog_button('Ver produtos',$product)).'</a>';
     }
     echo '<div class="woocommerce"><ul class="products columns-1">';require getenv('WC_PRODUCT_TEMPLATE');echo '</ul></div>';exit;

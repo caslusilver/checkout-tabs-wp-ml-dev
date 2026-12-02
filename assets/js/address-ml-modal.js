@@ -8828,7 +8828,7 @@
           if ($billingEmailSync.length) ctwpmlSetFieldValue($billingEmailSync, emailToConfirm);
         } catch (eSync0) {}
 
-        var saveCheckoutAuthResume = function (authMode, email) {
+        var saveCheckoutAuthResume = function (authMode, email, cartSignature) {
           try {
             var termsChecked = $('.ctwpml-review-terms-checkbox').first().is(':checked');
             var addressSnapshot = null;
@@ -8876,6 +8876,7 @@
               resumeAfterAuth: true,
               authMode: String(authMode || ''),
               authEmail: String(email || ''),
+              cartSignature: typeof cartSignature==='string'?cartSignature:'',
             });
             if (typeof state.checkpoint === 'function') {
               state.checkpoint('CHK_AUTH_RESUME_SNAPSHOT', true, {
@@ -8929,14 +8930,14 @@
               }
               if (resp && resp.success && resp.data && resp.data.exists) {
                 setCreateAccountFlag(false);
-                saveCheckoutAuthResume('login', emailToCheck);
+                saveCheckoutAuthResume('login', emailToCheck, resp.data.cart_signature);
                 showAuthView({ preserveView: true, returnView: 'review', mode: 'login', email: emailToCheck, authMethod: resp.data.auth_method });
                 return;
               }
               var canUseCreateAuthView = !!(state.params && state.params.auth_email_nonce);
               if (canUseCreateAuthView) {
                 setCreateAccountFlag(false);
-                saveCheckoutAuthResume('create', emailToCheck);
+                saveCheckoutAuthResume('create', emailToCheck, resp.data.cart_signature);
                 showAuthView({ preserveView: true, returnView: 'review', mode: 'create', email: emailToCheck });
                 return;
               }
@@ -9502,6 +9503,15 @@
         var snapshot = readAuthResumeSnapshot();
         if (!snapshot) return false;
         if (!isLoggedIn()) return false;
+        if (!snapshot.passwordRecovery) {
+          var currentCartSignature=state.params?.cart_signature||window.cc_params?.cart_signature||'';
+          var currentAuthEmail=String(state.params?.user_email||window.cc_params?.user_email||'').trim().toLowerCase();
+          var sameAuthAccount=!!snapshot.authEmail&&String(snapshot.authEmail).trim().toLowerCase()===currentAuthEmail;
+          if (!sameAuthAccount||!snapshot.cartSignature||snapshot.cartSignature!==currentCartSignature) {
+            snapshot.autoSubmit=false;snapshot.verifyAutoSubmit=false;
+            state.checkpoint?.('CHK_AUTH_RESUME_CART_CHANGED',true,{reason:!sameAuthAccount?'account_changed':currentCartSignature?'cart_changed':'cart_unavailable'});
+          }
+        }
         // This only suppresses a duplicate optional invitation, never the server review checks.
         state.__ctwpmlAuthResumeInviteHandled = snapshot.passwordRecovery === true && snapshot.passkeyInviteHandled === true;
         state.__ctwpmlPasswordRecovery = snapshot.passwordRecovery === true;

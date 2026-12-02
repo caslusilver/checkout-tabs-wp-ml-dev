@@ -158,3 +158,9 @@ Rollback: desative o seletor e remova o shortcode de teste. Os produtos gerados 
 ## PackPanel — atalho do último destino
 
 Permanece a correção anterior: o botão do topo copia rua, número, bairro, cidade e estado, sem CEP/complemento; os detalhes completos continuam visíveis. Nenhum código de rotas foi alterado nesta versão.
+
+## Home: a partir de e preço anterior — 3.4.57
+
+Em **Dados do produto → Gramagem ML**, **Preço atual do mínimo (cobrado)** define a cobrança do tamanho mínimo no modo automático; vazio mantém gramas × preço por grama. **Preço anterior do mínimo (riscado)** é opcional, só para exibição na Home/listagem. Exemplo: atual `110,00`, anterior `147,00` → **A partir de ~~R$ 147,00~~ R$ 110,00**. Use uma referência real do mesmo tamanho. O anterior não altera o carrinho, descontos ou SKU; vazio, igual ou menor que o atual oculta o riscado.
+
+A Home usa o menor preço disponível entre os tamanhos válidos e não mostra mais o máximo da faixa. Se o tamanho mínimo estiver indisponível, o menor disponível é mostrado sem reutilizar a referência anterior de outro tamanho. O shortcode nativo `[products ids="6976"]` e múltiplos IDs continuam funcionando. Produtos comuns e conteúdo da página individual preservam sua exibição nativa; o seletor personalizado continua com preço dinâmico.

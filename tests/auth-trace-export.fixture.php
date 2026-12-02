@@ -6,7 +6,7 @@ function get_option($k,$d=null){return $k==='ctwpml_recovery_schema'?'1':['enabl
 function wp_salt($s){return 'fixture-'.$s;}function wp_json_encode($v){return json_encode($v);}function wp_unslash($v){return $v;}
 function check_ajax_referer(...$a){return true;}function nocache_headers(){}function current_user_can($v){return true;}
 function sanitize_key($v){return $v;}function absint($v){return abs((int)$v);}function wp_next_scheduled(...$a){return true;}
-function wp_generate_uuid4(){return 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';}function get_transient(...$a){return 0;}function set_transient(...$a){}
+function wp_generate_uuid4(){static $sequence=0;return 'aaaaaaaa-aaaa-aaaa-aaaa-'.str_pad((string)++$sequence,12,'0',STR_PAD_LEFT);}function get_transient(...$a){return 0;}function set_transient(...$a){}
 function checkout_tabs_wp_ml_get_version(){return '3.4.49';}
 class Trace_Result extends RuntimeException {function __construct(public $ok,public $data){}}
 function wp_send_json_success($v){throw new Trace_Result(true,$v);}function wp_send_json_error($v,...$a){throw new Trace_Result(false,$v);}
@@ -27,6 +27,10 @@ try{CTWPML_Recovery::capture();}catch(Trace_Result $r){if(!$r->ok)throw new Logi
 if(in_array('--versions',$argv,true)){
  CTWPML_Recovery::auth_event(['trace'=>$trace,'proof'=>CTWPML_Recovery::proof($trace,time()+3600)],'AUTH_SERVER_FIXTURE',['source'=>'server','version'=>'0.0.1','serverVersion'=>'0.0.2']);
  $wpdb->rows['historical']=['id'=>count($wpdb->rows)+1,'name'=>'ORDER_CREATED','ok'=>1,'detail'=>'{"source":"server"}','created_at'=>'2026-12-01 18:00:53','trace_id'=>$trace,'case_id'=>14,'device'=>'{}'];
+}
+if(in_array('--session',$argv,true)){
+ CTWPML_Recovery::auth_event(['trace'=>$trace,'proof'=>CTWPML_Recovery::proof($trace,time()+3600)],'AUTH_SESSION_MIGRATION_RESULT',['source'=>'server','reason'=>'native_migration','sameCart'=>true,'cartItems'=>2]);
+ CTWPML_Recovery::auth_event(['trace'=>$trace,'proof'=>CTWPML_Recovery::proof($trace,time()+3600)],'AUTH_REDIRECT',['source'=>'server','owner'=>'wp_redirect','component'=>'secure-passkeys/helper.php','line'=>123,'navigation'=>'home','password'=>'do-not-export']);
 }
 $_POST=['operation'=>'logs','ids'=>[14]];
 try{CTWPML_Recovery::admin();}catch(Trace_Result $r){if(!$r->ok)throw new LogicException('Export rejected');echo json_encode(['format'=>'ctwpml-recovery-1','exporter_version'=>$r->data['exporter_version'],'events'=>$r->data['rows']]);}

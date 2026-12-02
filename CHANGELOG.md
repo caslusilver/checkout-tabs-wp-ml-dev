@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.57] - 2026-12-02
+
+- Home/listagens dos produtos com seleção por gramas mostram “A partir de” e o menor preço disponível, sem o maior valor da faixa. Campo opcional “Preço anterior do mínimo (riscado)” permite exibir a referência do mesmo tamanho; “Preço atual do mínimo (cobrado)” distingue a configuração que altera a cobrança. Produtos comuns e página individual preservados.
+- Limpeza de logs separa leitura do resumo, recibos em lotes e exclusão numa transação. Preserva contatos, métricas, pedidos/Pix, outras execuções e eventos posteriores à prévia; falhas indicam etapa/código/HTTP sem expor SQL. Validada em MariaDB local, inclusive rollback e 205 execuções.
+- Login/cadastro persiste o carrinho antes dos hooks de criação e conclui a migração de sessão visitante para a conta com o inicializador público do WooCommerce e atualização do cookie. Secure Passkeys recebe destino explícito de checkout e o script nativo concorrente é retirado antes da impressão nesse ambiente.
+- Retomada automática comum exige a mesma conta e a mesma composição/quantidade do carrinho observado no servidor; mudança, carrinho vazio ou rascunho antigo exigem revisão. Recuperação protegida de senha conserva sua revalidação própria. Diagnóstico seguro registra resultado da migração, contagem de itens e componente/linha do redirecionamento quando observável.
+
 ## [v3.4.56] - 2026-12-01
 
 - Login/cadastro na conclusão recebem destino explícito de checkout. Recibo curto, opaco e vinculado à conta autenticada corrige pouso inesperado na Home com carrinho ativo, sem autenticar ou autorizar pedido. Só é consumido no checkout depois de renderizar, preservando a proteção contra redirecionamentos tardios.

@@ -61,6 +61,7 @@ function checkout_tabs_wp_ml_ajax_login(): void {
 	}
 
 	wp_set_current_user((int)$user->ID);
+	if (function_exists('ctwpml_finish_auth_session')) ctwpml_finish_auth_session((int)$user->ID);
 	if (!in_array($context,['entry','checkout-early'],true) && $user instanceof WP_User && function_exists('ctwpml_migrate_guest_data_to_user')) {
 		ctwpml_migrate_guest_data_to_user((int) $user->ID);
 	}

@@ -61,9 +61,10 @@ let events=[],mutations=0;
   }
   await page.locator('[data-view]').selectOption('kanban');await page.locator('.cr-board').waitFor();
   if(process.env.RECOVERY_SCREENSHOT)await page.screenshot({path:process.env.RECOVERY_SCREENSHOT,fullPage:true});
-  await page.locator('[data-case-id="1"]').dragTo(page.locator('.cr-lane').nth(1));await page.locator('.cr-lane').nth(1).locator('[data-case-id="1"]').waitFor();
+  // Drag the card surface, not its central form controls (which intentionally refuse dragging).
+  await page.locator('[data-case-id="1"]').dragTo(page.locator('.cr-lane').nth(1),{sourcePosition:{x:5,y:5}});await page.locator('.cr-lane').nth(1).locator('[data-case-id="1"]').waitFor();
   assert.equal(records[0].state,'contact');
-  await page.locator('[data-case-id="1"]').dragTo(page.locator('.cr-lane').nth(2));await page.locator('dialog[open]').waitFor();await page.locator('dialog button[value="confirm"]').click();
+  await page.locator('[data-case-id="1"]').dragTo(page.locator('.cr-lane').nth(2),{sourcePosition:{x:5,y:5}});await page.locator('dialog[open]').waitFor();await page.locator('dialog button[value="confirm"]').click();
   await page.waitForFunction(()=>document.querySelector('[data-metric="recovered"]').textContent==='1');
   assert.equal(records[0].state,'recovered');assert.equal(await page.locator('[data-case-id="2"]').evaluate(n=>n.draggable),false);
   await page.locator('[data-case-id="1"] button').click();await page.locator('[data-case-id="1"] .cr-detail').waitFor();

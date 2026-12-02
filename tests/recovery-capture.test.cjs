@@ -127,6 +127,13 @@ test('private/normal browser mode is explicitly declared or unknown, never infer
  }
 });
 
+test('server session and redirect diagnostics survive storage and export without credentials',()=>{
+ const out=require('node:child_process').spawnSync(process.env.VAULT_PHP,['tests/auth-trace-export.fixture.php','--session'],{input:'[]',encoding:'utf8'});
+ assert.equal(out.status,0,out.stdout+out.stderr);const report=JSON.parse(out.stdout);
+ const session=report.events.find(e=>e.name==='AUTH_SESSION_MIGRATION_RESULT');assert.equal(session.detail.sameCart,true);assert.equal(session.detail.cartItems,2);
+ const redirect=report.events.find(e=>e.name==='AUTH_REDIRECT');assert.equal(redirect.detail.source,'server');assert.equal(redirect.detail.component,'secure-passkeys/helper.php');assert.equal(redirect.detail.line,123);assert.equal(redirect.detail.password,undefined);
+});
+
 test('version attribution preserves old-page versions, stamps new server events and leaves legacy unknown',async t=>{
  const c=setup(t,{checkout:false,authPage:true});await until(()=>c.calls.length);
  c.w.CTWPMLRecovery.checkpoint('AUTH_VERSION_FIXTURE',true,{version:'99.0.0',serverVersion:'99.0.1',password:'private-password'});

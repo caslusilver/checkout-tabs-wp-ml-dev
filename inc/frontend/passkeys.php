@@ -20,12 +20,20 @@ final class CTWPML_Passkeys {
         return self::has_keys($user_id) && !(class_exists('CTWPML_Auth_Flow') && CTWPML_Auth_Flow::simulated($user_id));
     }
     public static function init(): void {
+        add_filter('secure_passkeys_login_redirect_url',[__CLASS__,'checkout_redirect'],PHP_INT_MAX);
+        add_filter('secure_passkeys_login_redirect_to',static function($url){return ctwpml_is_checkout_ui_request()&&!ctwpml_is_visual_editor()?wc_get_checkout_url():$url;},PHP_INT_MAX);
+        add_action('wp_enqueue_scripts',[__CLASS__,'suppress_native_login'],PHP_INT_MAX);
+        add_action('wp_print_scripts',[__CLASS__,'suppress_native_login'],PHP_INT_MAX);
+        add_action('wp_print_footer_scripts',[__CLASS__,'suppress_native_login'],0);
         add_action('wp_enqueue_scripts', [__CLASS__, 'assets'], 100);
         add_action('wp_ajax_ctwpml_passkey_context', [__CLASS__, 'context']);
         add_action('wp_ajax_nopriv_ctwpml_passkey_context', [__CLASS__, 'context']);
         add_action('wp_ajax_nopriv_secure_passkeys_frontend_get_login_options', static function () {
             if (defined('SECURE_PASSKEYS_NONCE') && wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'] ?? '')), SECURE_PASSKEYS_NONCE) && function_exists('ctwpml_preserve_auth_coupons')) ctwpml_preserve_auth_coupons();
         }, 1);
+        add_action('wp_ajax_nopriv_secure_passkeys_frontend_login',static function(){
+            if(defined('SECURE_PASSKEYS_NONCE')&&wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce']??'')),SECURE_PASSKEYS_NONCE)&&function_exists('ctwpml_preserve_auth_coupons'))ctwpml_preserve_auth_coupons();
+        },1);
         add_action('wp_footer', [__CLASS__, 'footer']);
         add_action('woocommerce_created_customer', static function ($id) {
             if (function_exists('WC') && WC()->session) WC()->session->set('ctwpml_pk_new_customer',(int)$id);
@@ -35,10 +43,6 @@ final class CTWPML_Passkeys {
         add_action('woocommerce_checkout_create_order', static function ($order) {
             if (is_user_logged_in() && (int)$order->get_customer_id()===get_current_user_id()) $order->update_meta_data('_ctwpml_passkey_registered',self::has_keys(get_current_user_id()) ? 'yes' : 'no');
         });
-        add_action('wp_print_footer_scripts', static function () {
-            // O formulário nativo Woo pode enfileirar autofill paralelo, com outra navegação.
-            if (ctwpml_is_checkout_ui_request() && !ctwpml_is_visual_editor()) wp_dequeue_script('secure-passkeys-login-script');
-        }, 0);
         add_shortcode('checkout_ml_acesso', [__CLASS__, 'shortcode']);
         add_action('woocommerce_login_form_start', [__CLASS__, 'account']);
         add_filter('secure_passkeys_web_authn_validate_user_sign_in_enable_wp_login', '__return_true');
@@ -51,6 +55,14 @@ final class CTWPML_Passkeys {
         add_filter('secure_passkeys_frontend_invalid_request_error_message', static fn($error) => $error ? 'Sua sessão mudou. Recarregue a página e tente novamente.' : '');
         add_filter('secure_passkeys_frontend_invalid_permission_error_message', static fn() => 'Este perfil não pode cadastrar acesso rápido. Consulte o suporte.');
         add_filter('gettext', [__CLASS__, 'translate'], 20, 3);
+    }
+    public static function suppress_native_login(): void {
+        if(ctwpml_is_checkout_ui_request()&&!ctwpml_is_visual_editor())wp_dequeue_script('secure-passkeys-login-script');
+    }
+    public static function checkout_redirect($url): string {
+        if(!is_user_logged_in()||!in_array($_POST['ctwpml_context']??'',['checkout-late','checkout-early'],true))return $url;
+        if(class_exists('CTWPML_Auth_Flow')){CTWPML_Auth_Flow::checkout_return(get_current_user_id());CTWPML_Auth_Flow::event('PASSKEY_REDIRECT',['navigation'=>'checkout','reason'=>'checkout_context']);}
+        return wc_get_checkout_url();
     }
     public static function registration_name($name, $user_id, $timestamp=null) {
         // O motor pode ignorar o nome enviado quando a opção de nome automático está ativa.
@@ -93,9 +105,10 @@ final class CTWPML_Passkeys {
         if ($user instanceof WP_User && is_user_logged_in() && (int)$user->ID===get_current_user_id() && function_exists('WC') && WC()->session) WC()->session->set('ctwpml_pk_login_user',(int)$user->ID);
         // Mesmo helper usado no login tradicional, somente na retomada tardia da compra.
         // A entrada antecipada preserva o perfil salvo, sem gravar um rascunho visitante sobre ele.
-        if (($_POST['ctwpml_context'] ?? '') !== 'checkout-late' || !$user instanceof WP_User ||
+        if (!in_array($_POST['ctwpml_context']??'',['checkout-late','checkout-early'],true) || !$user instanceof WP_User ||
             !is_user_logged_in() || (int)$user->ID !== get_current_user_id()) return;
-        if (function_exists('ctwpml_migrate_guest_data_to_user')) ctwpml_migrate_guest_data_to_user((int)$user->ID);
+        if (($_POST['ctwpml_context']??'')==='checkout-late'&&function_exists('ctwpml_migrate_guest_data_to_user')) ctwpml_migrate_guest_data_to_user((int)$user->ID);
+        if (function_exists('ctwpml_finish_auth_session')) ctwpml_finish_auth_session((int)$user->ID);
     }
     public static function validate_checkout_identity($allowed, $user) {
         if ($allowed && ($_POST['ctwpml_context']??'')==='checkout-early') {

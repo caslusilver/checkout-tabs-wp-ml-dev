@@ -337,6 +337,7 @@ add_action('wp_enqueue_scripts', function () {
 		'plugin_url' => CHECKOUT_TABS_WP_ML_URL,
 		'cart_url'   => function_exists('wc_get_cart_url') ? wc_get_cart_url() : '',
 		'checkout_url' => function_exists('wc_get_checkout_url') ? wc_get_checkout_url() : '',
+		'cart_signature' => function_exists('ctwpml_auth_cart_signature') ? ctwpml_auth_cart_signature() : '',
 		'privacy_policy_url' => esc_url((string) get_option('checkout_tabs_wp_ml_privacy_policy_url', '')),
 		// Gate de sincronização (frete/revisão) com fallback visual.
 		// Permite ajustar por ambiente sem alterar JS.
