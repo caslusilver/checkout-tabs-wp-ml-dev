@@ -1341,6 +1341,7 @@
                     // Somente depois da gravação confirmada; nunca navegar no painel original.
                     const link = el('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'ppwoo-routes-button' }, 'Abrir mensagem no WhatsApp ↗');
                     const dialog = linkDialog('Mensagem do motoboy pronta', []);
+                    if (data.mirror_state) dialog.insertBefore(el('p', { role: 'status' }, data.mirror_state === 'pending' ? 'Rota confirmada. Preparação do link em andamento; se a conexão oscilar, o envio será repetido automaticamente.' : 'Rota confirmada e preparada para consulta.'), dialog.lastElementChild);
                     dialog.insertBefore(link, dialog.lastElementChild);
                     try { window.open(href, '_blank', 'noopener,noreferrer'); } catch (_) { /* link explícito disponível */ }
                     // Navigation stays under the operator's control.
