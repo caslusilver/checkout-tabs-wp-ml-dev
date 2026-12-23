@@ -674,4 +674,6 @@
 
 .painel-empacotamento .ppwoo-route-settled{display:flex;flex-direction:column;justify-content:flex-start;gap:4px}
 .painel-empacotamento .ppwoo-route-settled p{margin:0!important;max-width:38ch!important;font-size:13px!important;line-height:1.4!important}
+.painel-empacotamento .ppwoo-route-settled{min-height:0!important;height:auto!important;padding:12px 16px!important;opacity:1!important;align-self:start!important}
+.painel-empacotamento .ppwoo-route-settled :is(p,strong){background-color:transparent!important;color:#17242d!important;-webkit-text-fill-color:#17242d!important}
 .painel-empacotamento .ppwoo-route-feedback{max-width:100%!important;overflow-wrap:anywhere!important;white-space:normal!important}

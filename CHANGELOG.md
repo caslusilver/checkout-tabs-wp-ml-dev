@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.60] - 2026-12-23
+
+- Motoboy recebe o visual aprovado: destinatário em destaque, endereço/bairro/cidade/UF/CEP e complemento separados, WhatsApp com ícone, Waze à esquerda e Maps à direita para a parada consultada. Setas e swipe horizontal do cartão mudam apenas a consulta; o swipe exige soltura após metade da largura e preserva os dois gestos de confirmação existentes.
+- Rotas são preparadas no site remoto por fila durável, gravada na mesma transação da revisão e enviada após commit. Cópia privada autenticada permite a primeira leitura local; eventos de entrega continuam conferidos na origem. Retry, ACK, revisão monotônica, alterações de pedidos/paradas e rotação de token preservam concorrência e impedem reativar versões antigas.
+- Encerramento administrativo da rota inteira remove contatos/endereços remotos e mantém recibo de revisão. Conclusão operacional isolada não apaga a rota administrativa. Autorização da cópia dura até 120 segundos; depois exige consulta da origem. Payload remoto expira em 15 minutos e é removido pelo worker/limpeza ou no próximo acesso, preservando a revisão mínima.
+- Feedback de sucesso do PackPanel ocupa um contêiner compacto. Calcular rotas abre a aba Rotas após sucesso; salvar, editar e despachar preservam a aba e os campos em edição.
+- Diagnóstico do motoboy registra versão da página/servidor, operação, leitura local/origem, primeiro texto útil, envio/ACK/retry e purge sem contatos, tokens ou payloads pessoais. Eventos técnicos limitados sobrevivem ao reload offline. Regressões com MariaDB local e Edge cobrem transação, concorrência, gesto, contraste, responsividade e retomada; dois WordPress reais, mapa/apps externos e aparelhos físicos continuam dependendo de validação controlada.
+
 ## [v3.4.59] - 2026-12-23
 
 - Foto do produto inteira e quadrada nos dois ambientes. No celular, a rolagem deliberada revela um resumo com miniatura/título e retorno à foto, sem recriar controles ou perder seleção/CEP. Desktop mantém a apresentação normal, sem minimização nem alinhamento automático.

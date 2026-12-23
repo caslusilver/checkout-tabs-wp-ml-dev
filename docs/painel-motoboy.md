@@ -1,5 +1,47 @@
 # Painel do motoboy — etapa 2, v3.4.0
 
+## Visual aprovado e preparação antecipada — v3.4.60
+
+O destinatário é o texto principal. Endereço, bairro, cidade/UF/CEP e complemento têm linhas próprias. Setas ou arraste horizontal no cartão consultam outra parada, sem registrar chegada/entrega nem alterar a parada atual. O arraste só troca ao soltar após pelo menos 50% da largura; gesto incompleto, cancelado ou vertical retorna. Waze e Maps apontam para a parada consultada. Fora da atual, a confirmação fica bloqueada e há **Voltar à parada atual**. Mapa fica acima no celular e ao lado no desktop; textos e ações não aguardam o SDK Google. Cópia local já salva aparece imediatamente, inclusive prévia ainda bloqueada, substituindo a espera descrita no histórico v3.4.6 abaixo.
+
+No PackPanel, **Calcular rotas** bem-sucedido passa à aba **Rotas** para mostrar a prévia. Salvar ficha, editar, despachar, polling e erros preservam a aba e os valores. O sucesso mantém um cartão compacto, sem reservar a altura do formulário anterior.
+
+### Comunicação entre os sites
+
+`CTWPML_Driver_Mirror` usa duas tabelas InnoDB (`ctdrv_outbox` e `ctdrv_mirror`, com prefixo WordPress). Na origem, salvar revisão grava a pendência na mesma transação; o agendamento só ocorre após commit. Link novo/rotacionado, despacho, alterações de rota/paradas e eventos do motoboy invalidam a projeção. Edições nativas de pedidos são consolidadas no shutdown para evitar transação aninhada nos hooks WooCommerce.
+
+O worker envia a revisão atual por POST HTTPS assinado para `/ctwpml-driver/v1/mirror`, usando o cofre e a validação existente de conexão, host, timestamp e nonce. Não há HTTP dentro da transação. Descoberta REST pelo cabeçalho Link e anúncio autenticado do endereço exato suportam subdiretórios; o botão de teste remoto também anuncia esse endereço. ACK só remove revisões da fila até aquela enviada: gravação concorrente mais nova continua pendente. Falha usa backoff de 10 segundos até 21 minutos e 20 segundos. Action Scheduler executa em segundo plano, com WP-Cron como alternativa. A execução depende de runner ativo e não tem prazo garantido ([API do Action Scheduler](https://actionscheduler.org/api/)).
+
+A cópia é privada, isolada por conexão/origem e validada pelo hash do token da rota. Não contém segredo compartilhado, token bruto ou chave Google da origem. Leitura com cópia válida não faz HTTP à loja. Após 20 segundos de idade, a leitura agenda refresh em segundo plano; a autorização local vence em 120 segundos e exige consulta autenticada à origem. Cache ausente, vencido ou token divergente usa o caminho anterior. **Toda ação de entrega vai à origem**; o remoto não confirma eventos sozinho. Revogação pode levar até 120 segundos para impedir leitura já espelhada; ações são revalidadas imediatamente na origem.
+
+Encerrar a **rota administrativa inteira** substitui a cópia por recibo mínimo de revisão/estado, sem contatos/endereço. Concluir parada/corrida operacional não equivale à baixa administrativa. Revisão antiga não sobrescreve uma nova nem ressuscita rota encerrada; reabertura exige revisão superior e novo acesso. Se a baixa não chegar, o payload remoto vence em 15 minutos e é removido pelo próximo worker/limpeza/acesso. Com todos os runners parados, a exclusão física aguarda retomada, mas a leitura permanece bloqueada pela expiração. A cópia do aparelho mantém o contrato offline de sete dias e é removida ao detectar encerramento/revogação online; aparelho sem rede não conhece baixa remota.
+
+### Evidência e validação
+
+Na loja, o registro segue o debug existente do plugin. No remoto, habilitar **Registrar diagnóstico técnico do motoboy** em Motoboy e salvar; **Baixar log técnico** nessa tela exporta o arquivo com capacidade administrativa e nonce, sem exigir WooCommerce. A suíte `driver-mirror-log.test.php` percorre o writer/arquivo/download reais, inclusive versões diferentes e recusa sem permissão/nonce. Excluir o último pedido de um rascunho mantém recibo de limpeza na fila mesmo depois de remover sua linha de origem; rotas legadas já despachadas são preparadas antes do espelhamento.
+
+Com o debug existente ativo, **checkout-flow.log** recebe `CTDRV` com evento, versão PHP, revisão, duração, operação opaca e versão da página quando emitido pelo navegador. `read_mirror/read_origin` ligam a tentativa à operação da revisão; `queued/send/ack/send_retry/accepted/purged/expiry_purged` descrevem persistência/transporte. `first_text_idb/mirror/origin` mede o primeiro texto útil no relógio da própria página, sem aguardar mapa. São exportados pelo download/cópia do log geral existente, não pelo JSON CRM de recuperação. Dados são limitados e filtrados, sem contatos, tokens ou corpo de pedido; eventos podem faltar se navegação/rede impedir envio.
+
+| Ação | Evidência | Validação |
+| --- | --- | --- |
+| Gravar/desfazer revisão | Store + outbox, `queued` após commit | MariaDB nativo: commit e rollback |
+| Preparar primeiro acesso | `send/accepted/ack/read_mirror` | Duas namespaces de site; HTTP simulado assinado, leitura local sem chamada à origem |
+| Resposta perdida/concorrência | Backoff e ACK por revisão | MariaDB: retry e revisão nova preservada |
+| Consultar parada | Cartão/setas, `view_stop/view_cancel` | Edge: 49%, 55% mantido/solto, toque nativo e gesto vertical sem mudar estado |
+| Chegar/concluir offline | IndexedDB → origem, `action_saved` | DOM/Edge: gesto parcial, fila, reload, reconexão e idempotência |
+| Revogar/encerrar/expirar | `purged/expiry_purged` e cópia mínima | MariaDB: token antigo recusado, baixa integral, revisão antiga ignorada, TTL e fallback |
+| Contraste/feedback | CSS escopado e contêiner compacto | Edge com CSS conflitante posterior, antes/depois AJAX, 320/393/736/1024 e desktop |
+
+O baseline funcional exigia consulta à loja no primeiro acesso remoto; o novo teste confirma sua eliminação com cópia válida. Não há medição comparável em produção nem promessa de abrir em dois segundos. MariaDB descartável e Edge/HTTP localhost com transporte entre sites simulado não equivalem a dois WordPress reais, Safari/iOS/Android físico, PWA instalado ou mapas/apps reais.
+
+### Conferência no Git Updater/site
+
+Após autorização da instalação, atualizar **ambos os sites para v3.4.60** pelo Git Updater. No remoto, abrir Motoboy e executar **Testar conexão configurada**. Na loja, calcular uma rota, confirmar ida a Rotas, copiar o link e conferir ações agendadas do grupo `ctdrv`. Abrir com internet em navegador sem cache; conferir `read_mirror` e primeiro texto útil no log. Testar gesto incompleto/completo, consulta de outra parada, Waze/Maps/WhatsApp e reabertura offline. Salvar ficha sem trocar de aba. Encerrar uma rota de teste inteira e conferir `purged`; conferir o runner também depois de dois minutos. Nenhum site, snippet ou configuração de produção foi modificado nesta entrega.
+
+Rollback: sincronizar filas e retornar os dois pacotes a v3.4.59. Essa versão ignora as tabelas novas e volta à consulta direta; não desfaz entregas, baixas, tokens ou dados persistidos. Concluir limpeza remota antes do downgrade, pois a rotina nova deixa de rodar na versão antiga.
+
+Ícones Waze e Google Maps inline: Simple Icons 14.15.0, [CC0 1.0](https://github.com/simple-icons/simple-icons/blob/14.15.0/LICENSE.md); marcas pertencem aos titulares. WhatsApp reutiliza o asset existente. Os ícones não fazem requisições adicionais e funcionam offline.
+
 ## Dois gestos por parada — v3.4.6
 
 Regra aprovada pelo usuário: quando o operador confirma a retirada e compartilha o link, o motoboy já recebeu os objetos e está a caminho. **Não há slide de receber/iniciar no painel do entregador.** A primeira parada abre com endereço, contato e Waze disponíveis; o primeiro gesto é **confirmar chegada**, que atualiza o cliente. O segundo gesto conclui a parada e inicia a próxima, abrindo Waze em outra aba quando disponível. Na última, conclui a rota. A confirmação de recebimento do comprador continua independente.

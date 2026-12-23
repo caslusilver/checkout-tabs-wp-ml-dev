@@ -620,10 +620,9 @@
                 const id=old.dataset.routeId;if(!id)continue;
                 if(pending.has(id)){output.push(pending.get(id));pending.delete(id);continue;}
                 if(old.classList.contains('ppwoo-route-settled')){output.push(old);continue;}
-                const height=old.getBoundingClientRect().height;
                 const done=el('div',{class:'ppwoo-route-card ppwoo-route-settled','data-route-id':id,role:'status'},
                     el('strong',{},'✓ Rota atualizada'),el('p',{},'Concluído. Consulte Em rota.'));
-                if(height)done.style.minHeight=height+'px';output.push(done);
+                output.push(done);
             }
             output.push(...pending.values());
             if(!output.length)output.push(...nodes.filter(node=>!node.dataset.routeId));
@@ -1135,9 +1134,9 @@
                 feedback('Selecione até ' + config.max_batch + ' pedidos por cálculo. Os demais seguem disponíveis na aba Motoboy.', true);
                 return;
             }
-            act('plan', { order_ids: ids }, { loading: 'Consultando o n8n…', message:'Cálculo pronto. Abra a aba Rotas quando desejar.', after: data => {
+            act('plan', { order_ids: ids }, { loading: 'Consultando o n8n…', message:'Rotas calculadas.', after: data => {
                 preview = { calculation: data.calculation, orders: data.orders, removed: new Set() };
-                feedback('Cálculo pronto. Abra a aba Rotas quando desejar.');
+                $panel.find('.tab-button[data-tab="rotas"]').trigger('click');
             } });
         });
         $panel.on('click', '[data-unselect-preview]', function () {

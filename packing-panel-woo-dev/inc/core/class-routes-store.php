@@ -67,9 +67,11 @@ final class PPWOO_Routes_Store {
         try {
             $value = $operation();
             self::check($wpdb->query('COMMIT'));
+            if (class_exists('CTWPML_Driver_Mirror')) CTWPML_Driver_Mirror::kick();
             return $value;
         } catch (Throwable $error) {
             $wpdb->query('ROLLBACK');
+            if (class_exists('CTWPML_Driver_Mirror')) CTWPML_Driver_Mirror::rolled_back();
             throw $error;
         }
     }
@@ -161,6 +163,10 @@ final class PPWOO_Routes_Store {
             'state' => $route['state'],
             'draft_slot' => $route['state'] === 'draft' ? $route['slot'] : null,
         ], ['id' => $route['id']], ['%s', '%d', '%s', '%d'], ['%d']));
+        if (class_exists('CTWPML_Driver_Mirror')) {
+            $route['revision']++;
+            CTWPML_Driver_Mirror::enqueue($route);
+        }
     }
 
     public static function save_stop(array $stop): void {
@@ -188,6 +194,10 @@ final class PPWOO_Routes_Store {
 
     public static function remove_empty_draft(int $id): void {
         global $wpdb;
+        if (class_exists('CTWPML_Driver_Mirror')) {
+            $route = self::route($id, true);
+            if ($route && $route['state'] === 'draft') CTWPML_Driver_Mirror::remove_route($route);
+        }
         self::check($wpdb->delete(self::routes(), ['id' => $id, 'state' => 'draft'], ['%d', '%s']));
     }
 }

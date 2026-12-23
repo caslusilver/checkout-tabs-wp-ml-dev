@@ -98,6 +98,7 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     $('[data-select-motoboy-all]').prop('checked', true).trigger('change');
     $('[data-calculate-selected]').trigger('click');
     await until(() => $('[data-group-order="101"]').length === 1);
+    assert.equal($('.tab-button.active').data('tab'),'rotas','explicit successful calculation opens its result');
     assert.deepEqual(requests.find(r => r.command === 'plan').input.order_ids, [101, 102, 103, 104]);
     await until(() => $('[data-routes-preview] canvas').length === 1);
     assert.deepEqual(mapLabels, ['O', '1', '2', '3', '4']);
@@ -209,6 +210,7 @@ test('routing preserves edits and copies the correct stop in both tabs', async t
     assert.equal($('.tab-button.active').data('tab'),'rotas','dispatch does not navigate');
     assert.equal($('[data-routes-drafts] .ppwoo-route-settled').length,1,'completed route keeps its occupied slot');
     assert.equal($('[data-routes-drafts] .ppwoo-route-settled button').length,0,'completed placeholder cannot dispatch twice');
+    assert.equal($('[data-routes-drafts] .ppwoo-route-settled')[0].style.minHeight,'','success does not retain the old large card height');
     const lastBox=$('[data-routes-active] [data-last-destination]').first();assert.match(lastBox.text(),/Pessoa 104/);
     lastBox.find('[aria-label="Copiar nome do último destino"]').trigger('click');assert.equal(clipboard.pop(),'Pessoa 104');
     lastBox.find('[aria-label="Copiar endereço do último destino"]').trigger('click');assert.equal(clipboard.pop(),'Rua 104','route copy intentionally excludes CEP and complement');

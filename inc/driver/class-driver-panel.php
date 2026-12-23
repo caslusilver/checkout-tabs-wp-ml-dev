@@ -79,23 +79,40 @@ final class CTWPML_Driver_Panel {
                 $route['revision']++;
             }
             $token = self::token($route);
+            if (class_exists('CTWPML_Driver_Mirror')) CTWPML_Driver_Mirror::enqueue($route);
             return ['driver_url' => $url . '#rota=' . $route['id'] . '&acesso=' . $token, 'previous_revision' => $previous, 'link_revision' => $route['revision']];
         });
     }
     private static function token(array $route): string {
         return hash_hmac('sha256', 'driver:' . $route['id'] . ':' . ($route['details']['driver_access'] ?? ''), wp_salt('auth'));
     }
+    public static function access_hash(array $route): string { return hash('sha256', self::token($route)); }
+
+    public static function mirror_projection(array $route): array {
+        $stops = PPWOO_Routes_Store::route_stops($route['id']);
+        $state = $route['details']['driver'] ?? PPWOO_Driver_State::initial(array_column($stops, 'order_id'));
+        if ($route['state'] === 'dispatched' && $state['status'] === 'ready' && $state['current'] === 0 && !empty($route['details']['departed_at'])) {
+            $state = PPWOO_Driver_State::depart(array_column($stops, 'order_id'), $route['details']['departed_at'], $state);
+            $route['details']['driver'] = $state; $route['details']['driver_started_at'] = $state['started_at'];
+            PPWOO_Routes_Store::save_route($route); $route['revision']++;
+        }
+        $data = self::projection($route, $stops, $state);
+        $data['route_revision'] = $route['revision']; unset($data['maps_key']); return $data;
+    }
 
     /** O site remoto deve provar identidade E apresentar o token limitado à rota. */
     public static function permission($request) {
+        return self::verify_peer($request, false, 65536);
+    }
+    public static function verify_peer($request, bool $remote, int $max_body) {
         try {
-            if (self::remote() || !self::enabled() || !is_ssl()) throw new DomainException('Conexão indisponível.', 403);
+            if (self::remote() !== $remote || !self::enabled() || !is_ssl()) throw new DomainException('Conexão indisponível.', 403);
             $cfg = self::config();
             $key = CTWPML_Key_Vault::get((string) ($cfg['key_name'] ?? ''));
             $body = $request->get_body();
             $timestamp = $request->get_header('x-ctdrv-time'); $nonce = $request->get_header('x-ctdrv-nonce');
             $site = $request->get_header('x-ctdrv-site'); $connection = $request->get_header('x-ctdrv-connection');
-            if (!$key || strlen($key) < 32 || empty($cfg['connection']) || empty($cfg['peer_host']) || strlen($body) > 65536 || !preg_match('/^\d{10}$/D', $timestamp) || abs(time() - (int) $timestamp) > 300 ||
+            if (!$key || strlen($key) < 32 || empty($cfg['connection']) || empty($cfg['peer_host']) || strlen($body) > $max_body || !preg_match('/^\d{10}$/D', $timestamp) || abs(time() - (int) $timestamp) > 300 ||
                 !preg_match('/^[a-f0-9]{32}$/D', $nonce) || $connection !== ($cfg['connection'] ?? '') ||
                 strtolower($site) !== strtolower($cfg['peer_host'] ?? '')) throw new DomainException('Conexão não autorizada.', 403);
             $expected = hash_hmac('sha256', $timestamp . "\n" . $nonce . "\n" . $connection . "\n" . $site . "\n" . $body, $key);
@@ -115,6 +132,10 @@ final class CTWPML_Driver_Panel {
         try {
             $data = $request->get_json_params();
             if (!is_array($data)) throw new DomainException('Solicitação inválida.', 422);
+            if (class_exists('CTWPML_Driver_Mirror')) {
+                CTWPML_Driver_Mirror::learn_endpoint($data['mirror_endpoint'] ?? null);
+                if (isset($data['mirror_refresh'])) return new WP_REST_Response(CTWPML_Driver_Mirror::request_refresh($data), 200, ['Cache-Control' => 'private, no-store']);
+            }
             if (($data['diagnostic'] ?? false) === true) return new WP_REST_Response(['route_id' => 0, 'diagnostic' => true], 200, ['Cache-Control' => 'private, no-store']);
             $result = self::local($data);
             return new WP_REST_Response($result, 200, ['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
@@ -123,8 +144,22 @@ final class CTWPML_Driver_Panel {
     }
 
     public static function remote_request(array $data): array {
-        $cfg = self::config(); $key = CTWPML_Key_Vault::get((string) ($cfg['key_name'] ?? ''));
+        $cfg = self::config();
         $url = rtrim((string) ($cfg['origin'] ?? ''), '/') . '/wp-json/ctwpml-driver/v1/route';
+        if (function_exists('rest_url')) $data['mirror_endpoint'] = rest_url('ctwpml-driver/v1/mirror');
+        $result = self::peer_request($url, $data);
+        if (!isset($result['route_id']) || (isset($data['route_id']) && $result['route_id'] !== $data['route_id'])) throw new DomainException('Resposta indisponível. Tentaremos novamente.', 503);
+        if (!empty($result['unchanged']) || !empty($result['diagnostic']) || !empty($result['queued'])) return $result;
+        $result['maps_key'] = self::remote_map_key();
+        return $result;
+    }
+    public static function remote_map_key(): string {
+        $cfg = self::config(); $key = CTWPML_Key_Vault::get((string) ($cfg['key_name'] ?? '')) ?: '';
+        $map_key = CTWPML_Key_Vault::get((string) ($cfg['maps_key_name'] ?? '')) ?: '';
+        return $map_key && !hash_equals($key, $map_key) && preg_match('/^[A-Za-z0-9_-]{20,128}$/D', $map_key) ? $map_key : '';
+    }
+    public static function peer_request(string $url, array $data): array {
+        $cfg = self::config(); $key = CTWPML_Key_Vault::get((string) ($cfg['key_name'] ?? ''));
         if (!$key || strlen($key) < 32 || wp_parse_url($url, PHP_URL_SCHEME) !== 'https' || !wp_http_validate_url($url) ||
             strtolower((string) wp_parse_url($url, PHP_URL_HOST)) !== strtolower($cfg['peer_host'] ?? '')) throw new DomainException('Confira a conexão com a loja.', 503);
         $body = wp_json_encode($data, JSON_THROW_ON_ERROR); $stamp = (string) time(); $nonce = bin2hex(random_bytes(16));
@@ -135,13 +170,8 @@ final class CTWPML_Driver_Panel {
             'body' => $body, 'timeout' => 20, 'redirection' => 0, 'sslverify' => true, 'limit_response_size' => 1048576]);
         if (is_wp_error($response)) throw new DomainException('Sem resposta da loja. As ações salvas serão conferidas antes de repetir.', 503);
         $status = wp_remote_retrieve_response_code($response); $result = json_decode(wp_remote_retrieve_body($response), true, 32);
-        if ($status !== 200 || !is_array($result) || !isset($result['route_id']) ||
-            (isset($data['route_id']) && $result['route_id'] !== $data['route_id'])) throw new DomainException(
+        if ($status !== 200 || !is_array($result)) throw new DomainException(
             in_array($status, [403,409,410,422,429], true) ? 'A loja recusou esta ação. Confira as pendências ou peça ajuda ao administrador.' : 'Resposta indisponível. Tentaremos novamente.', in_array($status, [403,409,410,422,429], true) ? $status : 503);
-        if (($result['unchanged'] ?? false) === true) return ['route_id' => $result['route_id'], 'unchanged' => true];
-        // Chave de navegador do host remoto tem restrição própria de domínio.
-        $map_key = CTWPML_Key_Vault::get((string) ($cfg['maps_key_name'] ?? '')) ?: '';
-        $result['maps_key'] = $map_key && !hash_equals($key, $map_key) && preg_match('/^[A-Za-z0-9_-]{20,128}$/D', $map_key) ? $map_key : '';
         return $result;
     }
 
@@ -164,7 +194,7 @@ final class CTWPML_Driver_Panel {
                 self::debug('primeira parada liberada pela retirada', ['route_id' => $id, 'version' => $state['version']]);
             } elseif (!$events && ($input['known_revision'] ?? null) === $route['revision']) return ['route_id' => $id, 'unchanged' => true];
             if (!isset($state['last_event_at']) && !empty($route['details']['departed_at'])) $state['last_event_at'] = $route['details']['departed_at'];
-            if ($route['state'] === 'closed' && !$events) return ['route_id' => $id, 'closed' => true, 'driver' => PPWOO_Driver_State::view($state)];
+            if ($route['state'] === 'closed' && !$events) return ['route_id' => $id, 'route_revision' => $route['revision'], 'closed' => true, 'driver' => PPWOO_Driver_State::view($state)];
             if ($events && $route['state'] !== 'dispatched') {
                 if ($route['state'] === 'closed') {
                     $customers_only = !array_filter($stops, static fn($stop) => ($stop['details']['closed_source'] ?? '') !== 'customer');
@@ -243,7 +273,7 @@ final class CTWPML_Driver_Panel {
     }
 
     private static function projection(array $route, array $stops, array $state): array {
-        if ($route['state'] === 'closed') return ['route_id' => $route['id'], 'closed' => true, 'driver' => PPWOO_Driver_State::view($state)];
+        if ($route['state'] === 'closed') return ['route_id' => $route['id'], 'route_revision' => $route['revision'], 'closed' => true, 'driver' => PPWOO_Driver_State::view($state)];
         $calc = $route['state'] === 'draft' ? (PPWOO_Route_Calculation::route_plan($route) ?? []) : ($route['details']['dispatched_calculation'] ?? []);
         $rows = [];
         foreach ($stops as $stop) {
@@ -255,8 +285,11 @@ final class CTWPML_Driver_Panel {
                 'name' => trim($order->get_shipping_first_name() . ' ' . $order->get_shipping_last_name()) ?: trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name()),
                 'address' => $address['street'] . ', ' . $address['number'],
                 'detail' => implode(' · ', array_filter([$address['neighborhood'], $address['city'], $address['state'], $address['postcode'], PPWOO_Utils::get_delivery_complement($order)], 'strlen')),
+                'neighborhood' => $address['neighborhood'], 'city' => $address['city'], 'region' => $address['state'], 'postcode' => $address['postcode'],
+                'complement' => PPWOO_Utils::get_delivery_complement($order),
                 'phone' => PPWOO_Utils::get_customer_phone_parts($order)['national'], 'whatsapp' => PPWOO_Utils::get_customer_whatsapp_url($order),
                 'waze' => 'https://waze.com/ul?q=' . rawurlencode($destination) . '&navigate=yes',
+                'maps' => 'https://www.google.com/maps/dir/?api=1&destination=' . rawurlencode($destination),
                 'confirmed' => $stop['delivery_state'] === 'closed'];
         }
         return ['route_id' => $route['id'], 'route_revision' => $route['revision'], 'slot' => $route['slot'], 'pending_dispatch' => $route['state'] === 'draft',
@@ -267,6 +300,7 @@ final class CTWPML_Driver_Panel {
 
     public static function ajax(): void {
         nocache_headers(); header('Referrer-Policy: no-referrer');
+        $input = [];
         try {
             if (!self::enabled() || !is_ssl() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_X_CTDRV'] ?? '') !== '1') throw new DomainException('Acesso indisponível.', 403);
             $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -280,11 +314,33 @@ final class CTWPML_Driver_Panel {
             $token = $input['token'] ?? ($_COOKIE[$cookie] ?? '');
             if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) throw new DomainException('Abra novamente o link recebido.', 403);
             $input['token'] = $token;
-            $result = self::remote() ? self::remote_request($input) : self::local($input);
+            $started = microtime(true); $source = 'origin';
+            $result = self::remote() && class_exists('CTWPML_Driver_Mirror') ? CTWPML_Driver_Mirror::read($input) : null;
+            if ($result !== null) $source = 'mirror';
+            else {
+                $result = self::remote() ? self::remote_request($input) : self::local($input);
+                if (self::remote() && class_exists('CTWPML_Driver_Mirror') && isset($result['route_revision'], $result['driver']) && empty($result['unchanged'])) {
+                    try { CTWPML_Driver_Mirror::accept(['route_id' => $input['route_id'], 'revision' => $result['route_revision'], 'access_hash' => hash('sha256', $token), 'issued' => time(), 'snapshot' => $result]); }
+                    catch (Throwable $error) { CTWPML_Driver_Mirror::log('cache_store_retry'); }
+                }
+            }
+            $result['read_source'] = $source;
+            if (class_exists('CTWPML_Driver_Mirror')) {
+                $revision = (int) ($result['route_revision'] ?? $input['known_revision'] ?? 0);
+                CTWPML_Driver_Mirror::log('read_' . $source, ['revision' => $revision, 'duration_ms' => (int) ((microtime(true) - $started) * 1000),
+                    'operation' => $input['operation'] ?? '', 'source_version' => $input['page_version'] ?? 'unknown', 'route_operation' => CTWPML_Driver_Mirror::operation($input['route_id'], $revision)]);
+                foreach (array_slice(is_array($input['telemetry'] ?? null) ? $input['telemetry'] : [], 0, 20) as $event) {
+                    if (!is_array($event) || !in_array($event['event'] ?? '', ['first_text_idb','first_text_mirror','first_text_origin','view_stop','view_cancel','action_saved','action_rejected','offline_ready','offline_failed'], true)) continue;
+                    CTWPML_Driver_Mirror::log($event['event'], ['duration_ms' => min(3600000, max(0, (int) ($event['elapsed'] ?? 0))), 'source_version' => $event['version'] ?? 'unknown', 'operation' => $event['operation'] ?? '']);
+                }
+            }
             setcookie($cookie, $token, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-            wp_send_json_success($result);
-        } catch (DomainException $e) { wp_send_json_error(['message' => $e->getMessage()], $e->getCode() ?: 422); }
+        } catch (DomainException $e) {
+            if (class_exists('CTWPML_Driver_Mirror')) CTWPML_Driver_Mirror::log('request_rejected', ['status' => $e->getCode(), 'operation' => is_array($input) ? ($input['operation'] ?? '') : '']);
+            wp_send_json_error(['message' => $e->getMessage()], $e->getCode() ?: 422); return;
+        }
         catch (Throwable $e) { self::debug('falha interna'); wp_send_json_error(['message' => 'Não foi possível conferir a rota. As ações permanecem no aparelho.'], 500); }
+        wp_send_json_success($result);
     }
     private static function debug(string $message, array $data = []): void {
         if (class_exists('PPWOO_Debug')) PPWOO_Debug::info('Motoboy: ' . $message, $data);

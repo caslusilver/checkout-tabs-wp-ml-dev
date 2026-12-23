@@ -38,7 +38,10 @@ final class CTWPML_Driver_Admin {
         ];
         foreach ($fields as $name => [$label, $placeholder]) echo '<tr><th><label for="ctdrv-' . esc_attr($name) . '">' . esc_html($label) . '</label></th><td><input class="regular-text" id="ctdrv-' . esc_attr($name) . '" name="' . esc_attr($name) . '" value="' . esc_attr($cfg[$name] ?? '') . '" placeholder="' . esc_attr($placeholder) . '" maxlength="2048" autocomplete="off"></td></tr>';
         echo '</table><p>Configure uma chave aleatória de pelo menos 32 caracteres no cofre dos dois sites. O nome pode ser diferente; o valor deve coincidir. A conexão usa assinatura HMAC e domínio permitido. Não cole segredos nesses campos. A chave de navegador Google continua exigindo restrições de domínio/API.</p><p>Endpoint da loja: <code>/wp-json/ctwpml-driver/v1/route</code>. O site remoto monta esse caminho na URL base configurada.</p>';
+        if (CTWPML_Driver_Panel::remote()) echo '<p><label><input type="checkbox" name="debug" value="1" ' . checked(!empty($cfg['debug']), true, false) . '> Registrar diagnóstico técnico do motoboy, sem contatos ou tokens</label></p>';
         submit_button('Salvar configurações', 'primary', 'ctdrv_save'); echo '</form>';
+        echo '<h2>Diagnóstico do motoboy</h2><p>Na loja, use o debug do plugin. No remoto, habilite o registro acima para conferir preparação, leitura e sincronização.</p><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+        wp_nonce_field('ctdrv_download_log'); echo '<input type="hidden" name="action" value="ctdrv_download_log"><button class="button">Baixar log técnico</button></form>';
         echo '<h2>Teste de conexão</h2><p>Consulta autenticada de diagnóstico, sem pedidos, dados pessoais ou eventos de entrega.</p><form method="post">'; wp_nonce_field('ctdrv_diagnostic');
         echo '<button class="button" name="ctdrv_diagnostic" value="1">Testar conexão configurada</button></form>';
         if (isset($_POST['ctdrv_diagnostic'])) {
@@ -71,7 +74,7 @@ final class CTWPML_Driver_Admin {
         if ($cfg['key_name'] && $cfg['key_name'] === $cfg['maps_key_name']) throw new DomainException('Use outra referência para o mapa. A chave compartilhada nunca deve chegar ao navegador.');
         if ($cfg['peer_host'] && (!preg_match('/^[a-z0-9.-]+$/iD', $cfg['peer_host']) || filter_var($cfg['peer_host'], FILTER_VALIDATE_IP))) throw new DomainException('Informe um domínio público válido, sem caminho.');
         $cfg['peer_host'] = strtolower($cfg['peer_host']);
-        $cfg['page'] = absint($_POST['driver_page'] ?? 0); $cfg['enabled'] = !empty($_POST['enabled']);
+        $cfg['page'] = absint($_POST['driver_page'] ?? 0); $cfg['enabled'] = !empty($_POST['enabled']); $cfg['debug'] = !empty($_POST['debug']);
         if ($cfg['page'] && (get_post_type($cfg['page']) !== 'page' || get_post_status($cfg['page']) !== 'publish')) throw new DomainException('Escolha uma página publicada.');
         if ($cfg['page'] && in_array(wp_parse_url(get_permalink($cfg['page']), PHP_URL_PATH), ['', '/', false, null], true)) throw new DomainException('Use uma página dedicada, como /entregas/, para limitar o cache offline.');
         if ($cfg['enabled'] && $cfg['mode'] === 'remote' && (!$cfg['origin'] || !$cfg['page'] || !$cfg['key_name'] || !$cfg['connection'] ||
