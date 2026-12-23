@@ -27,7 +27,7 @@
         const q = selector => root.querySelector(selector), dialog=q('[data-quote-dialog]');
         if (!dialog) return;
         const input=dialog.querySelector('input'),submit=dialog.querySelector('[data-quote-submit]'),error=dialog.querySelector('[data-quote-error]');
-        const key='ctwpml_product_quote_v1:'+config.quote.scope,skipKey=key+':skip',operation=uuid();
+        const key='ctwpml_product_quote_v2:'+config.quote.scope,skipKey=key+':skip',operation=uuid();
         let record=null,busy=false,controller=null,requestNo=0,blockedUntil=0,scheduleBusy=false,scheduleRetry=0,sequence=0,events=[],logTimer=0,logBusy=false,removed=false;
         let dispatch=config.quote.dispatch,dispatchUntil=clock()+Math.min(60000,Math.max(0,(Number(dispatch.refresh_at)-clock()/1000)*1000));
         // A body portal avoids transform/overflow clipping from Elementor containers.

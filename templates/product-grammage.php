@@ -3,6 +3,7 @@
 <?php if ($full): ?>
     <a class="cg-back" href="<?php echo esc_url(wc_get_page_permalink('shop')); ?>">Voltar à loja</a>
     <h1><?php echo esc_html($p->get_name()); ?></h1>
+    <div class="cg-mini-source" hidden><div class="cg-mini-content"><?php echo $p->get_image('thumbnail',['class'=>'cg-mini-image']); ?><div><strong><?php echo esc_html($p->get_name()); ?></strong><button type="button" data-photo-return>Ver foto inteira</button></div></div></div>
     <div class="cg-product-grid"><div class="cg-media">
         <div class="cg-image"><span class="cg-weight" hidden data-weight></span><?php if($config['quote']): ?><span class="cg-freight-badge" data-quote-badge><img src="<?php echo esc_url(CHECKOUT_TABS_WP_ML_URL.'assets/images/bolt.svg'); ?>" alt=""><span><b data-quote-brand>FRETE</b><small data-quote-caption>Consulte seu CEP</small></span></span><?php endif; ?><?php echo $p->get_image('large',['class'=>'cg-main-image']); ?></div>
         <?php $images=array_filter(array_merge([$p->get_image_id()],$p->get_gallery_image_ids())); if(count($images)>1): ?>
@@ -18,7 +19,9 @@
         <div class="cg-selection"><label class="cg-quantity">Multiplicar<select data-quantity aria-label="Multiplicar a quantidade escolhida"><?php for($qty=1;$qty<=6;$qty++): ?><option value="<?php echo $qty; ?>"><?php echo $qty.($qty===1?' vez':' vezes'); ?></option><?php endfor; ?></select></label><div class="cg-picked" aria-live="polite"><span>Quantidade escolhida</span><div><strong data-selected>—</strong><span>g</span></div></div></div>
         <div class="cg-ruler-wrap"><span class="cg-pointer" aria-hidden="true"></span>
             <div class="cg-ruler" tabindex="0" role="group" aria-label="Gramagem. Deslize ou use as setas para escolher.">
+                <div class="cg-ruler-track">
                 <?php for ($g=$config['min'];$g<=max(12,$config['min']);$g+=2): ?><button type="button" data-grams="<?php echo $g; ?>" aria-pressed="false" aria-label="<?php echo $g; ?> gramas"><?php echo $g; ?><i aria-hidden="true"></i></button><?php endfor; ?>
+                </div>
             </div>
         </div>
         <div class="cg-input-row"><span>Deslize para escolher</span><button type="button" class="cg-edit" data-edit><span class="cg-dialpad" aria-hidden="true"></span>Digitar quantidade</button></div>

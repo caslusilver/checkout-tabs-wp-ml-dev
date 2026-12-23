@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.59] - 2026-12-23
+
+- Foto do produto inteira e quadrada nos dois ambientes. No celular, a rolagem deliberada revela um resumo com miniatura/título e retorno à foto, sem recriar controles ou perder seleção/CEP. Desktop mantém a apresentação normal, sem minimização nem alinhamento automático.
+- Roldana usa trilho de células fixas: arraste horizontal com encaixe no marcador ao soltar, sem escala dos números. Gestos verticais continuam rolando a página; clique, teclado e quantidade personalizada preservados.
+- Cotação reconhece os campos já usados pelo checkout, inclusive preco_pacmini, valores aninhados sem rótulo e campos vazios em camadas distintas. Indisponibilidade explícita continua prevalecendo; métodos ausentes não são inventados. Sedex/PAC permanecem abertos mesmo com Flash.
+- Cache regional passa ao contrato v2 para evitar reutilizar opções incompletas anteriores. Diagnóstico METHOD_NORMALIZED registra método e motivo tipados, presença de rótulo/preço e operação/versão, sem CEP, valores ou resposta bruta.
+
 ## [v3.4.58] - 2026-12-23
 
 - Página de seleção por gramas recebe o layout compacto aprovado: multiplicador ao lado da gramagem, conta do total, ícone de teclado e controles próximos. Preserva produtos filhos, SKUs, preços, estoque, brindes, confirmação e ações nativas de carrinho/checkout.

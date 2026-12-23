@@ -3,6 +3,7 @@ const {chromium}=require('playwright'),{readFileSync}=require('node:fs'),{execFi
 const php=process.env.VAULT_PHP || 'C:/Users/Dell/AppData/Local/Temp/ctwpml-3141-php-aa65435dc1ee49e7abe4d581f68a6d71/php.exe';
 const markup=execFileSync(php,['tests/product-grammage.test.php','markup'],{encoding:'utf8'}),css=readFileSync('assets/css/product-grammage.css','utf8'),js=readFileSync('assets/js/product-grammage.js','utf8');
 const out=process.env.GRAMMAGE_QA_OUTPUT || process.env.TEMP;
+async function select(page,grams){await page.locator('.cg-ruler').focus();await page.keyboard.press('Home');for(let i=4;i<grams;i+=2)await page.keyboard.press('ArrowRight');await page.waitForTimeout(220);}
 (async()=>{const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true});try{
 for(const width of [320,390,736,1280]){
  const page=await browser.newPage({viewport:{width,height:900},hasTouch:true,isMobile:width<700}),errors=[];page.on('pageerror',e=>errors.push(e.message));let calls=0,mode='ok',fields='';
@@ -19,30 +20,31 @@ for(const width of [320,390,736,1280]){
  });
  await page.goto('https://fixture.example.test/product-test/');await page.waitForTimeout(420);
  const add=page.locator('[data-add]');assert.equal(calls,0,'Initial selection must not write the cart');assert.equal(await page.locator('[data-selected]').textContent(),'4');assert.equal(await page.locator('[data-grams="4"]').getAttribute('aria-pressed'),'true');assert.equal(await page.locator('.cg-header').count(),0);assert.equal(await page.locator('.cg-back').isVisible(),true);
- await page.locator('[data-grams="10"]').click();await page.waitForTimeout(450);assert.equal(await page.locator('[data-selected]').textContent(),'10');assert.equal(await page.locator('[data-weight]').textContent(),'12 g');assert.equal((await page.locator('[data-price]').textContent()).replace(/\s/g,' '),'R$ 120,00');
+ await select(page,10);await page.waitForTimeout(450);assert.equal(await page.locator('[data-selected]').textContent(),'10');assert.equal(await page.locator('[data-weight]').textContent(),'12 g');assert.equal((await page.locator('[data-price]').textContent()).replace(/\s/g,' '),'R$ 120,00');
  await page.locator('[data-quantity]').selectOption('6');assert.equal(calls,0,'Changing multiplier must not write the cart');assert.equal(await page.locator('[data-weight]').textContent(),'72 g');assert.match((await page.locator('[data-price]').textContent()).replace(/\s/g,' '),/720,00/);
  await add.click();assert.equal(calls,0);assert.equal(await page.locator("[data-confirm-total]").textContent(),"72 g");await page.locator("[data-confirm]").dblclick({force:true});await page.waitForTimeout(200);assert.equal(calls,1,'overlapping clicks sent twice');assert.match(fields,/name="grams"\r\n\r\n10/);assert.match(fields,/name="quantity"\r\n\r\n6/);assert.equal(await page.evaluate(()=>events[0].name),'added_to_cart');await page.locator('[data-quantity]').selectOption('1');
  assert.deepEqual(await add.evaluate(n=>[getComputedStyle(n).backgroundColor,getComputedStyle(n.querySelector('span')).color,getComputedStyle(n.querySelector('span')).webkitTextFillColor]),['rgb(227, 237, 251)','rgb(41, 104, 200)','rgb(41, 104, 200)']);
  assert.equal(await page.locator('.cg-purchase>h2').evaluate(n=>getComputedStyle(n).color),'rgb(23, 36, 45)');
- mode='conflict';await page.locator('[data-grams="4"]').click();await add.click();await page.locator("[data-confirm]").click();await page.locator('[data-replace]').waitFor();const before=calls;mode='ok';await page.locator('[data-replace]').click();await page.waitForTimeout(160);assert.equal(calls,before+1);assert.match(fields,/name="replace"\r\n\r\n1/);
+ mode='conflict';await select(page,4);await add.click();await page.locator("[data-confirm]").click();await page.locator('[data-replace]').waitFor();const before=calls;mode='ok';await page.locator('[data-replace]').click();await page.waitForTimeout(160);assert.equal(calls,before+1);assert.match(fields,/name="replace"\r\n\r\n1/);
  await page.locator('[data-edit]').click();await page.getByRole('textbox',{name:'Quantidade em gramas'}).fill('5');await page.locator('.cg-custom button').click();assert.match(await page.locator('[data-feedback]').textContent(),/2 em 2/);
  await page.getByRole('textbox',{name:'Quantidade em gramas'}).fill('34');await page.locator('.cg-custom button').click();assert.equal(await page.locator('[data-weight]').textContent(),'36 g');assert.equal((await page.locator('[data-price]').textContent()).replace(/\s/g,' '),'R$ 408,00');
  mode='offline';await add.click();await page.locator("[data-confirm]").click();await page.waitForTimeout(200);assert.equal(await add.isEnabled(),true);assert.equal(await page.locator('.cg-cart-link').isVisible(),true);mode='ok';
- await page.locator('[data-grams="10"]').click();await page.waitForTimeout(450);
- // Native scrolling with touch-origin pointer, settling at another detent.
- await page.locator('.cg-ruler').evaluate(n=>{n.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch',bubbles:true}));n.scrollBy({left:60,behavior:'instant'});});await page.waitForTimeout(80);
- assert.equal(await page.locator('.ctwpml-grams').evaluate(n=>n.classList.contains('cg-moving')),true);const blur=await page.locator('.cg-ruler button[aria-pressed="false"]').first().evaluate(n=>parseFloat(getComputedStyle(n).filter.replace('blur(','')));assert.ok(blur>0&&blur<=.65);
- await page.waitForTimeout(250);assert.equal(await page.locator('[data-selected]').textContent(),'12');assert.equal(await page.locator('.ctwpml-grams').evaluate(n=>n.classList.contains('cg-moving')),false);
+ await select(page,10);await page.waitForTimeout(450);
+ // Mechanical track movement is tested with real pointer input, not native scroll offsets.
+ await page.locator('.cg-ruler').evaluate(n=>n.scrollIntoView({block:'center'}));
+ const held=await page.locator('.cg-ruler').boundingBox();await page.mouse.move(held.x+held.width/2+35,held.y+35);await page.mouse.down();await page.mouse.move(held.x+held.width/2-25,held.y+35,{steps:6});
+ assert.equal(await page.locator('.ctwpml-grams.cg-moving').count(),1);const blur=await page.locator('.cg-ruler button[aria-pressed="false"]').first().evaluate(n=>parseFloat(getComputedStyle(n).filter.replace('blur(','')));assert.ok(blur>0&&blur<=.65);
+ await page.mouse.up();await page.waitForTimeout(250);assert.equal(await page.locator('[data-selected]').textContent(),'12');assert.equal(await page.locator('.ctwpml-grams.cg-moving').count(),0);
  await page.locator('.cg-ruler').focus();await page.keyboard.press('Home');await page.waitForTimeout(450);assert.equal(await page.locator('[data-selected]').textContent(),'4');await page.keyboard.press('ArrowRight');assert.equal(await page.locator('[data-selected]').textContent(),'6');
- // Real browser touch input must move the native overflow ruler without a cart request.
- await page.locator('[data-grams="10"]').click();await page.waitForTimeout(450);await page.locator('.cg-ruler').scrollIntoViewIfNeeded();
+ // Real touch capture must move the fixed-pitch track without a cart request.
+ await select(page,10);await page.waitForTimeout(450);await page.locator('.cg-ruler').evaluate(n=>n.scrollIntoView({block:'center'}));
  const rect=await page.locator('.cg-ruler').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2,transport=await page.context().newCDPSession(page),beforeGesture=calls;
  await transport.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:cx+65,y:cy}]});
  for(let i=1;i<=6;i++){await transport.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:cx+65-i*20,y:cy}]});await page.waitForTimeout(35);}
  await transport.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await page.waitForTimeout(650);
  assert.ok(Number(await page.locator('[data-selected]').textContent())>10,'Finger swipe did not select another detent');assert.equal(calls,beforeGesture,'Gesture must not add a product');
- await page.locator('[data-grams="6"]').click();await page.waitForTimeout(450);const leftBefore=await page.locator('.cg-ruler').evaluate(n=>n.scrollLeft);await page.mouse.move(cx+50,cy);await page.mouse.down();await page.mouse.move(cx-40,cy,{steps:8});await page.mouse.up();await page.waitForTimeout(450);assert.ok(await page.locator('.cg-ruler').evaluate(n=>n.scrollLeft)>leftBefore,'Mouse drag did not advance ruler');
- await page.locator('[data-grams="10"]').click();await page.waitForTimeout(450);
+ await select(page,6);await page.waitForTimeout(450);const gramsBefore=Number(await page.locator('[data-selected]').textContent()),mouseRect=await page.locator('.cg-ruler').boundingBox(),mx=mouseRect.x+mouseRect.width/2,my=mouseRect.y+35;await page.mouse.move(mx+50,my);await page.mouse.down();await page.mouse.move(mx-40,my,{steps:8});await page.mouse.up();await page.waitForTimeout(450);assert.ok(Number(await page.locator('[data-selected]').textContent())>gramsBefore,'Mouse drag did not advance ruler');
+ await select(page,10);await page.waitForTimeout(450);
  const bounds=await page.locator('.cg-purchase').evaluate(n=>{const r=n.getBoundingClientRect();return [r.left,r.right,document.documentElement.scrollWidth,innerWidth];});assert.ok(bounds[0]>=0&&bounds[1]<=width+.5&&bounds[2]<=bounds[3],JSON.stringify(bounds));
  await page.screenshot({path:out+'/produto-gramagem-'+width+'.png',fullPage:true});
  await page.emulateMedia({reducedMotion:'reduce'});await page.locator('.ctwpml-grams').evaluate(n=>n.classList.add('cg-moving'));assert.equal(await page.locator('.cg-ruler button').first().evaluate(n=>getComputedStyle(n).filter),'none');

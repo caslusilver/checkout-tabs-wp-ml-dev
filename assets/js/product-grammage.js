@@ -5,11 +5,17 @@
         if (root.dataset.ready) return;
         let config;
         try { config = JSON.parse(root.dataset.config); } catch (_) { return; }
-        root.dataset.ready = '1';
         const minimum = Number(config.min) || 4, maximum = Math.max(12, minimum);
         const q = s => root.querySelector(s), ruler = q('.cg-ruler'), buttons = [...root.querySelectorAll('[data-grams]')];
-        const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), buy = q('[data-buy]'), units = q('[data-quantity]'), feedback = q('[data-feedback]');
-        let selected = 0, busy = false, moved = false, timer = 0, userScroll = false, down = null, programmatic = false, intent = 'cart', navigating = false;
+        const custom = q('.cg-custom'), input = custom?.querySelector('input'), add = q('[data-add]'), buy = q('[data-buy]'), units = q('[data-quantity]'), feedback = q('[data-feedback]');
+        // Elementor can insert the wrapper/config before the actual controls.
+        if (!ruler || !buttons.length || !input || !add || !buy || !units || !feedback || !q('.cg-confirm') || !q('.cg-conflict')) return;
+        root.dataset.ready = '1';
+        let selected = 0, busy = false, moved = false, down = null, intent = 'cart', navigating = false;
+        // Cached markup from the previous release can still use direct number buttons.
+        let track = q('.cg-ruler-track');
+        if (!track) { track = document.createElement('div'); track.className = 'cg-ruler-track'; buttons.forEach(button => track.append(button)); ruler.append(track); }
+        let wheelPosition = 0, suppressClickUntil = 0;
         const quantity = () => Number(units.value);
         const available = grams => !!config.options[String(grams)]?.available && !!config.options[String(grams)]?.totals?.[quantity()];
         function controls() {
@@ -41,10 +47,10 @@
             controls();
         }
         function center(button, smooth = true) {
-            programmatic = true;
-            ruler.scrollTo({left: button.offsetLeft - ruler.clientWidth / 2 + button.offsetWidth / 2, behavior: smooth ? 'smooth' : 'instant'});
-            clearTimeout(timer);
-            timer = setTimeout(() => { programmatic = false; root.classList.remove('cg-moving'); }, 400);
+            wheelPosition = buttons.indexOf(button);
+            ruler.scrollLeft = 0;
+            track.style.transition = smooth ? '' : 'none';
+            track.style.transform = `translateX(${-button.offsetLeft - button.offsetWidth / 2}px)`;
         }
         function choose(grams, smooth = true) {
             if (busy) return;
@@ -53,35 +59,42 @@
             if (button) center(button, smooth);
         }
         buttons.forEach(button => button.addEventListener('click', e => {
-            if (moved) { e.preventDefault(); return; }
+            if (moved || performance.now() < suppressClickUntil) { e.preventDefault(); return; }
             choose(Number(button.dataset.grams));
         }));
+        // One keyboard entry point avoids native focus-scrolling the clipped track.
+        buttons.forEach(button => { button.tabIndex = -1; });
         ruler.addEventListener('pointerdown', e => {
-            if (busy) return;
-            userScroll = true; programmatic = false; moved = false;
-            if (e.pointerType === 'mouse') down = {x: e.clientX, left: ruler.scrollLeft, id: e.pointerId};
+            if (busy || down || (e.pointerType === 'mouse' && e.button !== 0)) return;
+            moved = false;
+            down = {x: e.clientX, y: e.clientY, index: wheelPosition, id: e.pointerId};
         });
         ruler.addEventListener('pointermove', e => {
-            if (!down || busy) return;
-            const delta = e.clientX - down.x;
-            if (Math.abs(delta) > 5) { moved = true; ruler.setPointerCapture(e.pointerId); ruler.scrollLeft = down.left - delta; }
+            if (!down || busy || e.pointerId !== down.id) return;
+            const dx = e.clientX - down.x, dy = e.clientY - down.y;
+            if (!moved && Math.abs(dy) > Math.abs(dx) + 7) { down = null; return; }
+            if (!moved && Math.abs(dx) < 7) return;
+            moved = true; root.classList.add('cg-moving');
+            if (!ruler.hasPointerCapture(e.pointerId)) ruler.setPointerCapture(e.pointerId);
+            const cell = buttons[0].offsetWidth;
+            wheelPosition = Math.max(0, Math.min(buttons.length - 1, down.index - dx / cell));
+            track.style.transition = 'none';
+            track.style.transform = `translateX(${-cell / 2 - wheelPosition * cell}px)`;
+            const grams = Number(buttons[Math.round(wheelPosition)].dataset.grams);
+            if (selected !== grams) paint(grams);
         });
-        function release() { down = null; setTimeout(() => { moved = false; }, 50); }
+        function release(e) {
+            if (!down || (e && e.pointerId !== down.id)) return;
+            const dragged = moved, id = down.id;
+            down = null; moved = false; root.classList.remove('cg-moving');
+            if (dragged) { suppressClickUntil = performance.now() + 180; choose(Number(buttons[Math.round(wheelPosition)].dataset.grams)); }
+            if (ruler.hasPointerCapture(id)) ruler.releasePointerCapture(id);
+        }
         ruler.addEventListener('pointerup', release);
         ruler.addEventListener('pointercancel', release);
-        ruler.addEventListener('lostpointercapture', release);
-        ruler.addEventListener('wheel', () => { if (!busy) { userScroll = true; programmatic = false; } }, {passive: true});
-        function nearest() {
-            const mid = ruler.scrollLeft + ruler.clientWidth / 2;
-            return buttons.reduce((a, b) => Math.abs(b.offsetLeft + b.offsetWidth / 2 - mid) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - mid) ? b : a);
-        }
-        ruler.addEventListener('scroll', () => {
-            if (busy || programmatic || !userScroll) return;
-            root.classList.add('cg-moving');
-            paint(Number(nearest().dataset.grams));
-            clearTimeout(timer);
-            timer = setTimeout(() => { root.classList.remove('cg-moving'); userScroll = false; }, 170);
-        }, {passive: true});
+        // Touch starts with implicit capture on the number button. Its bubbled loss when
+        // capture moves to the ruler is not the end of the user's gesture.
+        ruler.addEventListener('lostpointercapture', e => { if (e.target === ruler) release(e); });
         ruler.addEventListener('keydown', e => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
             e.preventDefault();
@@ -106,7 +119,53 @@
             const image = q('.cg-main-image');
             if (!image) return;
             image.src = button.dataset.image; image.removeAttribute('srcset'); image.removeAttribute('sizes');
+            const thumbnail = mini?.querySelector('img');
+            if (thumbnail) { thumbnail.src = button.dataset.image; thumbnail.removeAttribute('srcset'); thumbnail.removeAttribute('sizes'); }
         }));
+        // Keep the real hero and controls in place. Only the read-only mobile summary is a portal,
+        // outside Elementor's clipped/transformed containers; no fixed-height internal scroller.
+        let mini = null;
+        const source = q('.cg-mini-source'), hero = q('.cg-image'), purchase = q('.cg-purchase');
+        if (source && hero) {
+            const mobile = matchMedia('(max-width:680px)'), reduced = matchMedia('(prefers-reduced-motion:reduce)');
+            mini = document.createElement('div'); mini.className = 'ctwpml-product-mini cg-mini-portal';
+            mini.innerHTML = source.innerHTML; mini.hidden = true; document.body.append(mini);
+            let lastY = window.scrollY, intentUntil = 0, aligned = false, scheduled = false, returning = false;
+            function updatePhoto() {
+                scheduled = false;
+                if (!root.isConnected) { mini.remove(); return; }
+                const rect = root.getBoundingClientRect(), image = hero.getBoundingClientRect(), now = performance.now();
+                // Page owners can supply --cg-mobile-top for their fixed header. Safe areas are CSS-based.
+                const offset = Math.max(8, parseFloat(getComputedStyle(root).getPropertyValue('--cg-mobile-top')) || 8);
+                const y = window.scrollY, downward = y > lastY + 1; lastY = y;
+                const active = mobile.matches && !returning && image.top + image.height * (mini.hidden ? .7 : .45) < offset && rect.bottom > offset + 180;
+                mini.hidden = !active;
+                if (!active) { aligned = false; return; }
+                mini.style.left = `${Math.max(8,rect.left)}px`;
+                mini.style.width = `${Math.min(rect.width,innerWidth - 16)}px`;
+                mini.style.setProperty('--cg-mobile-top', `${offset}px`);
+                if (!aligned && downward && now < intentUntil && !down && !busy && !document.querySelector('dialog[open]') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+                    aligned = true;
+                    const target = window.scrollY + purchase.getBoundingClientRect().top - mini.getBoundingClientRect().bottom - 12;
+                    if (Math.abs(target - window.scrollY) > 5) window.scrollTo({top:Math.max(0,target), behavior:reduced.matches?'instant':'smooth'});
+                }
+            }
+            const schedulePhoto = () => { if (!scheduled) { scheduled = true; requestAnimationFrame(updatePhoto); } };
+            // Require deliberate page movement; ruler gestures cannot trigger the alignment.
+            root.addEventListener('wheel', e => { if (e.deltaY > 0 && !e.target.closest('.cg-ruler,dialog')) intentUntil = performance.now() + 700; }, {passive:true});
+            let touchY = null;
+            root.addEventListener('touchstart', e => { touchY = e.target.closest('.cg-ruler,dialog') ? null : e.touches[0]?.clientY; }, {passive:true});
+            root.addEventListener('touchmove', e => { if (touchY !== null && touchY - e.touches[0].clientY > 7) intentUntil = performance.now() + 700; }, {passive:true});
+            window.addEventListener('scroll', schedulePhoto, {passive:true});
+            window.addEventListener('resize', schedulePhoto, {passive:true});
+            mobile.addEventListener('change', schedulePhoto);
+            mini.querySelector('[data-photo-return]').addEventListener('click', () => {
+                returning = true; mini.hidden = true; aligned = false; intentUntil = 0;
+                root.scrollIntoView({behavior:reduced.matches?'instant':'smooth',block:'start'});
+                setTimeout(() => { returning = false; schedulePhoto(); }, 800);
+            });
+            schedulePhoto();
+        }
         units.addEventListener('change', () => { if (!busy) paint(selected); });
         async function submit(replace = false, destination = 'cart') {
             if (busy) return;

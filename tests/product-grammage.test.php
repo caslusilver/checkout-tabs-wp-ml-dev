@@ -28,7 +28,7 @@ class Product {
     function get_id(){return $this->id;}function is_type($type){return $this->type===$type;}function get_sku(){return $this->sku;}function get_status(){return $this->status;}function get_price(){return $this->price;}
     function get_meta($k,...$args){return $this->meta[$k]??'';}function update_meta_data($k,$v){$this->meta[$k]=$v;}function delete_meta_data($k){unset($this->meta[$k]);}function save_meta_data(){}
     function get_children(){return $this->children;}function set_children($v){$this->children=$v;}function is_purchasable(){return $this->purchasable;}function is_in_stock(){return $this->stock;}function has_enough_stock($n){return $this->stock&&$n<=$this->stockLimit;}function is_sold_individually(){return CTWPML_Grammage::generated_multiplier($this->sold,$this);}
-    function get_name(){return $this->id===100?'Produto 1':'Filho de teste';}function get_image_id(){return 0;}function get_gallery_image_ids(){return [];}function get_image(...$args){return '<img class="cg-main-image" src="/fixture.svg" alt="Produto">';}
+    function get_name(){return $this->id===100?'Produto 1':'Filho de teste';}function get_image_id(){return 0;}function get_gallery_image_ids(){return [];}function get_image(...$args){return '<img class="'.esc_attr($args[1]['class']??'cg-main-image').'" src="/fixture.svg" alt="Produto">';}
     function get_tax_status(){return 'taxable';}function get_tax_class(){return '';}
     function get_short_description(){return 'Uma descrição de referência, sem alteração do catálogo.';}function get_description(){return 'Descrição completa preservada.';}function get_price_suffix(){return '';}
 }
