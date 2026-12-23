@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.61] - 2026-12-23
+
+- O slide existente de confirmar telefone e compartilhar continua sendo o aceite da rota. Troca de motoboy preserva link, roteiro e progresso; não há nova etapa de aceite.
+- Envio imediato após commit com orçamento curto, ACK da revisão realmente persistida e fila durável de retry. Cópia privada no espelho e aparelho dura até 24 horas ancoradas na preparação/compartilhamento, com limpeza na expiração, encerramento e revogação confirmada. Revisões iguais retornam resposta curta; reparo de cache ausente exige projeção completa e não entra no ciclo de consultas repetidas da validade anterior de 120 segundos.
+- Shell genérico mostra spinner desde o HTML, inicia leitura autorizada antes dos assets e apresenta endereço leve antes da geometria/SDK. Reabertura usa shell local e IndexedDB em paralelo à rede; preparação offline começa depois do conteúdo útil. Dados e ações são separados por contexto de acesso, sem credencial no armazenamento público ou logs.
+- Paginação fica na mesma linha entre Rota e Ver paradas. Detalhes têm rolagem própria e rodapé reservado para confirmar etapa. Marcadores numéricos e S têm branco explícito com contraste protegido; atualização preserva parada consultada, foco e mapa quando a geometria não muda. Gesto iniciado antes de uma revisão é cancelado com aviso.
+- Logs distinguem fila, ACK, persistência, leitura local/origem, primeiro texto desde a navegação, TTFB, assets, preparação offline, geometria, SDK e tiles. Nenhum sucesso de transporte é apresentado como conclusão de entrega; links externos mantêm novo contexto e alternativa explícita quando pop-up é bloqueado.
+
 ## [v3.4.60] - 2026-12-23
 
 - Motoboy recebe o visual aprovado: destinatário em destaque, endereço/bairro/cidade/UF/CEP e complemento separados, WhatsApp com ícone, Waze à esquerda e Maps à direita para a parada consultada. Setas e swipe horizontal do cartão mudam apenas a consulta; o swipe exige soltura após metade da largura e preserva os dois gestos de confirmação existentes.

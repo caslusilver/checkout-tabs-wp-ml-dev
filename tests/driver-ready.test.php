@@ -68,7 +68,7 @@ $ready = CTWPML_Driver_Panel::local($legacyInput);
 expect($ready['driver']['stops'][0]['state'], 'started', 'Rota legada não retorna compact antes de preparar');
 expect($ready['route_revision'], PPWOO_Routes_Store::route(950)['revision'], 'Revisão da preparação legada está sincronizada');
 $compact = CTWPML_Driver_Panel::local($input + ['known_revision' => $ready['route_revision']]);
-expect($compact, ['route_id' => 950, 'unchanged' => true], 'Resposta curta carrega identificador exigido pelo host remoto');
+expect([$compact['route_id'],$compact['unchanged'],isset($compact['stops']),$compact['route_revision']], [950,true,false,$ready['route_revision']], 'Resposta curta carrega identificador e revisão exigidos pelo host remoto');
 
 $options[CTWPML_Driver_Panel::CONFIG] = ['enabled' => true, 'mode' => 'remote', 'origin' => 'https://origin.example.test',
     'peer_host' => 'origin.example.test', 'connection' => 'fixture-shop', 'key_name' => 'driver_fixture'];

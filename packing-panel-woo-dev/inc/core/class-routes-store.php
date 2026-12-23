@@ -157,6 +157,7 @@ final class PPWOO_Routes_Store {
 
     public static function save_route(array $route): void {
         global $wpdb;
+        if (!empty($route['details']['driver_access']) && empty($route['details']['driver_expires_at'])) $route['details']['driver_expires_at'] = time() + 86400;
         self::check($wpdb->update(self::routes(), [
             'details' => wp_json_encode($route['details'], JSON_THROW_ON_ERROR),
             'revision' => $route['revision'] + 1,

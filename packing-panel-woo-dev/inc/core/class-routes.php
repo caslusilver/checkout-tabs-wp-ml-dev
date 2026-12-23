@@ -230,12 +230,15 @@ final class PPWOO_Routes {
             $remaining = PPWOO_Routes_Store::route_stops($route['id']);
             if ($route['state'] !== 'draft') {
                 $last_order = $remaining ? end($remaining)['order_id'] : 0;
-                foreach ($remaining as $member) { $member['details']['last_stop'] = $member['order_id'] === $last_order; PPWOO_Routes_Store::save_stop($member); }
+                foreach ($remaining as $member) { $member['details']['last_stop'] = $member['order_id'] === $last_order; unset($member['details']['eta_at']); PPWOO_Routes_Store::save_stop($member); }
                 $route['details']['route_changed'] = true;
                 if (isset($route['details']['dispatched_calculation'])) {
                     $calc = &$route['details']['dispatched_calculation'];
                     $calc['stops'] = array_values(array_filter($calc['stops'] ?? [], static fn($item) => $item['order_id'] !== $order_id));
                     $calc['destination_order_id'] = $calc['stops'] ? end($calc['stops'])['order_id'] : 0;
+                    // The previous polyline/ETA crosses the removed stop. Keep remaining pins,
+                    // but never advertise obsolete geometry as the corrected itinerary.
+                    $calc['path'] = []; unset($calc['duration_seconds'], $calc['distance_meters']);
                     unset($calc);
                 }
             }
@@ -349,6 +352,8 @@ final class PPWOO_Routes {
             }
             $route['details']['sheet'] = array_merge(['link' => '', 'code' => ''], $route['details']['sheet'] ?? [], ['phone' => $phone]);
             $route['details']['shared_phone'] = $phone;
+            // This existing confirmation is the physical acceptance of this trip.
+            $route['details']['driver_expires_at'] = time() + 86400;
             PPWOO_Routes_Store::save_route($route);
             foreach (PPWOO_Routes_Store::route_stops($route['id']) as $member) PPWOO_Order_Tracking::issue($route, $member);
             PPWOO_Debug::info('Rotas: retirada/contato registrados', ['route_id' => $route['id'], 'sheet_pending' => !empty($route['details']['sheet_pending'])]);
@@ -697,6 +702,10 @@ final class PPWOO_Routes {
                     self::enqueue($route['id']);
                     break;
                 default: throw new DomainException('Ação inválida.', 422);
+            }
+            if (class_exists('CTWPML_Driver_Mirror') && !in_array($command, ['list','plan','history','tracking_link','customer_link','resume'], true)) {
+                CTWPML_Driver_Mirror::changed_orders();
+                $extra['mirror_state'] = CTWPML_Driver_Mirror::deliver_now((int) ($input['route_id'] ?? 0));
             }
             $data = self::dashboard();
             set_transient('ppwoo_routes_list_' . get_current_user_id(), $data, 3);

@@ -1,4 +1,5 @@
 <?php
+if (!function_exists('checkout_tabs_wp_ml_get_version')) { function checkout_tabs_wp_ml_get_version() { return '3.4.61'; } }
 /** CLI: php tests/driver-panel.test.php. Reutiliza as fixtures/contratos reais do PackPanel. */
 require __DIR__ . '/packpanel-routes.test.php';
 require dirname(__DIR__) . '/inc/security/class-key-vault.php';
