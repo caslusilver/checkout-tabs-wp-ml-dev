@@ -2,6 +2,14 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.58] - 2026-12-23
+
+- Página de seleção por gramas recebe o layout compacto aprovado: multiplicador ao lado da gramagem, conta do total, ícone de teclado e controles próximos. Preserva produtos filhos, SKUs, preços, estoque, brindes, confirmação e ações nativas de carrinho/checkout.
+- Consulta opcional por CEP usa o webhook já configurado, sem alterar endereço, carrinho ou frete do checkout. Cotação regional normalizada fica salva por até 30 minutos, sem renovar no reload. Flash depende da cobertura real e da agenda de saída; opções postais permanecem visíveis com acento amarelo #FCD30D.
+- Apresentação Flash cobre a janela inteira por portal no body/top layer, fora de recortes do Elementor. Só aparece após uma nova consulta com envio disponível hoje; não bloqueia cliques, não repete no reload e respeita movimento reduzido.
+- Transporte de CEP compartilhado aplica limites por origem de rede e orçamento global, timeout e resposta limitada; erros não expõem o corpo do provedor. Cache antigo do shortcode passa a verificar a validade real. Eventos técnicos versionados e correlacionados chegam ao checkout-flow.log sem CEP ou payload pessoal.
+- Configurações por produto permitem desligar apenas a consulta antecipada e informar a quantidade por pacote a vácuo. Testes locais cobrem serviço/AJAX, cache, limites, contraste conflitante, inserção tardia, portal, teclado simulado e regressões de SKU/carrinho. Entrega real do provedor e aparelhos físicos continuam dependentes da validação no sandbox.
+
 ## [v3.4.57] - 2026-12-02
 
 - Home/listagens dos produtos com seleção por gramas mostram “A partir de” e o menor preço disponível, sem o maior valor da faixa. Campo opcional “Preço anterior do mínimo (riscado)” permite exibir a referência do mesmo tamanho; “Preço atual do mínimo (cobrado)” distingue a configuração que altera a cobrança. Produtos comuns e página individual preservados.

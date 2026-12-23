@@ -29,7 +29,7 @@ function ctwpml_render_cep_form_shortcode($atts = []): string {
 		? checkout_tabs_wp_ml_is_geolocation_enabled()
 		: true;
 	$cache_ttl_ms = 30 * 60 * 1000;
-	$request_timeout_ms = 12000;
+	$request_timeout_ms = 18000;
 
 	// Se o popup estiver desativado no admin, não renderizar ações que possam abrir modais.
 	if (!$geo_enabled) {

@@ -187,6 +187,8 @@
   }
 
   function init() {
+    // Product CEP is optional and owns the entry prompt on this page only.
+    if (document.querySelector('.ctwpml-grams[data-product-quote="1"]')) return;
     if (!GEO_ENABLED) {
       try {
         // Quando a geolocalização automática está desativada:
@@ -231,6 +233,7 @@
 
     // 3) Mostrar modal apenas quando fizer sentido
     shouldShowModalViaPermissionsApi().then(function (shouldShow) {
+      if (document.querySelector('.ctwpml-grams[data-product-quote="1"]')) return;
       // Telemetria: resultado da verificação de permissões
       if (window.CCTelemetry) {
         window.CCTelemetry.track('1.3-geolocation-debug', 'permission-check-result', {

@@ -55,7 +55,13 @@
   }
 
   function getSessionCache() {
-    return normalizeCachePayload(readSessionCache());
+    var cached = readSessionCache();
+    var ttl = Math.min(1800000, Number(PARAMS.cache_ttl_ms) || 1800000);
+    if (!cached || !Number.isFinite(cached.storedAt) || cached.storedAt > Date.now() + 5000 || Date.now() - cached.storedAt >= ttl) {
+      try { sessionStorage.removeItem(CACHE_KEY); } catch (_) {}
+      return null;
+    }
+    return normalizeCachePayload(cached);
   }
 
   function persistContract(data) {
@@ -198,7 +204,7 @@
     };
 
     var url = getCepRestUrl();
-    log('fetch(cep) ->', url, payload);
+    log('Consulta de CEP iniciada');
 
     return fetch(url, {
       method: 'POST',

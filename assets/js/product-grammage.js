@@ -3,9 +3,9 @@
     'use strict';
     function init(root) {
         if (root.dataset.ready) return;
-        root.dataset.ready = '1';
         let config;
         try { config = JSON.parse(root.dataset.config); } catch (_) { return; }
+        root.dataset.ready = '1';
         const minimum = Number(config.min) || 4, maximum = Math.max(12, minimum);
         const q = s => root.querySelector(s), ruler = q('.cg-ruler'), buttons = [...root.querySelectorAll('[data-grams]')];
         const custom = q('.cg-custom'), input = custom.querySelector('input'), add = q('[data-add]'), buy = q('[data-buy]'), units = q('[data-quantity]'), feedback = q('[data-feedback]');
@@ -27,8 +27,12 @@
             buttons.forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.grams) === grams)));
             [...units.options].forEach(option => { option.disabled = !row?.totals?.[option.value]; });
             const count = quantity(), delivered = (grams + config.bonus) * count;
+            const equation=q('[data-equation]'),totalGrams=q('[data-total-grams]');
+            if(equation)equation.textContent=`${count} × ${grams} g = ${grams * count} g${config.bonus ? ` + ${config.bonus * count} g de brinde` : ''} no total`;
+            if(totalGrams)totalGrams.textContent=`${delivered} g no total`;
             q('[data-price]').textContent = available(grams) ? row.totals[count] : 'Indisponível nesta quantidade';
             q('[data-bonus]').textContent = count > 1 ? `${grams} g × ${count} unidades = ${grams * count} g comprados.${config.bonus ? ` Com o brinde, você recebe ${delivered} g.` : ` Você recebe ${delivered} g.`}` : (config.bonus ? `${grams} g + ${config.bonus} g de brinde. Você recebe ${grams + config.bonus} g.` : `Você recebe ${grams} g nesta embalagem.`);
+            if(config.pack>0 && delivered % config.pack===0)q('[data-bonus]').textContent=`Você recebe ${delivered / config.pack} embalagens a vácuo de ${config.pack} g${config.bonus ? ', incluindo o brinde' : ''}.`;
             const badge = q('[data-weight]');
             if (badge) { badge.hidden = false; badge.textContent = `${delivered} g`; }
             q('.cg-conflict').hidden = true;
@@ -139,6 +143,7 @@
         function confirmSelection(destination) {
             if (busy || confirmation.open || !available(selected)) return;
             pendingSelection = {grams: selected, units: quantity(), destination};
+            document.dispatchEvent(new CustomEvent('ctwpml:product-confirm'));
             const bonus = Number(config.bonus) || 0;
             q('[data-confirm-total]').textContent = `${(selected + bonus) * quantity()} g`;
             q('[data-confirm-description]').textContent = `${quantity()} ${quantity() === 1 ? 'unidade' : 'unidades'} de ${selected} g${bonus ? ` + ${bonus} g de brinde por unidade` : ''}.`;
@@ -176,4 +181,5 @@
     const scan = () => document.querySelectorAll('.ctwpml-grams').forEach(init);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
     if (window.jQuery) window.jQuery(window).on('elementor/frontend/init', () => window.elementorFrontend?.hooks?.addAction('frontend/element_ready/shortcode.default', scan));
+    let scheduled=false;new MutationObserver(()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;scan();});}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['data-config']});
 })();
