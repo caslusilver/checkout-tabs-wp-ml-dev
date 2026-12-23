@@ -52,7 +52,7 @@ test('compact unchanged polling preserves the authorized snapshot in the browser
  assert.match(c.d.querySelector('[data-name]').textContent,/201/);
 });
 
-test('an old pending cache never flashes a receive/start step while the first authorized response is delayed',async t=>{
+test('pending cache shows useful text immediately without enabling an old receive/start step',async t=>{
  const db=new IDBFactory(),preview=fixture();preview.pending_dispatch=true;
  const before=setup(t,{db,server:preview});await until(()=>before.d.querySelector('[data-name]')?.textContent.includes('201'));
  assert.equal(before.d.querySelector('.swipe-area').hidden,true);
@@ -60,11 +60,12 @@ test('an old pending cache never flashes a receive/start step while the first au
  before.close();let release;
  const reopened=setup(t,{db,fetcher:input=>new Promise(resolve=>{release=()=>resolve({ok:true,json:async()=>({success:true,data:departedFixture()})});})});
  await until(()=>typeof release==='function');
- assert.equal(reopened.d.querySelector('.driver-sheet').hidden,true);
- assert.match(reopened.d.querySelector('.connection-banner').textContent,/Carregando/);
+ assert.equal(reopened.d.querySelector('.driver-sheet').hidden,false);
+ assert.match(reopened.d.querySelector('[data-name]').textContent,/201/);
+ assert.equal(reopened.d.querySelector('.swipe-area').hidden,true);
  assert.doesNotMatch(reopened.d.body.textContent,/Deslize para iniciar|Deslize para receber/);
  assert.equal(reopened.calls[0].known_revision,undefined,'first read requires the full authorized response');
- release();await until(()=>!reopened.d.querySelector('.driver-sheet').hidden);
+ release();await until(()=>!reopened.d.querySelector('.swipe-area').hidden);
  assert.match(reopened.d.querySelector('.swipe-area label').textContent,/confirmar chegada/);
  assert.equal(reopened.d.querySelector('[data-waze]').href,reopened.server.stops[0].waze);
  assert.equal(reopened.calls.length,1,'no extra acceptance or polling cycle to enable the route');
