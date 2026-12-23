@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 require_once __DIR__.'/class-grammage-catalog.php';
+require_once __DIR__.'/class-product-shipping.php';
 
 /** Presentation families resolve real Woo products; cart quantity is never grams. */
 final class CTWPML_Grammage {
@@ -39,7 +40,7 @@ final class CTWPML_Grammage {
 
     public static function config($product): array {
         $value = $product ? $product->get_meta(self::META, true) : [];
-        return array_replace(['enabled'=>false, 'replace'=>false, 'unit'=>'', 'minimum_price'=>'', 'catalog_regular_price'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[], 'mode'=>is_array($value)&&!empty($value['map'])?'existing':'auto', 'digits'=>4, 'sku_basis'=>'delivered', 'minimum'=>4, 'minimum_basis'=>is_array($value)&&!empty($value['map'])?'purchased':'delivered', 'extra'=>'', 'packing'=>0, 'available'=>true], is_array($value) ? $value : []);
+        return array_replace(['enabled'=>false, 'replace'=>false, 'shipping_preview'=>true, 'vacuum_pack'=>0, 'unit'=>'', 'minimum_price'=>'', 'catalog_regular_price'=>'', 'bonus'=>0, 'rows'=>'', 'map'=>[], 'mode'=>is_array($value)&&!empty($value['map'])?'existing':'auto', 'digits'=>4, 'sku_basis'=>'delivered', 'minimum'=>4, 'minimum_basis'=>is_array($value)&&!empty($value['map'])?'purchased':'delivered', 'extra'=>'', 'packing'=>0, 'available'=>true], is_array($value) ? $value : []);
     }
 
     public static function admin_assets(): void {
@@ -56,6 +57,9 @@ final class CTWPML_Grammage {
         wp_nonce_field('ctwpml_grammage_settings', 'ctwpml_grammage_nonce');
         woocommerce_wp_checkbox(['id'=>'ctwpml_grams_enabled','label'=>'Ativar seleção por gramagem','value'=>$c['enabled']?'yes':'no','description'=>'Marcado: habilita a roldana e o shortcode deste produto. Desmarcado: desativa o seletor.']);
         woocommerce_wp_checkbox(['id'=>'ctwpml_grams_replace','label'=>'Usar na página nativa','value'=>$c['replace']?'yes':'no','description'=>'Marcado: usa a roldana na página normal do produto. Para testar somente pelo shortcode, pode deixar desmarcado.']);
+        echo '<input type="hidden" name="ctwpml_grams_presentation" value="1">';
+        woocommerce_wp_checkbox(['id'=>'ctwpml_grams_shipping_preview','label'=>'Consultar frete antes da compra','value'=>$c['shipping_preview']?'yes':'no','description'=>'Abre a consulta opcional por CEP e mostra Flash/Correios neste produto. A cotação regional dura até 30 minutos; o checkout confirma o frete final. Desmarque para desativar somente esta camada.']);
+        woocommerce_wp_text_input(['id'=>'ctwpml_grams_vacuum_pack','label'=>'Quantidade por pacote a vácuo (g)','value'=>$c['vacuum_pack'],'type'=>'number','custom_attributes'=>['min'=>'0','step'=>'1'],'description'=>'Informação visual. Use 2 se os produtos forem separados em pacotes a vácuo de 2 g; 0 para não informar embalagem. Não altera SKU, peso ou brinde.']);
         woocommerce_wp_select(['id'=>'ctwpml_grams_mode','label'=>'Como preparar os tamanhos','value'=>$c['mode'],'options'=>['auto'=>'Criar tamanhos automaticamente','existing'=>'Usar produtos que já existem'],'description'=>'Automático prepara os tamanhos ao salvar. Produtos existentes permite pesquisar e escolher cada produto.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_unit','label'=>'Preço por grama comprada','value'=>$c['unit'],'data_type'=>'price','description'=>'Preço dos tamanhos = gramas comprados × este valor. No modo automático, salvar atualiza somente os produtos gerados por este módulo.']);
         woocommerce_wp_text_input(['id'=>'ctwpml_grams_minimum_price','label'=>'Preço atual do mínimo (cobrado)','value'=>$c['minimum_price'],'data_type'=>'price','description'=>'Opcional. É o preço cobrado pelo tamanho mínimo e exibido após A partir de na Home. Ex.: 4 g por 110,00. Vazio usa gramas × preço por grama. Tamanhos maiores mantêm essa regra. Produtos associados manualmente precisam ter o mesmo preço no cadastro.']);
@@ -148,6 +152,12 @@ final class CTWPML_Grammage {
             if (!is_scalar($raw_bonus) || !preg_match('/^\d{1,6}$/D',(string)$raw_bonus)) throw new DomainException('Informe um brinde inteiro a partir de zero.',422);
             $mode=($_POST['ctwpml_grams_mode']??'existing')==='auto'?'auto':'existing';
             $new=array_replace($old,['enabled'=>true,'replace'=>isset($_POST['ctwpml_grams_replace']),'unit'=>$unit,'bonus'=>(int)$raw_bonus,'mode'=>$mode]);
+            if (isset($_POST['ctwpml_grams_presentation'])) {
+                $new['shipping_preview']=isset($_POST['ctwpml_grams_shipping_preview']);
+                $pack=$_POST['ctwpml_grams_vacuum_pack']??'0';
+                if (!is_string($pack)||!preg_match('/^\d{1,6}$/D',$pack)) throw new DomainException('Informe a quantidade por pacote ou 0 para não exibir.',422);
+                $new['vacuum_pack']=(int)$pack;
+            }
             if (array_key_exists('ctwpml_grams_minimum_price',$_POST)) {
                 if (!is_string($_POST['ctwpml_grams_minimum_price'])) throw new DomainException('Informe um preço fixo mínimo válido ou deixe vazio.',422);
                 $fixed=trim(wp_unslash($_POST['ctwpml_grams_minimum_price']));
@@ -426,11 +436,12 @@ final class CTWPML_Grammage {
         $version=checkout_tabs_wp_ml_get_version();
         wp_enqueue_style('ctwpml-grammage',CHECKOUT_TABS_WP_ML_URL.'assets/css/product-grammage.css',[],$version);
         wp_enqueue_script('ctwpml-grammage',CHECKOUT_TABS_WP_ML_URL.'assets/js/product-grammage.js',['jquery','wc-cart-fragments'],$version,true);
+        if ($c['shipping_preview']) wp_enqueue_script('ctwpml-product-shipping',CHECKOUT_TABS_WP_ML_URL.'assets/js/product-shipping.js',['ctwpml-grammage'],$version,true);
         ob_start();
         // Shortcodes can be rendered by Elementor after wp_head. Print late CSS once as well.
         if (!wp_style_is('ctwpml-grammage','done')) wp_print_styles('ctwpml-grammage');
         $full=$a['layout']!=='seletor';
-        $config=['product'=>$p->get_id(),'bonus'=>(int)$c['bonus'],'min'=>CTWPML_Grammage_Catalog::minimum($c),'options'=>$options,'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_grammage')];
+        $config=['product'=>$p->get_id(),'bonus'=>(int)$c['bonus'],'pack'=>(int)$c['vacuum_pack'],'min'=>CTWPML_Grammage_Catalog::minimum($c),'options'=>$options,'ajax'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('ctwpml_grammage'),'quote'=>$c['shipping_preview']?['nonce'=>wp_create_nonce('ctwpml_product_quote'),'version'=>$version,'ttl'=>CTWPML_Product_Shipping::TTL,'scope'=>substr(hash('sha256',function_exists('checkout_tabs_wp_ml_get_webhook_url')?checkout_tabs_wp_ml_get_webhook_url():home_url('/')),0,16),'dispatch'=>CTWPML_Product_Shipping::dispatch()]:false];
         include CHECKOUT_TABS_WP_ML_DIR.'templates/product-grammage.php';
         return ob_get_clean();
     }

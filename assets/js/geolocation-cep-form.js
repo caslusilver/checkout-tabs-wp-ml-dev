@@ -283,7 +283,7 @@
     setButtonState(button, true);
     var t0 = Date.now();
 
-    log('Envio de CEP', { cep: clean });
+    log('Consulta de CEP iniciada');
 
     if (!window.CTWPMLGeo || typeof window.CTWPMLGeo.requestAndFetchByCep !== 'function') {
       setButtonState(button, false);
@@ -309,7 +309,7 @@
       .then(function (data) {
         if (timeoutId) clearTimeout(timeoutId);
         renderResults($form, data);
-        log('Resposta da API', data);
+        log('Resposta de frete recebida', { count: buildMethods(data).length });
         log('Resposta do CEP', { ms: Date.now() - t0 });
         return data;
       })
