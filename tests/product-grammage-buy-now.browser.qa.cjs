@@ -18,7 +18,7 @@ for(const width of [320,390,768,1280]){
  });
  await page.goto('https://fixture.example.test/product-test/');await page.waitForTimeout(420);
  const buy=page.locator('[data-buy]'),add=page.locator('[data-add]'),units=page.locator('[data-quantity]');assert.equal(await units.locator('option').count(),6);
- await page.locator('[data-grams="10"]').click();await units.selectOption('6');assert.equal(calls,0);assert.equal(await page.locator('[data-weight]').textContent(),'72 g');assert.match(await page.locator('[data-bonus]').textContent(),/60 g comprados/);assert.match(await page.locator('[data-price]').textContent(),/720,00/);
+ await page.locator('.cg-ruler').focus();await page.keyboard.press('Home');for(let i=0;i<3;i++)await page.keyboard.press('ArrowRight');await units.selectOption('6');assert.equal(calls,0);assert.equal(await page.locator('[data-weight]').textContent(),'72 g');assert.match(await page.locator('[data-bonus]').textContent(),/60 g comprados/);assert.match(await page.locator('[data-price]').textContent(),/720,00/);
  assert.ok(await page.locator('.cg-price-row').evaluate(n=>[...n.children].every(c=>c.getBoundingClientRect().right<=n.getBoundingClientRect().right+1)),'Price and quantity must fit');
  for(const button of [buy,add])for(const action of ['normal','hover','focus']){if(action==='hover')await button.hover();if(action==='focus')await button.focus();const expected=button===buy?['rgb(52, 131, 250)','rgb(255, 255, 255)']:['rgb(227, 237, 251)','rgb(41, 104, 200)'];assert.deepEqual(await button.evaluate(n=>[getComputedStyle(n).backgroundColor,getComputedStyle(n).webkitTextFillColor]),expected);}
  assert.equal(await units.evaluate(n=>getComputedStyle(n).color),'rgb(23, 36, 45)');

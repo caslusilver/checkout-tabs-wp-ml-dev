@@ -1,4 +1,12 @@
-# Produto compacto e cotação regional — 3.4.58
+# Produto compacto e cotação regional — 3.4.59
+
+## Foto e roldana — revisão aprovada
+
+A foto começa quadrada e inteira, com contain protegido contra o tema. No celular (até 680 px), avançar pela foto mostra um resumo com miniatura e título; o alinhamento único ocorre somente após rolagem deliberada, sem disputar arraste da roldana, campos em edição ou diálogo aberto. O botão Ver foto inteira e a rolagem de retorno restauram a apresentação. O resumo é um portal fora dos recortes do Elementor; os controles originais e seus valores não são substituídos. Desktop mantém a foto normal, sem esse alinhamento. Para templates com cabeçalho fixo, a variável CSS `--cg-mobile-top` no componente permite informar a folga necessária; safe area é somada pelo CSS.
+
+A roldana move um trilho com células de 60 px, mantém a mesma altura/tamanho dos números e encaixa no marcador ao soltar. Gesto vertical continua rolando a página. Clique, setas/Home/End e quantidade personalizada continuam disponíveis. A captura implícita do toque no botão não interrompe a transferência para o trilho. Gestos não escrevem no carrinho; envio continua dependendo dos botões e da confirmação. Campos usam pelo menos 16 px para evitar aproximação automática de foco; não alteramos o viewport global nem controlamos o zoom imposto pelo navegador/OS.
+
+Normalização de frete aceita valores válidos nos campos conhecidos, mesmo sem rótulo cosmético, ignora preços vazios antes de considerar outra fonte válida e reconhece preco_pacmini, inclusive entre raw e camada externa. Indisponibilidade explícita em qualquer camada prevalece. Ausência de cotação continua sem método. Cache v2 de navegador/servidor evita reusar resultados incompletos da revisão anterior; validade continua 30 minutos, sem renovação no reload.
 
 ## Onde usar
 
@@ -44,6 +52,7 @@ Eventos técnicos vão ao **checkout-flow.log**, pelo coletor `ctwpml_product_qu
 | Abrir/dispensar diálogo | MODAL_OPEN / MODAL_DISMISSED |
 | CEP inválido | INPUT_INVALID, sem consulta externa |
 | Início e resposta | REQUEST_START / REQUEST_RESULT, operação opaca, versão, fonte e duração |
+| Método aceito/descartado | METHOD_NORMALIZED, método, accepted/unavailable/invalid_price/absent, presença booleana de rótulo/preço; sem valores ou corpo bruto |
 | Erro/cancelamento/timeout | REQUEST_FAILED / REQUEST_CANCELLED / REQUEST_TIMEOUT |
 | Reaproveitamento/expiração | CACHE_HIT / CACHE_EXPIRED |
 | Apresentação confirmada | FLASH_SHOWN |
