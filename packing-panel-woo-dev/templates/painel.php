@@ -94,15 +94,11 @@ if (PPWOO_Config::is_debug()) {
                     $motoboy_whatsapp = $is_external ? (isset($order['motoboy_whatsapp']) ? $order['motoboy_whatsapp'] : '') : ($order instanceof WC_Order ? $order->get_meta('_packing_panel_motoboy_whatsapp') : '');
                     $used_coupons = PPWOO_Utils::get_coupon_codes($order);
                     $customer_name = trim(PPWOO_Utils::get_billing_first_name($order) . ' ' . PPWOO_Utils::get_billing_last_name($order));
-                    $customer_phone = PPWOO_Utils::get_billing_cellphone($order);
+                    $customer_phone = PPWOO_Utils::get_customer_phone_display($order);
                     $customer_whatsapp_url = PPWOO_Utils::get_customer_whatsapp_url($order);
-                    $address = PPWOO_Utils::get_billing_address_1($order);
-                    $number = PPWOO_Utils::get_billing_number($order);
-                    $neighborhood = PPWOO_Utils::get_billing_neighborhood($order);
-                    $city = PPWOO_Utils::get_billing_city($order);
-                    $state = PPWOO_Utils::get_billing_state($order);
-                    $postcode = PPWOO_Utils::get_billing_postcode($order);
-                    $complement = PPWOO_Utils::get_billing_complemento($order);
+                    $delivery = PPWOO_Utils::get_delivery_address_parts($order);
+                    $address = $delivery['address']; $number = $delivery['number']; $neighborhood = $delivery['neighborhood'];
+                    $city = $delivery['city']; $state = $delivery['state']; $postcode = $delivery['postcode']; $complement = $delivery['complement'];
                     $address_for_search = $address . ($number ? ', ' . $number : '') . ($neighborhood ? ', ' . $neighborhood : '') . ($city ? ', ' . $city : '');
                     $address_for_delivery = $address . ($number ? ' nº ' . $number : '') . ($neighborhood ? ', ' . $neighborhood : '') . ($city ? ', ' . $city : '');
                     $maps_destination = '';
@@ -130,6 +126,7 @@ if (PPWOO_Config::is_debug()) {
                         <?php endif; ?>
                         <div class="order-header">
                             <h3>Pedido #<?php echo esc_html($order_id); ?></h3>
+                            <?php if ($order instanceof WC_Order && PPWOO_Security::can_manage_panel()) : ?><button type="button" data-customer-edit="<?php echo esc_attr($order_id); ?>">Editar dados do pedido</button><?php endif; ?>
                             <span class="metodo-envio motoboy"><?php esc_html_e('Motoboy', 'painel-empacotamento'); ?></span>
                         </div>
                         <?php if (!$routes_enabled) echo $grams_markup; ?>
@@ -319,6 +316,7 @@ if (PPWOO_Config::is_debug()) {
                         <div class="pedido-container carousel-item" data-order-id="<?php echo esc_attr($order_id); ?>">
                             <div class="order-header">
                                 <h3>Pedido #<?php echo esc_html($order_id); ?></h3>
+                                <?php if ($order instanceof WC_Order && PPWOO_Security::can_manage_panel()) : ?><button type="button" data-customer-edit="<?php echo esc_attr($order_id); ?>">Editar dados do pedido</button><?php endif; ?>
                                 <div style="display: flex; gap: 8px; align-items: center;">
                                     <span class="metodo-envio correios">
                                         <?php
@@ -341,7 +339,7 @@ if (PPWOO_Config::is_debug()) {
                                 <p><?php echo esc_html(PPWOO_Utils::get_billing_first_name($order) . ' ' . PPWOO_Utils::get_billing_last_name($order)); ?></p>
                                 <h4><?php esc_html_e('WhatsApp', 'painel-empacotamento'); ?>:</h4>
                                 <?php
-                                $correios_phone = PPWOO_Utils::get_billing_cellphone($order);
+                                $correios_phone = PPWOO_Utils::get_customer_phone_display($order);
                                 $correios_whatsapp_url = PPWOO_Utils::get_customer_whatsapp_url($order);
                                 ?>
                                 <p>
@@ -357,11 +355,9 @@ if (PPWOO_Config::is_debug()) {
                                 <h4><?php esc_html_e('Endereço', 'painel-empacotamento'); ?>:</h4>
                                 <p>
                                     <?php
-                                    $address = PPWOO_Utils::get_billing_address_1($order);
-                                    $number = PPWOO_Utils::get_billing_number($order);
-                                    $bairro = PPWOO_Utils::get_billing_neighborhood($order);
-                                    $city = PPWOO_Utils::get_billing_city($order);
-                                    $state = PPWOO_Utils::get_billing_state($order);
+                                    $delivery = PPWOO_Utils::get_delivery_address_parts($order);
+                                    $address = $delivery['address']; $number = $delivery['number']; $bairro = $delivery['neighborhood'];
+                                    $city = $delivery['city']; $state = $delivery['state'];
 
                                     $full_address = trim($address . ($number ? ' nº ' . $number : ''));
                                     if (!empty($bairro)) {
@@ -376,8 +372,8 @@ if (PPWOO_Config::is_debug()) {
                                     echo esc_html($full_address);
                                     ?>
                                 </p>
-                                <p class="cep">CEP: <?php echo esc_html(PPWOO_Utils::get_billing_postcode($order)); ?></p>
-                                <p class="billing-complemento"><?php echo esc_html(PPWOO_Utils::get_billing_complemento($order)); ?></p>
+                                <p class="cep">CEP: <?php echo esc_html($delivery['postcode']); ?></p>
+                                <p class="billing-complemento"><?php echo esc_html($delivery['complement']); ?></p>
                                 <?php if (PPWOO_Utils::get_customer_note($order)) : ?>
                                     <p class="woocommerce-additional-fields__field-wrapper">
                                         <strong><?php esc_html_e('Nota do Cliente:', 'painel-empacotamento'); ?></strong><br>
@@ -466,12 +462,13 @@ if (PPWOO_Config::is_debug()) {
                         $pix_identifier = PPWOO_Utils::get_pix_identifier($order);
                         $shipping_title = PPWOO_Utils::get_first_shipping_method_title($order);
                         $is_motoboy = PPWOO_Utils::is_motoboy_shipping($order);
-                        $customer_phone = PPWOO_Utils::get_billing_cellphone($order);
+                        $customer_phone = PPWOO_Utils::get_customer_phone_display($order);
                         $customer_whatsapp_url = PPWOO_Utils::get_customer_whatsapp_url($order);
                         ?>
                         <div class="pedido-container carousel-item" data-order-id="<?php echo esc_attr($order_id); ?>">
                             <div class="order-header">
                                 <h3>Pedido #<?php echo esc_html($order_id); ?></h3>
+                                <?php if ($order instanceof WC_Order && PPWOO_Security::can_manage_panel()) : ?><button type="button" data-customer-edit="<?php echo esc_attr($order_id); ?>">Editar dados do pedido</button><?php endif; ?>
                                 <div class="ppwoo-pending-badges">
                                     <span class="metodo-envio pagamentos"><?php esc_html_e('Pagamento Pendente', 'painel-empacotamento'); ?></span>
                                     <span class="metodo-envio <?php echo $is_motoboy ? 'motoboy' : 'correios'; ?>"><?php

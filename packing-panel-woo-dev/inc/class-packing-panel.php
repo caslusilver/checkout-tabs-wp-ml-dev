@@ -209,6 +209,10 @@ class PPWOO_PackingPanel {
             true
         );
 
+        if (PPWOO_Security::can_manage_panel()) {
+            wp_enqueue_style('ppwoo-customer-editor', plugin_dir_url(__FILE__) . '../assets/css/customer-editor.css', ['packing-panel-woo'], $version);
+            wp_enqueue_script('ppwoo-customer-editor', plugin_dir_url(__FILE__) . '../assets/js/customer-editor.js', ['packing-panel-woo'], $version, true);
+        }
         if (PPWOO_Routes::enabled() && PPWOO_Security::can_manage_panel()) {
             wp_enqueue_style('ppwoo-routes', plugin_dir_url(__FILE__) . '../assets/css/routes.css',
                 ['packing-panel-woo'], $version);

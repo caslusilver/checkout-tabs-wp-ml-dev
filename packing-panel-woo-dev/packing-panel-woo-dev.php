@@ -77,6 +77,8 @@ add_action('wp_enqueue_scripts', function () {
 require_once plugin_dir_path(__FILE__) . 'inc/core/class-config.php';
 require_once plugin_dir_path(__FILE__) . 'inc/core/class-utils.php';
 require_once plugin_dir_path(__FILE__) . 'inc/core/class-security.php';
+require_once plugin_dir_path(__FILE__) . 'inc/core/class-customer-editor.php';
+PPWOO_Customer_Editor::init();
 require_once plugin_dir_path(__FILE__) . 'inc/core/class-payments-action-service.php';
 require_once plugin_dir_path(__FILE__) . 'inc/core/class-webhook.php';
 require_once plugin_dir_path(__FILE__) . 'inc/core/class-orders.php';

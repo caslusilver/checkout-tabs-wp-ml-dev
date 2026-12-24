@@ -342,6 +342,23 @@ class PPWOO_Utils {
         return ['national' => $digits, 'dial_code' => $dial, 'country' => preg_match('/^[A-Z]{2}$/D', $country) ? $country : ''];
     }
 
+    public static function get_customer_phone_display($order): string {
+        $parts = self::get_customer_phone_parts($order);
+        return trim($parts['dial_code'] . ' ' . $parts['national']);
+    }
+
+    public static function get_delivery_address_parts($order): array {
+        if ($order instanceof WC_Order) {
+            $type = trim((string)$order->get_shipping_address_1()) !== '' ? 'shipping' : 'billing';
+            $data = $order->get_address($type);
+            return ['address'=>(string)($data['address_1']??''),'number'=>(string)$order->get_meta('_'.$type.'_number'),
+                'neighborhood'=>(string)$order->get_meta('_'.$type.'_neighborhood'),'city'=>(string)($data['city']??''),
+                'state'=>(string)($data['state']??''),'postcode'=>(string)($data['postcode']??''),'complement'=>self::get_delivery_complement($order)];
+        }
+        return ['address'=>self::get_billing_address_1($order),'number'=>self::get_billing_number($order),'neighborhood'=>self::get_billing_neighborhood($order),
+            'city'=>self::get_billing_city($order),'state'=>self::get_billing_state($order),'postcode'=>self::get_billing_postcode($order),'complement'=>self::get_billing_complemento($order)];
+    }
+
     public static function get_customer_whatsapp_url($order) {
         $phone = trim((string) self::get_billing_cellphone($order));
         $digits = self::sanitize_phone($phone);
