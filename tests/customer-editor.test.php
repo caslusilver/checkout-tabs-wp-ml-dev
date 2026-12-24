@@ -31,6 +31,7 @@ class PPWOO_Routes_Store {
  static $ready=false,$route=['id'=>1,'state'=>'dispatched','revision'=>1,'details'=>['driver'=>['version'=>3,'current'=>0],'dispatched_calculation'=>['path'=>[['lat'=>1,'lng'=>2]],'stops'=>[['order_id'=>7239,'location'=>['lat'=>1,'lng'=>2],'eta_seconds'=>60]]]]];
  static function ready(){return self::$ready;}static function transaction($fn){return $fn();}static function stop($id){return ['order_id'=>$id,'route_id'=>1,'details'=>['eta_at'=>'old']];}static function route(...$args){return self::$route;}static function save_stop($stop){check(!isset($stop['details']['eta_at']),'Old ETA cleared');}static function save_route($route){self::$route=$route;self::$route['revision']++;}
 }
+class CTWPML_Driver_Mirror {static $targets=[];static function changed_orders(){}static function deliver_now($id){self::$targets[]=$id;return 'confirmed';}}
 require dirname(__DIR__).'/packing-panel-woo-dev/inc/core/class-utils.php';
 require dirname(__DIR__).'/packing-panel-woo-dev/inc/core/class-security.php';
 require dirname(__DIR__).'/packing-panel-woo-dev/inc/core/class-customer-editor.php';
@@ -69,6 +70,7 @@ PPWOO_Customer_Editor::admin_prepare(7239);$native=wc_get_order(7239);
 $fields['ctwpml_dial_code']['update_callback']('_ctwpml_dial_code',$_POST['_ctwpml_dial_code'],$native);
 $native->set_billing_phone($_POST['_billing_phone']);$native->save();PPWOO_Customer_Editor::admin_done(7239);
 check(PPWOO_Utils::get_customer_whatsapp_url(wc_get_order(7239))==='https://wa.me/12025550123','Native billing phone edit synchronizes cellphone/DDI in the same Woo save');
+check(CTWPML_Driver_Mirror::$targets===[1],'The edited order route is prioritized for propagation');
 $nonce=false;rejects(fn()=>PPWOO_Customer_Editor::admin_prepare(7239),403);$nonce=true;
 $_POST=['nonce'=>'bad','order_id'=>'7239','command'=>'read'];$_SERVER['REQUEST_METHOD']='POST';$nonce=false;
 try {PPWOO_Customer_Editor::ajax();}catch(JSONResult $result){check(!$result->ok && $result->status===403,'AJAX rejects bad nonce');}$nonce=true;

@@ -128,7 +128,7 @@ final class PPWOO_Customer_Editor {
                 $input = json_decode(wp_unslash($raw),true);
                 if (!is_array($input)) throw new DomainException('Formulário inválido.',422);
                 $result = self::save((int)$id,$input);
-                if (class_exists('CTWPML_Driver_Mirror')) { CTWPML_Driver_Mirror::changed_orders(); CTWPML_Driver_Mirror::deliver_now(0); }
+                self::sync_route((int)$id);
             } else throw new DomainException('Ação inválida.',422);
         } catch (DomainException $error) { self::log('rejected',(int)($_POST['order_id']??0)); wp_send_json_error(['message'=>$error->getMessage()],$error->getCode()); return; }
         catch (Throwable $error) { self::log('failed',0); wp_send_json_error(['message'=>'Não foi possível salvar. Confira o pedido antes de tentar novamente.'],500); return; }
@@ -170,7 +170,16 @@ final class PPWOO_Customer_Editor {
         try {
             if (isset(self::$admin_before[(int)$id])) { $order=wc_get_order($id); if ($order instanceof WC_Order) self::invalidate_address($order,self::$admin_before[(int)$id]); }
             if (isset(self::$admin[(int)$id])) self::log('saved',(int)$id);
+            if (isset(self::$admin_before[(int)$id])) self::sync_route((int)$id);
         } finally { unset(self::$admin[(int)$id],self::$admin_before[(int)$id]); self::unlock((int)$id); }
+    }
+    private static function sync_route(int $id): void {
+        try {
+            if (!class_exists('CTWPML_Driver_Mirror') || !class_exists('PPWOO_Routes_Store') || !PPWOO_Routes_Store::ready()) return;
+            CTWPML_Driver_Mirror::changed_orders();
+            $stop=PPWOO_Routes_Store::stop($id);
+            if ($stop) CTWPML_Driver_Mirror::deliver_now((int)$stop['route_id']);
+        } catch (Throwable $error) { self::log('mirror_pending',$id); }
     }
     private static function invalidate_address(WC_Order $order,array $before): bool {
         $after=self::snapshot($order); $changed=false;
