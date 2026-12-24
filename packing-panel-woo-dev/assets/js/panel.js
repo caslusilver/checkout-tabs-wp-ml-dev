@@ -649,6 +649,7 @@
 
     // --- Atualização manual do painel ---
     var refreshInFlight = false;
+    var customerEditRevision = 0, customerRefreshPending = false;
 
     function setRefreshStatus(message, isError) {
         var $status = packingPanel.find('.ppwoo-refresh-status');
@@ -788,11 +789,13 @@
     }
 
     function refreshPanel(force) {
-        if (refreshInFlight || (!force && document.hidden)) {
+        if (refreshInFlight || packingPanel.find('.ppwoo-customer-editor[open]').length || (!force && document.hidden)) {
             return;
         }
 
         refreshInFlight = true;
+        customerRefreshPending = false;
+        var requestRevision = customerEditRevision;
         var $button = packingPanel.find('.ppwoo-refresh-button');
         $button.addClass('is-refreshing').prop('disabled', true);
         setRefreshStatus((typeof PPWOO !== 'undefined' && PPWOO.refreshing_text) || 'Atualizando...', false);
@@ -807,6 +810,7 @@
                 nonce: nonce
             },
             success: function(response) {
+                if (requestRevision !== customerEditRevision || packingPanel.find('.ppwoo-customer-editor[open]').length) return;
                 var previousState = capturePanelState();
                 var html = response && response.success && response.data ? response.data.html : '';
 
@@ -825,11 +829,16 @@
             complete: function() {
                 refreshInFlight = false;
                 packingPanel.find('.ppwoo-refresh-button').removeClass('is-refreshing').prop('disabled', false);
+                if (customerRefreshPending) refreshPanel(true);
             }
         });
     }
 
     packingPanel.on('click', '.ppwoo-refresh-button', function() {
+        refreshPanel(true);
+    });
+    packingPanel.on('ppwoo:customer-saved', function() {
+        customerEditRevision++; customerRefreshPending = true;
         refreshPanel(true);
     });
 

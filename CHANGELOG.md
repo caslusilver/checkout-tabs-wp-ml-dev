@@ -2,6 +2,13 @@
 
 Este arquivo documenta mudanças do plugin **Checkout Tabs WP ML**.
 
+## [v3.4.62] - 2026-12-24
+
+- PackPanel permite editar dados dos pedidos locais nas abas Motoboy, Correios, Pagamentos e cartões de rotas: nome do cliente/destinatário, WhatsApp com DDI separado, endereço, número, bairro, cidade, UF e complemento. CEP, país, CPF, e-mail e dados financeiros permanecem preservados. Formulário exibe o número completo que será utilizado, com carregamento, erro recuperável e proteção contra alteração concorrente.
+- Salvar atualiza o pedido original via CRUD do WooCommerce: telefone, celular e metadados de DDI ficam consistentes para links, REST/webhooks e próximos eventos da automação. Não altera silenciosamente o perfil de acesso do cliente ou outros pedidos. A edição administrativa clássica/HPOS recebe o DDI junto aos campos de cobrança, com validação e sincronização do telefone/celular no mesmo salvamento.
+- Endereço de entrega é exibido e editado sem sobrescrever cobrança independente. Mudança de destino invalida o trajeto/pino e ETA antigos; mantém o progresso do motoboy. Pedidos externos somente consultados não recebem edição local falsa.
+- Atualizações de painel/rotas respeitam o diálogo aberto, ignoram respostas anteriores à correção e preservam campos em edição. Controles têm contraste explícito contra Elementor/tema, rolagem e adaptação ao VisualViewport. Nonce, permissão por pedido, bloqueio de gravação, revisão e logs sem dados pessoais protegem a operação.
+
 ## [v3.4.61] - 2026-12-23
 
 - O slide existente de confirmar telefone e compartilhar continua sendo o aceite da rota. Troca de motoboy preserva link, roteiro e progresso; não há nova etapa de aceite.

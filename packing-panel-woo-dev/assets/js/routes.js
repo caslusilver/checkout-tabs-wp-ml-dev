@@ -25,6 +25,7 @@
         let saveRequest = null;
         let lastReload = 0;
         let activeRenderPending = false;
+        let customerEditRevision = 0;
         const saveErrors = new Map();
         const editRevisions = new Map();
         const saveConflicts = new Set();
@@ -318,6 +319,7 @@
                 order.postcode ? el('p', { class: 'cep' }, 'CEP: ' + order.postcode) : null,
                 order.complement ? el('p', { class: 'billing-complemento' }, 'Complemento: ' + order.complement) : null);
             delivery.append(button('Acompanhamento do cliente ↗', { 'data-customer-access': order.id }));
+            delivery.append(button('Editar dados do pedido', { 'data-customer-edit': order.id }));
             if (order.delivery_message) delivery.append(
                 el('textarea', { class: 'ppwoo-delivery-message', hidden: '', readonly: '', tabindex: '-1' }, order.delivery_message),
                 el('p', { class: 'ppwoo-delivery-copy-line' }, 'Dados para o motoboy',
@@ -806,17 +808,19 @@
         }
 
         async function poll(full) {
-            if (document.hidden || pollRequest || busy || saveRequest || $panel.find('.ppwoo-route-slide.is-dragging').length) return;
+            if (document.hidden || pollRequest || busy || saveRequest || $panel.find('.ppwoo-customer-editor[open], .ppwoo-route-slide.is-dragging').length) return;
             const tab = activeTab().attr('id');
             if (!full && tab !== 'tab-em-rota' && !(tab === 'tab-rotas' && dashboard.routes.some(route=>route.sheet_pending))) return;
             if (full && Date.now() - lastReload < 5000) { feedback('Painel atualizado há poucos segundos.'); return; }
             if (full) { feedback('Atualizando painel…'); $panel.find('[data-reload-routes]').prop('disabled', true); }
+            const requestRevision = customerEditRevision;
             pollRequest = api('list', {}).then(data => {
+                if (requestRevision !== customerEditRevision || $panel.find('.ppwoo-customer-editor[open]').length) return;
                 if (!busy && !$panel.find('.ppwoo-route-slide.is-dragging').length) update(data, full);
                 if (full) { lastReload = Date.now(); feedback('Painel atualizado.'); }
             }).catch(error => feedback(error.message, true));
             try { await pollRequest; }
-            finally { pollRequest = null; $panel.find('[data-reload-routes]').prop('disabled', false); }
+            finally { pollRequest = null; $panel.find('[data-reload-routes]').prop('disabled', false); if (requestRevision !== customerEditRevision) { lastReload=0; poll(true); } }
         }
 
         function loadMaps() {
@@ -1106,6 +1110,7 @@
             drawVisibleMaps();
         }, true);
         $panel.on('ppwoo:panel-refreshed', updateSelection);
+        $panel.on('ppwoo:customer-saved', () => { customerEditRevision++; lastReload = 0; poll(true); });
         $panel.on('click', '.ppwoo-fold-button', function () {
             const card = this.closest('.motoboy-order');
             const id = Number(card.dataset.orderId);
